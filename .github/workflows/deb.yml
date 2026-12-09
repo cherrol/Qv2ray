@@ -8,11 +8,11 @@ on:
     types: [prereleased]
   workflow_dispatch:
 
+permissions:
+  contents: read
 
-# unsafe {
 env:
-  ACTIONS_ALLOW_UNSECURE_COMMANDS: true
-# }
+  DEBIAN_FRONTEND: noninteractive
 
 jobs:
   check_commit_msg:
@@ -21,12 +21,16 @@ jobs:
     name: Check if the workflow has been disabled.
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v2
+      - uses: actions/checkout@v4
       - name: Get commit message
         id: get_message
         run: |
-          echo "::set-output name=message::$(git log --format=%B -n 1 ${{ github.event.after }} | tr '\n' ' ')"
-          echo "message=\"$(git log --format=%B -n 1 ${{ github.event.after }} | tr '\n' ' ')\"" >> $GITHUB_ENV
+          message="$(git log --format=%B -n 1 "${{ github.event.after || 'HEAD' }}" | tr '\n' ' ')"
+          {
+            echo 'message<<EOF'
+            echo "${message}"
+            echo 'EOF'
+          } >> "$GITHUB_OUTPUT"
 
   build:
     strategy:
@@ -44,16 +48,14 @@ jobs:
     name: Build debian package for ${{ matrix.distro }}
     runs-on: ubuntu-latest
     container: ${{ matrix.container }}
-    env:
-      DEBIAN_FRONTEND: noninteractive
 
     steps:
       - name: Install git
         run: |
           apt-get update
-          apt-get install -y git
+          apt-get install -y --no-install-recommends git
       - name: Checking out sources
-        uses: actions/checkout@v2
+        uses: actions/checkout@v4
         with:
           submodules: "recursive"
       - name: Install build dependencies
@@ -76,9 +78,9 @@ jobs:
           cp ../qv2ray_*.deb ./
       - name: Get package name
         id: get_package
-        run: echo ::set-output name=NAME::$(basename qv2ray_*.deb)
+        run: echo "NAME=$(basename "$(ls -1 qv2ray_*.deb | head -n 1)")" >> "$GITHUB_OUTPUT"
       - name: Upload artifact
-        uses: actions/upload-artifact@v2
+        uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.distro }}
           path: ${{ steps.get_package.outputs.NAME }}
@@ -88,22 +90,22 @@ jobs:
       fail-fast: false
       matrix:
         distro: [stable]
-        arch: [arm64, armhf, mips64el]
+        # Debian 13 (stable) no longer ships the mips64el architecture, so only
+        # the remaining cross targets are built.
+        arch: [arm64, armhf]
     needs: check_commit_msg
     if: ${{ !contains( needs.check_commit_msg.outputs.commit_message, '!DEB') }}
     name: Build debian package for ${{ matrix.distro }} ${{ matrix.arch }}
     runs-on: ubuntu-latest
     container: debian:${{ matrix.distro }}
-    env:
-      DEBIAN_FRONTEND: noninteractive
 
     steps:
       - name: Install git
         run: |
           apt-get update
-          apt-get install -y git
+          apt-get install -y --no-install-recommends git
       - name: Checking out sources
-        uses: actions/checkout@v2
+        uses: actions/checkout@v4
         with:
           submodules: "recursive"
       - name: Install build dependencies
@@ -128,30 +130,33 @@ jobs:
           cp ../qv2ray_*.deb ./
       - name: Get package name
         id: get_package
-        run: echo ::set-output name=NAME::$(basename qv2ray_*.deb)
+        run: echo "NAME=$(basename "$(ls -1 qv2ray_*.deb | head -n 1)")" >> "$GITHUB_OUTPUT"
       - name: Upload artifact
-        uses: actions/upload-artifact@v2
+        uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.distro }}-${{ matrix.arch }}
           path: ${{ steps.get_package.outputs.NAME }}
 
   upload:
     needs: [check_commit_msg, build, build-cross]
-    if: ${{ always() }} && ${{ !contains( needs.check_commit_msg.outputs.commit_message, 'NO_DEB') }}
+    # Publishing to the upstream package repository only makes sense from the
+    # canonical repository, which is the only one that holds the credentials.
+    if: ${{ always() && github.repository == 'Qv2ray/Qv2ray' && !contains( needs.check_commit_msg.outputs.commit_message, '!DEB') && !contains( needs.check_commit_msg.outputs.commit_message, 'NO_DEB') }}
     name: Upload debian packages
     runs-on: ubuntu-latest
 
     steps:
-      - uses: actions/download-artifact@v2
+      - uses: actions/download-artifact@v4
         with:
           path: packages
-      - uses: webfactory/ssh-agent@v0.7.0
+      - uses: webfactory/ssh-agent@v0.9.1
         with:
           ssh-private-key: ${{ secrets.DEBIAN_REPO_TOKEN }}
       - name: Preparing
         run: |
-          sudo apt-get install reprepro
-          echo ${{ secrets.DEBIAN_REPO_KEY }} | base64 -d > private.key
+          sudo apt-get update
+          sudo apt-get install -y reprepro
+          echo "${{ secrets.DEBIAN_REPO_KEY }}" | base64 -d > private.key
           gpg --import private.key
       - name: Setup Repository (development branch)
         if: github.event_name != 'release'
@@ -161,7 +166,7 @@ jobs:
           git config --local user.name "${{ github.actor }}"
           git config --local user.email "${{ github.actor }}@users.noreply.github.com"
           reprepro --delete clearvanished
-          find $GITHUB_WORKSPACE/packages -type f -name *.deb -exec bash -c 'reprepro includedeb $(echo "$1" | grep -Po "(?<=-1).*(?=1_)") "$1"' bash {} \;
+          find "$GITHUB_WORKSPACE/packages" -type f -name '*.deb' -exec bash -c 'reprepro includedeb "$(echo "$1" | grep -Po "(?<=-1).*(?=1_)")" "$1"' bash {} \;
           git add -A
-          git commit -am 'update'
+          git diff --cached --quiet || git commit -m 'update'
           git push origin master

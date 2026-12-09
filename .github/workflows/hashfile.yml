@@ -4,6 +4,9 @@ on:
   release:
     types: [edited]
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -14,7 +17,7 @@ jobs:
       - run: echo REPOSITORY_NAME=$(echo "$GITHUB_REPOSITORY" | awk -F / '{print $2}') >> $GITHUB_ENV
         shell: bash
       - name: Checking out sources
-        uses: actions/checkout@v2
+        uses: actions/checkout@v4
       - name: Hash File
         shell: bash
         run: |
@@ -30,7 +33,7 @@ jobs:
           rm sha256.list || true
           sha256sum ./* > ../sha256.list
       - name: Upload metadata to release
-        uses: svenstaro/upload-release-action@v1-release
+        uses: svenstaro/upload-release-action@v2
         with:
           repo_token: ${{ secrets.GITHUB_TOKEN }}
           file: assets.info.json
@@ -38,7 +41,7 @@ jobs:
           tag: ${{ github.ref }}
           overwrite: true
       - name: Upload metadata to release
-        uses: svenstaro/upload-release-action@v1-release
+        uses: svenstaro/upload-release-action@v2
         with:
           repo_token: ${{ secrets.GITHUB_TOKEN }}
           file: sha256.list

@@ -13,7 +13,10 @@ if(NOT gRPC_FOUND)
         find_package(PkgConfig REQUIRED)
         if(UNIX AND NOT APPLE)
             pkg_check_modules(GRPC REQUIRED grpc++ grpc)
-            set(QV2RAY_BACKEND_LIBRARY ${GRPC_LIBRARIES})
+            # The pkg-config files only name the direct libraries, so the
+            # protobuf runtime the generated code references is not pulled in
+            # (on Ubuntu 22.04, which ships no gRPC CMake package config).
+            set(QV2RAY_BACKEND_LIBRARY ${GRPC_LINK_LIBRARIES} ${Protobuf_LIBRARIES})
         else()
             find_library(UPB_LIBRARY NAMES upb)
             find_library(ADDRESS_SORTING NAMES address_sorting)
