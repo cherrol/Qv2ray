@@ -3,7 +3,7 @@
 
 Subcommands:
   sbom        Generate a deterministic CycloneDX 1.5 SBOM at sbom.cdx.json
-  check-sbom  Regenerate and fail if the committed sbom.cdx.json is stale
+  check-sbom  Fail if the committed sbom.cdx.json dependency inventory is stale
   osv         Query the public OSV API for the pinned submodules and build
               environment packages, then write a JSON report
 
@@ -170,16 +170,41 @@ def write_sbom(path: Path) -> None:
     path.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
 
 
+def _inventory_view(data: dict) -> dict:
+    """Return the SBOM without its self-referential project commit fields.
+
+    The tracked SBOM is generated before the commit that adds it, so the
+    recorded project commit is necessarily the parent commit. Comparing that
+    field would make ``check-sbom`` fail on every post-commit tree. The
+    dependency inventory (submodule pins, CI toolchain, build packages and
+    external runtime note) is what the check actually needs to protect.
+    """
+    view = json.loads(json.dumps(data))
+    view.pop("serialNumber", None)
+    metadata = view.get("metadata", {})
+    component = metadata.get("component", {})
+    purl = component.get("purl")
+    if isinstance(purl, str) and "@" in purl:
+        component["purl"] = purl.split("@", 1)[0]
+    metadata["properties"] = [
+        item for item in metadata.get("properties", []) if item.get("name") != "qv2ray:git-commit"
+    ]
+    return view
+
+
 def check_sbom() -> int:
-    expected = json.dumps(generate_sbom(), indent=2, ensure_ascii=False) + "\n"
     if not SBOM_FILE.exists():
         print(f"missing {SBOM_FILE.relative_to(ROOT)}; run: python3 tools/security/dependency_audit.py sbom", file=sys.stderr)
         return 1
-    actual = SBOM_FILE.read_text(encoding="utf-8")
-    if actual != expected:
+    try:
+        actual = json.loads(SBOM_FILE.read_text(encoding="utf-8"))
+    except json.JSONDecodeError as error:
+        print(f"{SBOM_FILE.relative_to(ROOT)} is not valid JSON: {error}", file=sys.stderr)
+        return 1
+    if _inventory_view(actual) != _inventory_view(generate_sbom()):
         print(f"{SBOM_FILE.relative_to(ROOT)} is stale; regenerate it with the sbom subcommand.", file=sys.stderr)
         return 1
-    print(f"{SBOM_FILE.relative_to(ROOT)} is up to date")
+    print(f"{SBOM_FILE.relative_to(ROOT)} dependency inventory is up to date")
     return 0
 
 
@@ -301,7 +326,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     subparsers = parser.add_subparsers(dest="command", required=True)
     subparsers.add_parser("sbom", help="write sbom.cdx.json")
-    subparsers.add_parser("check-sbom", help="fail when sbom.cdx.json is stale")
+    subparsers.add_parser("check-sbom", help="fail when the sbom.cdx.json dependency inventory is stale")
     osv_parser = subparsers.add_parser("osv", help="query OSV for pinned dependencies")
     osv_parser.add_argument("--output", type=Path, default=ROOT / ".cache" / "security" / "osv-report.json")
     osv_parser.add_argument("--fail-on-findings", action="store_true")

@@ -53,12 +53,15 @@ Regenerate it after changing any pin:
 
 ```bash
 python3 tools/security/dependency_audit.py sbom
-python3 tools/security/dependency_audit.py check-sbom  # fails when stale
+python3 tools/security/dependency_audit.py check-sbom  # fails when the dependency inventory is stale
 ```
 
 CI regenerates the SBOM from the checked-out commit and publishes both the
-repository SBOM and a Syft-generated `sbom.syft.cdx.json` artifact. Run
-`check-sbom` locally before committing to keep the tracked file current.
+repository SBOM and a Syft-generated `sbom.syft.cdx.json` artifact. `check-sbom`
+validates the dependency inventory (submodule pins, CI toolchain and build
+packages); it deliberately ignores the recorded project commit and serial
+number, because an SBOM committed into the tree necessarily records the parent
+commit. Run it before or after committing to confirm the pins are current.
 
 ## SCA
 
