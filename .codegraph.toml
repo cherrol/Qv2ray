@@ -1,0 +1,47 @@
+# CodeGraph（Jakedismo/codegraph-rust）项目配置。
+# 文档：https://github.com/Jakedismo/codegraph-rust/blob/main/docs/INSTALLATION_GUIDE.md
+# 机密（API key）只放在本机 .env；索引库在 .codegraph/db，两者都不入库。
+
+[embedding]
+# local = 进程内 candle 推理（sentence-transformers/all-MiniLM-L6-v2，384 维），无需常驻服务。
+# 本机二进制对 config_manager 的 provider 校验加了 "local" 补丁，见 .agents/skills/codegraph/SKILL.md。
+# 模型文件已预置在 ~/.cache/huggingface；沙箱内只读时把 HF_HOME 指到可写目录（见 SKILL.md）。
+provider = "local"
+model = "sentence-transformers/all-MiniLM-L6-v2"
+dimension = 384
+batch_size = 32
+
+[llm]
+# agentic 工具（agent_context / impact / architecture / quality）走 DeepSeek 的 OpenAI 兼容端点。
+# 密钥来自 .env 的 OPENAI_COMPATIBLE_API_KEY；enabled = false 可完全关闭 agentic 工具。
+enabled = true
+provider = "openai-compatible"
+model = "deepseek-chat"
+openai_compatible_url = "https://api.deepseek.com/v1"
+context_window = 131072
+
+[indexing]
+# fast 不依赖 rust-analyzer 一类外部前端；本仓库主要是 C++/Qt（tree-sitter-cpp）。
+tier = "fast"
+
+[daemon]
+auto_start_with_mcp = true
+debounce_ms = 300
+exclude_patterns = [
+  "**/build*/**",
+  "**/out/**",
+  "**/cmake-build-*/**",
+  "**/.git/**",
+  "**/3rdparty/**",
+  "**/libs/**",
+  "**/.cache/**",
+  "**/.aoci/**",
+  "**/.codegraph/**",
+]
+
+[performance]
+num_threads = 0
+max_concurrent_requests = 2
+
+[logging]
+level = "info"

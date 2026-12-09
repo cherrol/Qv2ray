@@ -1,0 +1,20 @@
+{
+  "mcpServers": {
+    "codegraph": {
+      "command": "/bin/sh",
+      "args": [
+        "-c",
+        "exec \"${CODEGRAPH_BIN:-$HOME/.local/bin/codegraph}\" start stdio --watch"
+      ],
+      "cwd": "."
+    },
+    "aoci": {
+      "command": "/bin/sh",
+      "args": [
+        "-c",
+        "exec \"${AOCI_BIN:-$HOME/.local/bin/aoci}\" mcp"
+      ],
+      "cwd": "."
+    }
+  }
+}
