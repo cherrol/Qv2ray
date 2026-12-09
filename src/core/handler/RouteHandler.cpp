@@ -31,7 +31,7 @@ namespace Qv2ray::core::handler
         {
             routingObject[key.toString()] = configs[key].toJson();
         }
-        StringToFile(JsonToString(routingObject), QV2RAY_CONFIG_DIR + "routes.json");
+        StringToFileSensitive(JsonToString(routingObject), QV2RAY_CONFIG_DIR + "routes.json");
     }
 
     bool RouteHandler::SetDNSSettings(const GroupRoutingId &id, bool overrideGlobal, const QvConfig_DNS &dns, const QvConfig_FakeDNS &fakeDNS)
@@ -437,7 +437,9 @@ namespace Qv2ray::core::handler
             root["inbounds"] = inbounds;
             //
             // API
-            root["api"] = GenerateAPIEntry(API_TAG_DEFAULT);
+            // Only stats are consumed by Qv2ray. HandlerService and LoggerService
+            // would expose unauthenticated control/log access over loopback gRPC.
+            root["api"] = GenerateAPIEntry(API_TAG_DEFAULT, /*withHandler=*/false, /*withLogger=*/false, /*withStats=*/true);
         }
 
         return root;

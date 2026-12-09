@@ -1,0 +1,504 @@
+{
+  "bomFormat": "CycloneDX",
+  "specVersion": "1.5",
+  "serialNumber": "urn:uuid:92af51be-acd2-51f3-9a01-b05fd23fc429",
+  "version": 1,
+  "metadata": {
+    "component": {
+      "type": "application",
+      "name": "Qv2ray",
+      "version": "2.7.0",
+      "purl": "pkg:github/Qv2ray/Qv2ray@9880c8d3ec4057952849905c5cbcd95edc042bfa",
+      "licenses": [
+        {
+          "license": {
+            "id": "GPL-3.0-or-later"
+          }
+        }
+      ]
+    },
+    "tools": [
+      {
+        "vendor": "Qv2ray",
+        "name": "dependency_audit.py",
+        "version": "1"
+      }
+    ],
+    "properties": [
+      {
+        "name": "qv2ray:git-commit",
+        "value": "9880c8d3ec4057952849905c5cbcd95edc042bfa"
+      },
+      {
+        "name": "qv2ray:sbom-generated-by",
+        "value": "tools/security/dependency_audit.py"
+      }
+    ]
+  },
+  "components": [
+    {
+      "type": "application",
+      "name": "V2Ray core (external runtime)",
+      "version": "user-supplied",
+      "properties": [
+        {
+          "name": "qv2ray:scope",
+          "value": "external-runtime"
+        },
+        {
+          "name": "qv2ray:note",
+          "value": "Not shipped or pinned by this repository; installed by the user."
+        }
+      ]
+    },
+    {
+      "type": "framework",
+      "name": "Qt5",
+      "version": "5.15.2",
+      "purl": "pkg:generic/qt@5.15.2",
+      "properties": [
+        {
+          "name": "qv2ray:scope",
+          "value": "ci-toolchain"
+        }
+      ]
+    },
+    {
+      "type": "framework",
+      "name": "Qt6",
+      "version": "6.5.3",
+      "purl": "pkg:generic/qt@6.5.3",
+      "properties": [
+        {
+          "name": "qv2ray:scope",
+          "value": "ci-toolchain"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "QCodeEditor",
+      "version": "32719697664220911921b4c9f3bb09cdb43166ce",
+      "bom-ref": "submodule:3rdparty/QCodeEditor",
+      "properties": [
+        {
+          "name": "qv2ray:submodule-path",
+          "value": "3rdparty/QCodeEditor"
+        },
+        {
+          "name": "qv2ray:submodule-url",
+          "value": "https://github.com/cpeditor/QCodeEditor"
+        }
+      ],
+      "purl": "pkg:github/cpeditor/QCodeEditor@32719697664220911921b4c9f3bb09cdb43166ce"
+    },
+    {
+      "type": "library",
+      "name": "QJsonStruct",
+      "version": "02416895f2f1fb826f8e9207d8bbe5804b6d0441",
+      "bom-ref": "submodule:3rdparty/QJsonStruct",
+      "properties": [
+        {
+          "name": "qv2ray:submodule-path",
+          "value": "3rdparty/QJsonStruct"
+        },
+        {
+          "name": "qv2ray:submodule-url",
+          "value": "https://github.com/Qv2ray/QJsonStruct"
+        }
+      ],
+      "purl": "pkg:github/Qv2ray/QJsonStruct@02416895f2f1fb826f8e9207d8bbe5804b6d0441"
+    },
+    {
+      "type": "library",
+      "name": "QNodeEditor",
+      "version": "808a7cf0359771a474db17a82cbf631746d8735d",
+      "bom-ref": "submodule:3rdparty/QNodeEditor",
+      "properties": [
+        {
+          "name": "qv2ray:submodule-path",
+          "value": "3rdparty/QNodeEditor"
+        },
+        {
+          "name": "qv2ray:submodule-url",
+          "value": "https://github.com/Qv2ray/QNodeEditor"
+        }
+      ],
+      "purl": "pkg:github/Qv2ray/QNodeEditor@808a7cf0359771a474db17a82cbf631746d8735d"
+    },
+    {
+      "type": "library",
+      "name": "SingleApplication",
+      "version": "a218603d76a55dddb65b84f2b49ecaa8efc074ea",
+      "bom-ref": "submodule:3rdparty/SingleApplication",
+      "properties": [
+        {
+          "name": "qv2ray:submodule-path",
+          "value": "3rdparty/SingleApplication"
+        },
+        {
+          "name": "qv2ray:submodule-url",
+          "value": "https://github.com/itay-grudev/SingleApplication"
+        }
+      ],
+      "purl": "pkg:github/itay-grudev/SingleApplication@a218603d76a55dddb65b84f2b49ecaa8efc074ea"
+    },
+    {
+      "type": "library",
+      "name": "cmake",
+      "version": "3.22.1-1ubuntu1.22.04.2",
+      "purl": "pkg:deb/ubuntu/cmake@3.22.1-1ubuntu1.22.04.2",
+      "properties": [
+        {
+          "name": "qv2ray:ecosystem",
+          "value": "Ubuntu:22.04"
+        },
+        {
+          "name": "qv2ray:scope",
+          "value": "build-and-verification"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "g++",
+      "version": "4:11.2.0-1ubuntu1",
+      "purl": "pkg:deb/ubuntu/g++@4%3A11.2.0-1ubuntu1",
+      "properties": [
+        {
+          "name": "qv2ray:ecosystem",
+          "value": "Ubuntu:22.04"
+        },
+        {
+          "name": "qv2ray:scope",
+          "value": "build-and-verification"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "gcc",
+      "version": "4:11.2.0-1ubuntu1",
+      "purl": "pkg:deb/ubuntu/gcc@4%3A11.2.0-1ubuntu1",
+      "properties": [
+        {
+          "name": "qv2ray:ecosystem",
+          "value": "Ubuntu:22.04"
+        },
+        {
+          "name": "qv2ray:scope",
+          "value": "build-and-verification"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "git",
+      "version": "1:2.34.1-1ubuntu1.20",
+      "purl": "pkg:deb/ubuntu/git@1%3A2.34.1-1ubuntu1.20",
+      "properties": [
+        {
+          "name": "qv2ray:ecosystem",
+          "value": "Ubuntu:22.04"
+        },
+        {
+          "name": "qv2ray:scope",
+          "value": "build-and-verification"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "libcurl4-openssl-dev",
+      "version": "7.81.0-1ubuntu1.30",
+      "purl": "pkg:deb/ubuntu/libcurl4-openssl-dev@7.81.0-1ubuntu1.30",
+      "properties": [
+        {
+          "name": "qv2ray:ecosystem",
+          "value": "Ubuntu:22.04"
+        },
+        {
+          "name": "qv2ray:scope",
+          "value": "build-and-verification"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "libgrpc++-dev",
+      "version": "1.30.2-3build6",
+      "purl": "pkg:deb/ubuntu/libgrpc++-dev@1.30.2-3build6",
+      "properties": [
+        {
+          "name": "qv2ray:ecosystem",
+          "value": "Ubuntu:22.04"
+        },
+        {
+          "name": "qv2ray:scope",
+          "value": "build-and-verification"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "libprotobuf-dev",
+      "version": "3.12.4-1ubuntu7.22.04.6",
+      "purl": "pkg:deb/ubuntu/libprotobuf-dev@3.12.4-1ubuntu7.22.04.6",
+      "properties": [
+        {
+          "name": "qv2ray:ecosystem",
+          "value": "Ubuntu:22.04"
+        },
+        {
+          "name": "qv2ray:scope",
+          "value": "build-and-verification"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "libqrencode-dev",
+      "version": "4.1.1-1",
+      "purl": "pkg:deb/ubuntu/libqrencode-dev@4.1.1-1",
+      "properties": [
+        {
+          "name": "qv2ray:ecosystem",
+          "value": "Ubuntu:22.04"
+        },
+        {
+          "name": "qv2ray:scope",
+          "value": "build-and-verification"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "libqt5svg5-dev",
+      "version": "5.15.3-1",
+      "purl": "pkg:deb/ubuntu/libqt5svg5-dev@5.15.3-1",
+      "properties": [
+        {
+          "name": "qv2ray:ecosystem",
+          "value": "Ubuntu:22.04"
+        },
+        {
+          "name": "qv2ray:scope",
+          "value": "build-and-verification"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "libssl-dev",
+      "version": "3.0.2-0ubuntu1.31",
+      "purl": "pkg:deb/ubuntu/libssl-dev@3.0.2-0ubuntu1.31",
+      "properties": [
+        {
+          "name": "qv2ray:ecosystem",
+          "value": "Ubuntu:22.04"
+        },
+        {
+          "name": "qv2ray:scope",
+          "value": "build-and-verification"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "libuv",
+      "version": "840404ce8ba7cc0204be52389a6cfff9f2c90fb6",
+      "bom-ref": "submodule:3rdparty/libuv",
+      "properties": [
+        {
+          "name": "qv2ray:submodule-path",
+          "value": "3rdparty/libuv"
+        },
+        {
+          "name": "qv2ray:submodule-url",
+          "value": "https://github.com/libuv/libuv"
+        }
+      ],
+      "purl": "pkg:github/libuv/libuv@840404ce8ba7cc0204be52389a6cfff9f2c90fb6"
+    },
+    {
+      "type": "library",
+      "name": "libuv1-dev",
+      "version": "1.43.0-1ubuntu0.1",
+      "purl": "pkg:deb/ubuntu/libuv1-dev@1.43.0-1ubuntu0.1",
+      "properties": [
+        {
+          "name": "qv2ray:ecosystem",
+          "value": "Ubuntu:22.04"
+        },
+        {
+          "name": "qv2ray:scope",
+          "value": "build-and-verification"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "libxkbcommon-dev",
+      "version": "1.4.0-1",
+      "purl": "pkg:deb/ubuntu/libxkbcommon-dev@1.4.0-1",
+      "properties": [
+        {
+          "name": "qv2ray:ecosystem",
+          "value": "Ubuntu:22.04"
+        },
+        {
+          "name": "qv2ray:scope",
+          "value": "build-and-verification"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "ninja-build",
+      "version": "1.10.1-1",
+      "purl": "pkg:deb/ubuntu/ninja-build@1.10.1-1",
+      "properties": [
+        {
+          "name": "qv2ray:ecosystem",
+          "value": "Ubuntu:22.04"
+        },
+        {
+          "name": "qv2ray:scope",
+          "value": "build-and-verification"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "pkg-config",
+      "version": "0.29.2-1ubuntu3",
+      "purl": "pkg:deb/ubuntu/pkg-config@0.29.2-1ubuntu3",
+      "properties": [
+        {
+          "name": "qv2ray:ecosystem",
+          "value": "Ubuntu:22.04"
+        },
+        {
+          "name": "qv2ray:scope",
+          "value": "build-and-verification"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "plugin-interface",
+      "version": "911c4adbb7b598435162da245ab248d215d3f018",
+      "bom-ref": "submodule:src/plugin-interface",
+      "properties": [
+        {
+          "name": "qv2ray:submodule-path",
+          "value": "src/plugin-interface"
+        },
+        {
+          "name": "qv2ray:submodule-url",
+          "value": "https://github.com/Qv2ray/QvPlugin-Interface"
+        }
+      ],
+      "purl": "pkg:github/Qv2ray/QvPlugin-Interface@911c4adbb7b598435162da245ab248d215d3f018"
+    },
+    {
+      "type": "library",
+      "name": "protobuf-compiler",
+      "version": "3.12.4-1ubuntu7.22.04.6",
+      "purl": "pkg:deb/ubuntu/protobuf-compiler@3.12.4-1ubuntu7.22.04.6",
+      "properties": [
+        {
+          "name": "qv2ray:ecosystem",
+          "value": "Ubuntu:22.04"
+        },
+        {
+          "name": "qv2ray:scope",
+          "value": "build-and-verification"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "puresource",
+      "version": "a4872c1fb429ed70eb183c3846bcf791bda75459",
+      "bom-ref": "submodule:3rdparty/puresource",
+      "properties": [
+        {
+          "name": "qv2ray:submodule-path",
+          "value": "3rdparty/puresource"
+        },
+        {
+          "name": "qv2ray:submodule-url",
+          "value": "https://github.com/Qv2ray/PureSource"
+        }
+      ],
+      "purl": "pkg:github/Qv2ray/PureSource@a4872c1fb429ed70eb183c3846bcf791bda75459"
+    },
+    {
+      "type": "library",
+      "name": "qt-qrcode",
+      "version": "2d57d9c6e2341689d10f9360a16a08831a4a820b",
+      "bom-ref": "submodule:3rdparty/qt-qrcode",
+      "properties": [
+        {
+          "name": "qv2ray:submodule-path",
+          "value": "3rdparty/qt-qrcode"
+        },
+        {
+          "name": "qv2ray:submodule-url",
+          "value": "https://github.com/danielsanfr/qt-qrcode"
+        }
+      ],
+      "purl": "pkg:github/danielsanfr/qt-qrcode@2d57d9c6e2341689d10f9360a16a08831a4a820b"
+    },
+    {
+      "type": "library",
+      "name": "qtbase5-dev",
+      "version": "5.15.3+dfsg-2ubuntu0.2",
+      "purl": "pkg:deb/ubuntu/qtbase5-dev@5.15.3%2Bdfsg-2ubuntu0.2",
+      "properties": [
+        {
+          "name": "qv2ray:ecosystem",
+          "value": "Ubuntu:22.04"
+        },
+        {
+          "name": "qv2ray:scope",
+          "value": "build-and-verification"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "uvw",
+      "version": "3db9e8f75a4351325e1ea00e17586af2b00cf1ea",
+      "bom-ref": "submodule:3rdparty/uvw",
+      "properties": [
+        {
+          "name": "qv2ray:submodule-path",
+          "value": "3rdparty/uvw"
+        },
+        {
+          "name": "qv2ray:submodule-url",
+          "value": "https://github.com/skypjack/uvw"
+        }
+      ],
+      "purl": "pkg:github/skypjack/uvw@3db9e8f75a4351325e1ea00e17586af2b00cf1ea"
+    },
+    {
+      "type": "library",
+      "name": "zlib1g-dev",
+      "version": "1:1.2.11.dfsg-2ubuntu9.2",
+      "purl": "pkg:deb/ubuntu/zlib1g-dev@1%3A1.2.11.dfsg-2ubuntu9.2",
+      "properties": [
+        {
+          "name": "qv2ray:ecosystem",
+          "value": "Ubuntu:22.04"
+        },
+        {
+          "name": "qv2ray:scope",
+          "value": "build-and-verification"
+        }
+      ]
+    }
+  ]
+}

@@ -171,6 +171,12 @@ if(QV2RAY_USE_QML)
     set(QV2RAY_QT6 ON)
     message("-- Use Qt6 for QML build.")
     option(QV2RAY_QML_LIVE_UPDATE "Use QMLLive for live updated QML" OFF)
+    # QMLLive opens an unauthenticated remote update channel. It must never be
+    # enabled in release builds, even by mistake.
+    if(QV2RAY_QML_LIVE_UPDATE AND NOT "${CMAKE_BUILD_TYPE}" STREQUAL "Debug")
+        message(WARNING "QV2RAY_QML_LIVE_UPDATE is only allowed for Debug builds; disabling it.")
+        set(QV2RAY_QML_LIVE_UPDATE OFF)
+    endif()
     QVLOG(QV2RAY_QML_LIVE_UPDATE)
 elseif(QV2RAY_USE_QWIDGET)
     option(QV2RAY_HAS_BUILTIN_THEMES "Build with built-in themes" ON)

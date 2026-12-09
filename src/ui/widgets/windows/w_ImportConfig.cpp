@@ -284,6 +284,15 @@ void ImportConfigWindow::on_beginImportBtn_clicked()
             bool ImportAsComplex = keepImportedInboundCheckBox->isChecked();
             const auto path = fileLineTxt->text();
 
+            if (ImportAsComplex &&
+                QvMessageBoxAsk(this, tr("Import complex configuration"),
+                                tr("Complex configurations keep custom inbounds, routing and DNS rules. "
+                                   "A malicious file could open local ports or redirect your traffic. "
+                                   "Only import files from a source you trust. Continue?")) != Yes)
+            {
+                return;
+            }
+
             if (const auto &result = V2RayKernelInstance::ValidateConfig(path); result)
             {
                 QvMessageBoxWarn(this, tr("Import config file"), *result);

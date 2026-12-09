@@ -3,9 +3,50 @@
 #include "base/Qv2rayBase.hpp"
 
 #include <QByteArray>
+#include <QEventLoop>
 #include <QNetworkProxy>
+#include <QTimer>
+#include <QUrl>
+#include <memory>
 
 #define QV_MODULE_NAME "NetworkCore"
+
+namespace
+{
+    bool IsHttpUrl(const QUrl &url)
+    {
+        const auto scheme = url.scheme();
+        return scheme.compare("http", Qt::CaseInsensitive) == 0 || scheme.compare("https", Qt::CaseInsensitive) == 0;
+    }
+
+    bool IsSuccessfulReply(QNetworkReply *reply)
+    {
+        if (reply->error() != QNetworkReply::NoError)
+            return false;
+        // For HTTP(S) only 200 is accepted: an error page is never a valid
+        // subscription/update payload.
+        if (IsHttpUrl(reply->url()))
+            return reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt() == 200;
+        return true;
+    }
+
+    QByteArray ReadBoundedReply(QNetworkReply *reply, qint64 maxBytes)
+    {
+        auto data = reply->read(maxBytes + 1);
+        if (data.size() > maxBytes)
+        {
+            LOG("Network response exceeded the configured size limit; discarding it.");
+            data.clear();
+        }
+        return data;
+    }
+
+    QString DescribeReplyFailure(QNetworkReply *reply)
+    {
+        const auto status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+        return QString("error=%1, status=%2").arg(static_cast<int>(reply->error())).arg(status);
+    }
+} // namespace
 
 namespace Qv2ray::common::network
 {
@@ -27,7 +68,16 @@ namespace Qv2ray::common::network
             }
             case Qv2rayConfig_Network::QVPROXY_SYSTEM:
             {
-                accessManager.setProxy(QNetworkProxyFactory::systemProxyForQuery().first());
+                const auto systemProxies = QNetworkProxyFactory::systemProxyForQuery();
+                if (systemProxies.isEmpty())
+                {
+                    LOG("No system proxy was found, using a direct connection.");
+                    accessManager.setProxy(QNetworkProxy(QNetworkProxy::ProxyType::NoProxy));
+                }
+                else
+                {
+                    accessManager.setProxy(systemProxies.first());
+                }
                 break;
             }
             case Qv2rayConfig_Network::QVPROXY_CUSTOM:
@@ -40,13 +90,21 @@ namespace Qv2ray::common::network
                 accessManager.setProxy(p);
                 break;
             }
-            default: Q_UNREACHABLE();
+            default:
+            {
+                // A corrupted config/plugin must not reach Q_UNREACHABLE().
+                LOG("Unknown proxy type in the configuration, using a direct connection.");
+                accessManager.setProxy(QNetworkProxy(QNetworkProxy::ProxyType::NoProxy));
+                break;
+            }
         }
 
         if (accessManager.proxy().type() == QNetworkProxy::Socks5Proxy)
         {
             DEBUG("Adding HostNameLookupCapability to proxy.");
-            accessManager.proxy().setCapabilities(accessManager.proxy().capabilities() | QNetworkProxy::HostNameLookupCapability);
+            auto proxy = accessManager.proxy();
+            proxy.setCapabilities(proxy.capabilities() | QNetworkProxy::HostNameLookupCapability);
+            accessManager.setProxy(proxy);
         }
 
         request.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::NoLessSafeRedirectPolicy);
@@ -62,50 +120,109 @@ namespace Qv2ray::common::network
         request.setHeader(QNetworkRequest::KnownHeaders::UserAgentHeader, ua);
     }
 
-    QByteArray NetworkRequestHelper::HttpGet(const QUrl &url)
+    QByteArray NetworkRequestHelper::HttpGet(const QUrl &url, qint64 maxBytes, int timeoutMs)
     {
+        if (!url.isValid() || !IsHttpUrl(url))
+        {
+            LOG("Refusing to fetch an invalid or non-HTTP URL.");
+            return {};
+        }
+
         QNetworkRequest request;
         QNetworkAccessManager accessManager;
         request.setUrl(url);
         setAccessManagerAttributes(request, accessManager);
-        auto _reply = accessManager.get(request);
-        //
+        auto reply = accessManager.get(request);
+
         {
             QEventLoop loop;
-            QObject::connect(&accessManager, &QNetworkAccessManager::finished, &loop, &QEventLoop::quit);
+            QTimer timer;
+            timer.setSingleShot(true);
+            QObject::connect(&timer, &QTimer::timeout, &loop, [&]() {
+                LOG("Network request timed out.");
+                reply->abort();
+                loop.quit();
+            });
+            QObject::connect(reply, &QNetworkReply::finished, &loop, &QEventLoop::quit);
+            timer.start(timeoutMs);
             loop.exec();
+            timer.stop();
         }
-        //
-        // Data or timeout?
-        LOG(_reply->errorString());
-        auto data = _reply->readAll();
-        return data;
+
+        if (!IsSuccessfulReply(reply))
+        {
+            LOG("Network request failed: " + DescribeReplyFailure(reply));
+            return {};
+        }
+
+        return ReadBoundedReply(reply, maxBytes);
     }
 
-    void NetworkRequestHelper::AsyncHttpGet(const QString &url, std::function<void(const QByteArray &)> funcPtr)
+    void NetworkRequestHelper::AsyncHttpGet(const QString &url, std::function<void(const QByteArray &)> funcPtr, qint64 maxBytes,
+                                            int timeoutMs)
     {
+        const QUrl parsedUrl(url);
+        if (!parsedUrl.isValid() || !IsHttpUrl(parsedUrl))
+        {
+            LOG("Refusing to fetch an invalid or non-HTTP URL.");
+            QTimer::singleShot(0, [funcPtr]() { funcPtr({}); });
+            return;
+        }
+
         QNetworkRequest request;
-        request.setUrl(url);
+        request.setUrl(parsedUrl);
         auto accessManagerPtr = new QNetworkAccessManager();
         setAccessManagerAttributes(request, *accessManagerPtr);
         auto reply = accessManagerPtr->get(request);
-        QObject::connect(reply, &QNetworkReply::finished, [=]() {
+        auto timer = new QTimer(accessManagerPtr);
+        timer->setSingleShot(true);
+        auto tooLarge = std::make_shared<bool>(false);
+
+        QObject::connect(timer, &QTimer::timeout, reply, [reply]() {
+            LOG("Network request timed out.");
+            reply->abort();
+        });
+
+        QObject::connect(reply, &QNetworkReply::downloadProgress, reply, [reply, tooLarge, maxBytes](qint64 received, qint64 total) {
+            if (*tooLarge)
+                return;
+            if (received > maxBytes || total > maxBytes)
             {
-#if QT_VERSION >= QT_VERSION_CHECK(5, 15, 0)
-                bool h2Used = reply->attribute(QNetworkRequest::Http2WasUsedAttribute).toBool();
-#else
-                bool h2Used = reply->attribute(QNetworkRequest::HTTP2WasUsedAttribute).toBool();
-#endif
-                if (h2Used)
-                    DEBUG("HTTP/2 was used.");
-
-                if (reply->error() != QNetworkReply::NoError)
-                    LOG("Network error: " + QString(QMetaEnum::fromType<QNetworkReply::NetworkError>().key(reply->error())));
-
-                funcPtr(reply->readAll());
-                accessManagerPtr->deleteLater();
+                *tooLarge = true;
+                LOG("Network response exceeded the configured size limit; aborting the request.");
+                reply->abort();
             }
         });
+
+        QObject::connect(reply, &QNetworkReply::finished, accessManagerPtr, [=]() {
+            timer->stop();
+#if QT_VERSION >= QT_VERSION_CHECK(5, 15, 0)
+            bool h2Used = reply->attribute(QNetworkRequest::Http2WasUsedAttribute).toBool();
+#else
+            bool h2Used = reply->attribute(QNetworkRequest::HTTP2WasUsedAttribute).toBool();
+#endif
+            if (h2Used)
+                DEBUG("HTTP/2 was used.");
+
+            QByteArray data;
+            if (*tooLarge)
+            {
+                LOG("Network request was aborted because the response was too large.");
+            }
+            else if (!IsSuccessfulReply(reply))
+            {
+                LOG("Network request failed: " + DescribeReplyFailure(reply));
+            }
+            else
+            {
+                data = ReadBoundedReply(reply, maxBytes);
+            }
+
+            funcPtr(data);
+            accessManagerPtr->deleteLater();
+        });
+
+        timer->start(timeoutMs);
     }
 
 } // namespace Qv2ray::common::network

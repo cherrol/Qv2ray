@@ -464,6 +464,14 @@ This entry is ignored by V2Ray core when using DoH servers.</source>
         <source>Unknown subscription type &quot;%1&quot;, a plugin may be missing.</source>
         <translation type="unfinished"></translation>
     </message>
+    <message>
+        <source>Insecure Subscription</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>This subscription uses plain HTTP, so its contents can be replaced by a network attacker. Continue anyway? Prefer an HTTPS subscription link.</source>
+        <translation type="unfinished"></translation>
+    </message>
 </context>
 <context>
     <name>ImportConfigWindow</name>
@@ -601,6 +609,14 @@ This entry is ignored by V2Ray core when using DoH servers.</source>
     </message>
     <message>
         <source>Import as Complex Config</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Import complex configuration</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Complex configurations keep custom inbounds, routing and DNS rules. A malicious file could open local ports or redirect your traffic. Only import files from a source you trust. Continue?</source>
         <translation type="unfinished"></translation>
     </message>
 </context>
@@ -1146,6 +1162,14 @@ This entry is ignored by V2Ray core when using DoH servers.</source>
     </message>
     <message>
         <source>Clear log</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Insecure Subscription</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>This subscription uses plain HTTP, so its contents can be replaced by a network attacker. Continue anyway? Prefer an HTTPS subscription link.</source>
         <translation type="unfinished"></translation>
     </message>
 </context>
@@ -2407,6 +2431,10 @@ This option may be useful for some desktop environments without tray support.</s
     </message>
     <message>
         <source>Path: %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Warning: the new version is not located in the current Qv2ray directory. Only launch it if you trust where it came from.</source>
         <translation type="unfinished"></translation>
     </message>
 </context>

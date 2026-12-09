@@ -14,6 +14,7 @@
 #include "ui/widgets/windows/w_ImportConfig.hpp"
 #include "ui/widgets/windows/w_PluginManager.hpp"
 #include "ui/widgets/windows/w_PreferencesWindow.hpp"
+#include "utils/QvHelpers.hpp"
 
 #include <QClipboard>
 #include <QInputDialog>
@@ -979,8 +980,16 @@ void MainWindow::Action_UpdateSubscription()
             if (widget->IsConnection())
                 return;
             const auto gid = widget->Identifier().groupId;
-            if (ConnectionManager->GetGroupMetaObject(gid).isSubscription)
+            const auto groupInfo = ConnectionManager->GetGroupMetaObject(gid);
+            if (groupInfo.isSubscription)
+            {
+                if (IsPlainHttpUrl(groupInfo.subscriptionOption.address) &&
+                    QvMessageBoxAsk(this, tr("Insecure Subscription"),
+                                    tr("This subscription uses plain HTTP, so its contents can be replaced by a network attacker. "
+                                       "Continue anyway? Prefer an HTTPS subscription link.")) != Yes)
+                    return;
                 ConnectionManager->UpdateSubscriptionAsync(gid);
+            }
             else
                 QvMessageBoxInfo(this, tr("Update Subscription"), tr("Selected group is not a subscription"));
         }

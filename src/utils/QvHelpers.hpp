@@ -8,6 +8,7 @@
 #include <QHostAddress>
 #include <QJsonDocument>
 #include <QRegularExpression>
+#include <QUrl>
 
 #define REGEX_IPV6_ADDR                                                                                                                              \
     R"(\[\s*((([0-9A-Fa-f]{1,4}:){7}([0-9A-Fa-f]{1,4}|:))|(([0-9A-Fa-f]{1,4}:){6}(:[0-9A-Fa-f]{1,4}|((25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)(\.(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)){3})|:))|(([0-9A-Fa-f]{1,4}:){5}(((:[0-9A-Fa-f]{1,4}){1,2})|:((25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)(\.(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)){3})|:))|(([0-9A-Fa-f]{1,4}:){4}(((:[0-9A-Fa-f]{1,4}){1,3})|((:[0-9A-Fa-f]{1,4})?:((25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)(\.(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)){3}))|:))|(([0-9A-Fa-f]{1,4}:){3}(((:[0-9A-Fa-f]{1,4}){1,4})|((:[0-9A-Fa-f]{1,4}){0,2}:((25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)(\.(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)){3}))|:))|(([0-9A-Fa-f]{1,4}:){2}(((:[0-9A-Fa-f]{1,4}){1,5})|((:[0-9A-Fa-f]{1,4}){0,3}:((25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)(\.(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)){3}))|:))|(([0-9A-Fa-f]{1,4}:){1}(((:[0-9A-Fa-f]{1,4}){1,6})|((:[0-9A-Fa-f]{1,4}){0,4}:((25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)(\.(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)){3}))|:))|(:(((:[0-9A-Fa-f]{1,4}){1,7})|((:[0-9A-Fa-f]{1,4}){0,5}:((25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)(\.(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)){3}))|:)))(%.+)?\s*\])"
@@ -54,6 +55,15 @@ namespace Qv2ray::common
     bool FileExistsIn(const QDir &dir, const QString &fileName);
     bool IsValidFileName(const QString &fileName);
     bool StringToFile(const QString &text, const QString &targetpath);
+    // Writes a file that contains credentials or other private data and restricts
+    // it to the current user on Unix (0600). On other platforms this behaves like
+    // StringToFile(); use platform ACLs where available.
+    bool StringToFileSensitive(const QString &text, const QString &targetpath);
+    // Restricts a directory to the current user on Unix (0700).
+    void EnsurePrivateDirectory(const QString &path);
+    // Removes credentials from a serialized GlobalConfig before it is written to a
+    // crash report that the user may share publicly.
+    QJsonObject RedactSensitiveConfig(const QJsonObject &config);
     QStringList GetFileList(const QDir &dir);
     QString RemoveInvalidFileName(const QString &fileName);
     QString StringFromFile(const QString &filePath);
@@ -79,6 +89,14 @@ namespace Qv2ray::common
         inline bool IsValidIPAddress(const QString &addr)
         {
             return !addr.isEmpty() && (IsIPv4Address(addr) || IsIPv6Address(addr));
+        }
+
+        // Plain HTTP carries no integrity: a network attacker can replace the
+        // subscription payload (and therefore the proxy configuration).
+        inline bool IsPlainHttpUrl(const QString &urlString)
+        {
+            const QUrl url(urlString);
+            return url.isValid() && !url.host().isEmpty() && url.scheme().compare("http", Qt::CaseInsensitive) == 0;
         }
 
         inline bool IsValidDNSServer(const QString &addr)

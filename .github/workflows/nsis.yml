@@ -26,7 +26,7 @@ jobs:
     if: ${{ !contains( needs.check_commit_msg.outputs.commit_message, '!NSIS') }}
     strategy:
       matrix:
-        qt_version: [5.15.0]
+        qt_version: [5.15.2]
         platform: [windows-latest]
         arch: [x64]
         include:
@@ -83,6 +83,9 @@ jobs:
           version: 1.10.0
       - name: Win-${{ matrix.arch }} - ${{ matrix.qt_version }} - Build preparation - Download Dependencies
         shell: bash
+        env:
+          QV2RAY_DEPS_REQUIRE_CHECKSUMS: "1"
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           cd libs
           ./setup-libs.sh windows ${{ matrix.arch }}

@@ -20,7 +20,7 @@ namespace Qv2ray::core::connection::generation
 
     namespace misc
     {
-        QJsonObject GenerateAPIEntry(const QString &tag, bool withHandler = true, bool withLogger = true, bool withStats = true);
+        QJsonObject GenerateAPIEntry(const QString &tag, bool withHandler = false, bool withLogger = false, bool withStats = true);
     } // namespace misc
 
     namespace inbounds

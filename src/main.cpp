@@ -131,7 +131,9 @@ const QString SayLastWords() noexcept
     if (QvCoreApplication)
     {
         msg << "GlobalConfig:";
-        msg << JsonToString(GlobalConfig.toJson(), QJsonDocument::Compact);
+        // Crash reports are commonly pasted into public issue trackers. Strip
+        // inbound proxy credentials before serializing the global configuration.
+        msg << JsonToString(RedactSensitiveConfig(GlobalConfig.toJson()), QJsonDocument::Compact);
     }
 
     msg << "------- END OF QV2RAY CRASH REPORT -------";
@@ -163,7 +165,7 @@ void signalHandler(int signum)
     {
         QDir().mkpath(QV2RAY_CONFIG_DIR + "bugreport/");
         const auto filePath = QV2RAY_CONFIG_DIR + "bugreport/QvBugReport_" + QSTRN(system_clock::to_time_t(system_clock::now())) + ".stacktrace";
-        StringToFile(msg, filePath);
+        StringToFileSensitive(msg, filePath);
         std::cout << "Backtrace saved in: " + filePath.toStdString() << std::endl;
         const auto message = QObject::tr("Qv2ray has encountered an uncaught exception: ") + NEWLINE +              //
                              QObject::tr("Please report a bug via Github with the file located here: ") + NEWLINE + //

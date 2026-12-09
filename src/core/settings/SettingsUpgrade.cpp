@@ -257,7 +257,7 @@ namespace Qv2ray
                     root["connections"] = QJsonArray::fromStringList(connectionsArray);
                     //
                     // Store Connection.json
-                    StringToFile(JsonToString(newConnectionsArray), QV2RAY_CONFIG_DIR + "connections.json");
+                    StringToFileSensitive(JsonToString(newConnectionsArray), QV2RAY_CONFIG_DIR + "connections.json");
                 }
                 // Merged groups and subscriptions. $QV2RAY_GROUPS_PATH + groupId.json
                 {
@@ -323,7 +323,7 @@ namespace Qv2ray
                         allGroupsObject[key] = aGroup;
                     }
                     //
-                    StringToFile(JsonToString(allGroupsObject), QV2RAY_CONFIG_DIR + "groups.json");
+                    StringToFileSensitive(JsonToString(allGroupsObject), QV2RAY_CONFIG_DIR + "groups.json");
                     //
                     root.remove("groups"); //
                     UPGRADELOG("Removing unused directory");
@@ -338,7 +338,7 @@ namespace Qv2ray
                     //      Only Store (connections.json in CONFIG_PATH) and ($groupID.json in GROUP_PATH)
                     for (const auto &cid : ConnectionsCache.keys())
                     {
-                        StringToFile(JsonToString(ConnectionsCache[cid]), QV2RAY_CONFIG_DIR + "connections/" + cid + QV2RAY_CONFIG_FILE_EXTENSION);
+                        StringToFileSensitive(JsonToString(ConnectionsCache[cid]), QV2RAY_CONFIG_DIR + "connections/" + cid + QV2RAY_CONFIG_FILE_EXTENSION);
                     }
                     //
                 }

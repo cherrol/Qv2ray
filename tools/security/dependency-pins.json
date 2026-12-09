@@ -1,0 +1,36 @@
+{
+  "schema": 1,
+  "project": "Qv2ray",
+  "ci_toolchain": [
+    { "name": "Qt5", "version": "5.15.2", "purl": "pkg:generic/qt@5.15.2" },
+    { "name": "Qt6", "version": "6.5.3", "purl": "pkg:generic/qt@6.5.3" }
+  ],
+  "verification_environment": {
+    "distribution": "Ubuntu",
+    "release": "22.04",
+    "components": [
+      { "name": "cmake", "version": "3.22.1-1ubuntu1.22.04.2", "ecosystem": "Ubuntu:22.04" },
+      { "name": "g++", "version": "4:11.2.0-1ubuntu1", "ecosystem": "Ubuntu:22.04" },
+      { "name": "gcc", "version": "4:11.2.0-1ubuntu1", "ecosystem": "Ubuntu:22.04" },
+      { "name": "git", "version": "1:2.34.1-1ubuntu1.20", "ecosystem": "Ubuntu:22.04" },
+      { "name": "ninja-build", "version": "1.10.1-1", "ecosystem": "Ubuntu:22.04" },
+      { "name": "pkg-config", "version": "0.29.2-1ubuntu3", "ecosystem": "Ubuntu:22.04" },
+      { "name": "libcurl4-openssl-dev", "version": "7.81.0-1ubuntu1.30", "ecosystem": "Ubuntu:22.04" },
+      { "name": "libgrpc++-dev", "version": "1.30.2-3build6", "ecosystem": "Ubuntu:22.04" },
+      { "name": "libprotobuf-dev", "version": "3.12.4-1ubuntu7.22.04.6", "ecosystem": "Ubuntu:22.04" },
+      { "name": "protobuf-compiler", "version": "3.12.4-1ubuntu7.22.04.6", "ecosystem": "Ubuntu:22.04" },
+      { "name": "qtbase5-dev", "version": "5.15.3+dfsg-2ubuntu0.2", "ecosystem": "Ubuntu:22.04" },
+      { "name": "libqt5svg5-dev", "version": "5.15.3-1", "ecosystem": "Ubuntu:22.04" },
+      { "name": "libssl-dev", "version": "3.0.2-0ubuntu1.31", "ecosystem": "Ubuntu:22.04" },
+      { "name": "libuv1-dev", "version": "1.43.0-1ubuntu0.1", "ecosystem": "Ubuntu:22.04" },
+      { "name": "libqrencode-dev", "version": "4.1.1-1", "ecosystem": "Ubuntu:22.04" },
+      { "name": "libxkbcommon-dev", "version": "1.4.0-1", "ecosystem": "Ubuntu:22.04" },
+      { "name": "zlib1g-dev", "version": "1:1.2.11.dfsg-2ubuntu9.2", "ecosystem": "Ubuntu:22.04" }
+    ]
+  },
+  "notes": [
+    "Qt versions above are the CI pins; the local verification container ships Ubuntu's patched Qt 5.15.3.",
+    "The bundled libuv/uvw sources are listed from the git submodule pins in the generated SBOM.",
+    "The V2Ray/Xray core is supplied by the user at runtime and is outside this repository's dependency graph."
+  ]
+}

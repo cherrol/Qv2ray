@@ -1,0 +1,78 @@
+name: Security - SCA and SBOM
+
+on:
+  push:
+    branches: [dev, master, 'security/**']
+  pull_request:
+    branches: [dev, master]
+  schedule:
+    - cron: "0 3 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  security-events: write
+
+jobs:
+  dependency-audit:
+    name: Dependency inventory, OSV audit and SBOM
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Checkout (with submodules)
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          fetch-depth: 0
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.x"
+
+      - name: Generate CycloneDX SBOM (repository generator)
+        run: python3 tools/security/dependency_audit.py sbom
+
+      - name: OSV dependency audit
+        continue-on-error: true
+        run: python3 tools/security/dependency_audit.py osv --output osv-report.json
+
+      - name: Generate CycloneDX SBOM (Syft)
+        uses: anchore/sbom-action@v0
+        with:
+          path: .
+          format: cyclonedx-json
+          output-file: sbom.syft.cdx.json
+          artifact-name: qv2ray-syft-sbom
+
+      - name: Upload dependency audit artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: qv2ray-dependency-audit
+          path: |
+            sbom.cdx.json
+            sbom.syft.cdx.json
+            osv-report.json
+
+  trivy:
+    name: Trivy vulnerability, secret and misconfiguration scan
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Run Trivy filesystem scan
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          scan-type: fs
+          scan-ref: .
+          scanners: vuln,secret,misconfig
+          severity: HIGH,CRITICAL
+          format: sarif
+          output: trivy-results.sarif
+          exit-code: "0"
+          skip-dirs: .git,.cache,.codegraph,.aoci,build-linux
+
+      - name: Upload Trivy SARIF
+        uses: github/codeql-action/upload-sarif@v3
+        with:
+          sarif_file: trivy-results.sarif

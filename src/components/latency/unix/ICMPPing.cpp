@@ -14,26 +14,40 @@
 #include <sys/time.h>
 #include <unistd.h>
 
+#include <cstddef>
+#include <cstdint>
+#include <cstring>
+
 #ifdef Q_OS_MAC
 #define SOL_IP 0
 #endif
 
 namespace Qv2ray::components::latency::icmping
 {
+    bool IsValidEchoReplySequence(unsigned short replySequence, unsigned short expectedSequence, std::size_t sampleCount)
+    {
+        if (replySequence == 0 || replySequence >= expectedSequence)
+            return false;
+        return static_cast<std::size_t>(replySequence - 1) < sampleCount;
+    }
+
     /// 1s complementary checksum
     uint16_t ping_checksum(const char *buf, size_t size)
     {
-        size_t i;
+        size_t i = 0;
         uint64_t sum = 0;
 
-        for (i = 0; i < size; i += 2)
+        // Do not dereference the buffer as uint16_t*: it may be unaligned.
+        while (i + 1 < size)
         {
-            sum += *(uint16_t *) buf;
-            buf += 2;
+            uint16_t word = 0;
+            std::memcpy(&word, buf + i, sizeof(word));
+            sum += word;
+            i += 2;
         }
-        if (size - i > 0)
+        if (i < size)
         {
-            sum += *(uint8_t *) buf;
+            sum += static_cast<uint8_t>(buf[i]);
         }
 
         while ((sum >> 16) != 0)
@@ -158,18 +172,20 @@ namespace Qv2ray::components::latency::icmping
 #endif
                 // skip the ones we didn't send
                 auto cur_seq = resp.icmp_hun.ih_idseq.icd_seq;
-                if (cur_seq >= seq)
+                if (!IsValidEchoReplySequence(cur_seq, seq, startTimevals.size()))
                     continue;
 
                 switch (resp.icmp_type)
                 {
                     case ICMP_ECHOREPLY:
+                    {
                         gettimeofday(&end, nullptr);
-                        data.avg +=
-                            1000 * (end.tv_sec - startTimevals[cur_seq - 1].tv_sec) + (end.tv_usec - startTimevals[cur_seq - 1].tv_usec) / 1000;
+                        const auto &startTimeval = startTimevals[static_cast<std::size_t>(cur_seq - 1)];
+                        data.avg += 1000 * (end.tv_sec - startTimeval.tv_sec) + (end.tv_usec - startTimeval.tv_usec) / 1000;
                         successCount++;
                         notifyTestHost();
                         continue;
+                    }
                     case ICMP_UNREACH:
                         data.errorMessage = "EPING_DST: " + QObject::tr("Destination unreachable");
                         data.failedCount++;

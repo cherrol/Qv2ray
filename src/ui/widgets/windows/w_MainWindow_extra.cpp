@@ -178,6 +178,14 @@ void MainWindow::CheckSubscriptionsUpdate()
         {
             if (result == Yes)
             {
+                // Automatic updates must not fetch a plain-HTTP subscription
+                // silently: its payload has no integrity protection. The user can
+                // still update it explicitly from the context menu after a warning.
+                if (IsPlainHttpUrl(ConnectionManager->GetGroupMetaObject(id).subscriptionOption.address))
+                {
+                    LOG("Skipped automatic update of an insecure HTTP subscription: " + name);
+                    continue;
+                }
                 LOG("Updating subscription: " + name);
                 ConnectionManager->UpdateSubscriptionAsync(id);
             }

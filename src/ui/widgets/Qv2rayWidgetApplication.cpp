@@ -54,22 +54,45 @@ void Qv2rayWidgetApplication::onMessageReceived(quint32 clientId, QByteArray _ms
     //
     if (msg.buildVersion > QV2RAY_VERSION_BUILD)
     {
-        const auto newPath = msg.fullArgs.first();
-        QString message;
-        message += tr("A new version of Qv2ray is starting:") + NEWLINE;
-        message += NEWLINE;
-        message += tr("New version information: ") + NEWLINE;
-        message += tr("Version: %1:%2").arg(msg.version).arg(msg.buildVersion) + NEWLINE;
-        message += tr("Path: %1").arg(newPath) + NEWLINE;
-        message += NEWLINE;
-        message += tr("Do you want to exit and launch that new version?");
-
-        const auto result = QvMessageBoxAsk(nullptr, tr("New version detected"), message);
-        if (result == Yes)
+        if (msg.fullArgs.isEmpty())
         {
-            StartupArguments._qvNewVersionPath = newPath;
-            SetExitReason(EXIT_NEW_VERSION_TRIGGER);
-            QCoreApplication::quit();
+            LOG("Ignored a new-version notification without an executable path.");
+        }
+        else
+        {
+            const auto newPath = msg.fullArgs.first();
+            const auto validationError = Qv2ray::startup_arguments::ValidateNewVersionPath(newPath);
+            if (!validationError.isEmpty())
+            {
+                LOG("Ignored an invalid new-version path (" + validationError + "): " + newPath);
+            }
+            else
+            {
+                const auto currentDir = QFileInfo(QCoreApplication::applicationFilePath()).absolutePath();
+                const auto candidateDir = QFileInfo(newPath).absolutePath();
+                QString message;
+                message += tr("A new version of Qv2ray is starting:") + NEWLINE;
+                message += NEWLINE;
+                message += tr("New version information: ") + NEWLINE;
+                message += tr("Version: %1:%2").arg(msg.version).arg(msg.buildVersion) + NEWLINE;
+                message += tr("Path: %1").arg(newPath) + NEWLINE;
+                if (candidateDir != currentDir)
+                {
+                    message += NEWLINE;
+                    message += tr("Warning: the new version is not located in the current Qv2ray directory. "
+                                  "Only launch it if you trust where it came from.");
+                }
+                message += NEWLINE;
+                message += tr("Do you want to exit and launch that new version?");
+
+                const auto result = QvMessageBoxAsk(nullptr, tr("New version detected"), message);
+                if (result == Yes)
+                {
+                    StartupArguments._qvNewVersionPath = newPath;
+                    SetExitReason(EXIT_NEW_VERSION_TRIGGER);
+                    QCoreApplication::quit();
+                }
+            }
         }
     }
 

@@ -89,14 +89,14 @@ namespace Qv2ray::core::handler
         {
             connectionsObject[key.toString()] = connections[key].toJson();
         }
-        StringToFile(JsonToString(connectionsObject), QV2RAY_CONFIG_DIR + "connections.json");
+        StringToFileSensitive(JsonToString(connectionsObject), QV2RAY_CONFIG_DIR + "connections.json");
         //
         QJsonObject groupObject;
         for (const auto &key : groups.keys())
         {
             groupObject[key.toString()] = groups[key].toJson();
         }
-        StringToFile(JsonToString(groupObject), QV2RAY_CONFIG_DIR + "groups.json");
+        StringToFileSensitive(JsonToString(groupObject), QV2RAY_CONFIG_DIR + "groups.json");
     }
 
     void QvConfigHandler::timerEvent(QTimerEvent *event)
@@ -370,7 +370,7 @@ namespace Qv2ray::core::handler
         //
         auto path = QV2RAY_CONNECTIONS_DIR + id.toString() + QV2RAY_CONFIG_FILE_EXTENSION;
         auto content = JsonToString(root);
-        bool result = StringToFile(content, path);
+        bool result = StringToFileSensitive(content, path);
         //
         connectionRootCache[id] = root;
         //

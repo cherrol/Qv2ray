@@ -231,7 +231,7 @@ namespace Qv2ray::core::kernel
         }
 
         const auto json = JsonToString(root);
-        StringToFile(json, QV2RAY_GENERATED_FILE_PATH);
+        StringToFileSensitive(json, QV2RAY_GENERATED_FILE_PATH);
         //
         auto filePath = QV2RAY_GENERATED_FILE_PATH;
 

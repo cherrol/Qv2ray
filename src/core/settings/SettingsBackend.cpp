@@ -11,7 +11,7 @@ namespace Qv2ray::core::config
     void SaveGlobalSettings()
     {
         const auto str = JsonToString(GlobalConfig.toJson());
-        StringToFile(str, QV2RAY_CONFIG_FILE);
+        StringToFileSensitive(str, QV2RAY_CONFIG_FILE);
     }
 
     void SetConfigDirPath(const QString &path)
@@ -149,6 +149,7 @@ namespace Qv2ray::core::config
         {
             // Use the config path found by the checks above
             SetConfigDirPath(configPath);
+            EnsurePrivateDirectory(QV2RAY_CONFIG_DIR);
             LOG("Using ", QV2RAY_CONFIG_DIR, " as the config path.");
         }
         else
@@ -189,6 +190,7 @@ namespace Qv2ray::core::config
             // Found a valid config dir, with write permission, but assume no config is located in it.
             LOG("Set " + configPath + " as the config path.");
             SetConfigDirPath(configPath);
+            EnsurePrivateDirectory(QV2RAY_CONFIG_DIR);
 
             if (QFile::exists(QV2RAY_CONFIG_FILE))
             {
@@ -229,6 +231,7 @@ namespace Qv2ray::core::config
         {
             // The dir used to generate final config file, for V2Ray interaction.
             QDir().mkdir(QV2RAY_GENERATED_DIR);
+            EnsurePrivateDirectory(QV2RAY_GENERATED_DIR);
             LOG("Created config generation dir at: " + QV2RAY_GENERATED_DIR);
         }
         //

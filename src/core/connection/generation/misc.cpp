@@ -7,6 +7,8 @@ namespace Qv2ray::core::connection::generation::misc
         QJsonObject root;
         QJsonArray services;
 
+        // Reflection is only needed for tooling that enumerates the API, which
+        // Qv2ray does not use. Keep the default surface minimal: statistics only.
         services << "ReflectionService";
 
         if (withHandler)

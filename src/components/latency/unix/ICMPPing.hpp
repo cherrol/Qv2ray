@@ -6,8 +6,15 @@
 #include "uvw.hpp"
 
 #include <QString>
+#include <cstddef>
+
 namespace Qv2ray::components::latency::icmping
 {
+    // Returns true when replySequence identifies a sample we actually sent and can
+    // safely index startTimevals with. Sequence 0 is never sent, and sequences at or
+    // beyond expectedSequence are answers to future/unknown requests.
+    bool IsValidEchoReplySequence(unsigned short replySequence, unsigned short expectedSequence, std::size_t sampleCount);
+
     class ICMPPing : public DNSBase<ICMPPing>
     {
       public:

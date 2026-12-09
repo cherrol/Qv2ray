@@ -3,7 +3,9 @@
 #include "base/models/QvSettingsObject.hpp"
 
 #include <QCoreApplication>
+#include <QFileInfo>
 #include <QObject>
+#include <QString>
 
 namespace Qv2ray
 {
@@ -37,20 +39,45 @@ namespace Qv2ray
         };
         QList<Argument> arguments;
         QString version;
-        int buildVersion;
+        int buildVersion = 0;
         QString data;
         QList<QString> links;
         QList<QString> fullArgs;
         //
-        bool noAPI;
-        bool noAutoConnection;
-        bool debugLog;
-        bool noPlugins;
-        bool exitQv2ray;
+        bool noAPI = false;
+        bool noAutoConnection = false;
+        bool debugLog = false;
+        bool noPlugins = false;
+        bool exitQv2ray = false;
         //
         QString _qvNewVersionPath;
         JSONSTRUCT_REGISTER(Qv2rayStartupArguments, F(arguments, data, version, links, fullArgs, buildVersion))
     };
+
+    namespace startup_arguments
+    {
+        // Returns an empty string when the path may be offered in the "launch new
+        // version" flow. The caller still has to ask the user, and should warn when
+        // the candidate is not located in the running executable's directory.
+        inline QString ValidateNewVersionPath(const QString &candidatePath)
+        {
+            if (candidatePath.trimmed().isEmpty())
+                return "empty path";
+            const QFileInfo candidate(candidatePath);
+            if (!candidate.isAbsolute())
+                return "path is not absolute";
+            if (!candidate.exists() || !candidate.isFile())
+                return "path is not a regular file";
+            if (!candidate.isExecutable())
+                return "path is not executable";
+            const QFileInfo current(QCoreApplication::applicationFilePath());
+            if (candidate.canonicalFilePath() == current.canonicalFilePath())
+                return "path points to the running executable";
+            if (candidate.fileName().compare(current.fileName(), Qt::CaseInsensitive) != 0)
+                return "path does not look like a Qv2ray executable";
+            return {};
+        }
+    } // namespace startup_arguments
 
     class Qv2rayApplicationInterface
     {

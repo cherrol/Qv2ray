@@ -63,7 +63,7 @@ bool Qv2rayPlatformApplication::Initialize()
     reg.beginGroup("shell");
     reg.beginGroup("open");
     reg.beginGroup("command");
-    reg.setValue("Default", appPath + " %1");
+    reg.setValue("Default", "\"" + appPath + "\" \"%1\"");
 #endif
 
     connect(this, &Qv2rayPlatformApplication::aboutToQuit, this, &Qv2rayPlatformApplication::quitInternal);

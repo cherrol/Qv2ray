@@ -1,0 +1,6 @@
+# SHA-256 for prebuilt dependencies released at
+# https://github.com/Qv2ray/Qv2ray-deps/releases/tag/release
+# Update this file together with QV2RAY_DEPS_RELEASE when the dependency bundle changes.
+d3c1f88a820f0cbfbf89fb676a036e8449525126fa37ee6ce009355ad9006676  curl-x64-windows.7z
+f3daf257655e73eec60f4d0ed183bb16d46d8af38d5e4703b86604abd200fa1f  grpc-x64-windows.7z
+25d0984f3c0950b0fecff4e1844e923b9a968f4a751df219d191deedbdafe147  openssl-x64-windows.7z

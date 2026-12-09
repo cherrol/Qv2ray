@@ -7,11 +7,31 @@
 #include <QSettings>
 #include <QStandardPaths>
 #include <QTextStream>
+#include <QStringList>
 // macOS headers (possibly OBJ-c)
 #if defined(Q_OS_MAC)
 #include <CoreFoundation/CoreFoundation.h>
 #include <CoreServices/CoreServices.h>
 #endif
+
+namespace
+{
+#ifdef Q_OS_LINUX
+    // Quote one argument according to the Desktop Entry specification. Inside
+    // double quotes, backslash escapes ", `, $ and \. Literal % must be written
+    // as %% to avoid being interpreted as a field code.
+    QString QuoteDesktopExecArg(const QString &arg)
+    {
+        QString escaped = arg;
+        escaped.replace("\\", "\\\\");
+        escaped.replace("\"", "\\\"");
+        escaped.replace("`", "\\`");
+        escaped.replace("$", "\\$");
+        escaped.replace("%", "%%");
+        return "\"" + escaped + "\"";
+    }
+#endif
+} // namespace
 namespace Qv2ray::components::autolaunch
 {
     //
@@ -97,7 +117,7 @@ namespace Qv2ray::components::autolaunch
         if (enable)
         {
             QString strAppPath = QDir::toNativeSeparators(QCoreApplication::applicationFilePath());
-            reg.setValue(appName, strAppPath);
+            reg.setValue(appName, "\"" + strAppPath + "\"");
         }
         else
         {
@@ -167,6 +187,9 @@ namespace Qv2ray::components::autolaunch
         QString desktopFileLocation = userAutoStartPath + appName + QLatin1String(".desktop");
         QStringList appCmdList = QCoreApplication::arguments();
         appCmdList.replace(0, binPath);
+        QStringList execArgs;
+        for (const auto &arg : appCmdList)
+            execArgs << QuoteDesktopExecArg(arg);
 
         if (enable)
         {
@@ -193,7 +216,7 @@ namespace Qv2ray::components::autolaunch
             ts << QLatin1String("[Desktop Entry]") << NEWLINE                                 //
                << QLatin1String("Name=") << appName << NEWLINE                                //
                << QLatin1String("GenericName=") << QLatin1String("V2Ray Frontend") << NEWLINE //
-               << QLatin1String("Exec=") << appCmdList.join(" ") << NEWLINE                   //
+               << QLatin1String("Exec=") << execArgs.join(" ") << NEWLINE                     //
                << QLatin1String("Terminal=") << "false" << NEWLINE                            //
                << QLatin1String("Icon=") << "qv2ray" << NEWLINE                               //
                << QLatin1String("Categories=") << "Network" << NEWLINE                        //

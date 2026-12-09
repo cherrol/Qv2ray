@@ -78,6 +78,51 @@ namespace Qv2ray::common
         f.commit();
         return override;
     }
+
+    bool StringToFileSensitive(const QString &text, const QString &targetpath)
+    {
+        const auto result = StringToFile(text, targetpath);
+#ifdef Q_OS_UNIX
+        if (!QFile::setPermissions(targetpath, QFileDevice::ReadOwner | QFileDevice::WriteOwner))
+            LOG("Failed to restrict permissions for sensitive file: " + targetpath);
+#else
+        Q_UNUSED(targetpath);
+#endif
+        return result;
+    }
+
+    void EnsurePrivateDirectory(const QString &path)
+    {
+#ifdef Q_OS_UNIX
+        if (!path.isEmpty() && QDir(path).exists())
+        {
+            if (!QFile::setPermissions(path, QFileDevice::ReadOwner | QFileDevice::WriteOwner | QFileDevice::ExeOwner))
+                LOG("Failed to restrict permissions for private directory: " + path);
+        }
+#else
+        Q_UNUSED(path);
+#endif
+    }
+
+    QJsonObject RedactSensitiveConfig(const QJsonObject &config)
+    {
+        auto redacted = config;
+        auto inbound = redacted["inboundConfig"].toObject();
+        for (const auto &settingsName : { QStringLiteral("httpSettings"), QStringLiteral("socksSettings"),
+                                          QStringLiteral("tProxySettings") })
+        {
+            auto settings = inbound[settingsName].toObject();
+            if (!settings.contains("account"))
+                continue;
+            auto account = settings["account"].toObject();
+            account["user"] = "<redacted>";
+            account["pass"] = "<redacted>";
+            settings["account"] = account;
+            inbound[settingsName] = settings;
+        }
+        redacted["inboundConfig"] = inbound;
+        return redacted;
+    }
     QString JsonToString(const QJsonObject &json, QJsonDocument::JsonFormat format)
     {
         QJsonDocument doc;

@@ -1,0 +1,20 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": ["config:recommended", "schedule:weekly"],
+  "git-submodules": {
+    "enabled": true
+  },
+  "packageRules": [
+    {
+      "matchManagers": ["git-submodules"],
+      "automerge": false,
+      "labels": ["dependencies", "submodules"]
+    },
+    {
+      "matchManagers": ["github-actions"],
+      "pinDigests": true,
+      "labels": ["dependencies", "ci"]
+    }
+  ],
+  "ignorePaths": [".cache/**", ".codegraph/**", ".aoci/**", "build-linux/**"]
+}

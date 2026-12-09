@@ -5,9 +5,45 @@
 #include "core/settings/SettingsBackend.hpp"
 #include "utils/QvHelpers.hpp"
 
+#include <QFile>
+#include <QFileInfo>
 #include <QPluginLoader>
 
 #define QV_MODULE_NAME "PluginHost"
+namespace
+{
+    // A plugin is native code: never load it from a location that other users can
+    // modify, and do not follow symlinks out of the configured plugin directory.
+    bool IsPluginLocationTrusted(const QString &pluginPath, const QString &pluginDirPath)
+    {
+        const QFileInfo info(pluginPath);
+        if (!info.exists() || !info.isFile() || !info.isReadable())
+            return false;
+
+#ifdef Q_OS_UNIX
+        const auto permissions = info.permissions();
+        if (permissions.testFlag(QFileDevice::WriteGroup) || permissions.testFlag(QFileDevice::WriteOther))
+        {
+            LOG("Refusing to load a group/world-writable plugin: " + pluginPath);
+            return false;
+        }
+#endif
+
+        const auto canonicalDir = QFileInfo(pluginDirPath).canonicalFilePath();
+        const auto canonicalFile = info.canonicalFilePath();
+        if (!canonicalDir.isEmpty() && !canonicalFile.isEmpty())
+        {
+            const auto canonicalDirPrefix = canonicalDir.endsWith('/') ? canonicalDir : canonicalDir + '/';
+            if (!canonicalFile.startsWith(canonicalDirPrefix))
+            {
+                LOG("Refusing to load a plugin that resolves outside its plugin directory: " + pluginPath);
+                return false;
+            }
+        }
+        return true;
+    }
+} // namespace
+
 namespace Qv2ray::components::plugins
 {
     QvPluginHost::QvPluginHost(QObject *parent) : QObject(parent)
@@ -44,6 +80,11 @@ namespace Qv2ray::components::plugins
                 //
                 QvPluginInfo info;
                 auto pluginFullPath = QDir(pluginDirPath).absoluteFilePath(fileName);
+                if (!IsPluginLocationTrusted(pluginFullPath, pluginDirPath))
+                {
+                    LOG("Skipped an untrusted plugin file: " + pluginFullPath);
+                    continue;
+                }
                 info.libraryPath = pluginFullPath;
                 info.pluginLoader = new QPluginLoader(pluginFullPath, this);
                 // auto meta = pluginLoader.metaData();
@@ -184,7 +225,7 @@ namespace Qv2ray::components::plugins
             {
                 LOG("Saving plugin settings for: \"" + name + "\"");
                 auto &conf = plugins[name].pluginInterface->GetSettngs();
-                StringToFile(JsonToString(conf), QV2RAY_PLUGIN_SETTINGS_DIR + name + ".conf");
+                StringToFileSensitive(JsonToString(conf), QV2RAY_PLUGIN_SETTINGS_DIR + name + ".conf");
             }
         }
     }

@@ -37,3 +37,10 @@ out/
 #oss code
 .vscode
 .cache
+
+# CodeGraph 本地索引库（SurrealKV），由 codegraph index 重建，不入库。
+/.codegraph/
+# CodeGraph agentic 工具使用的大模型密钥只放本机 .env。
+/.env
+# aoci init 对 AGENTS.md 的自动备份。
+/AGENTS.md.backup.*

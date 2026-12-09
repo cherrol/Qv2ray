@@ -302,6 +302,13 @@ void GroupManager::on_updateButton_clicked()
         QvMessageBoxWarn(this, tr("Update Subscription"), tr("The subscription link is invalid."));
         return;
     }
+    if (IsPlainHttpUrl(address) &&
+        QvMessageBoxAsk(this, tr("Insecure Subscription"),
+                        tr("This subscription uses plain HTTP, so its contents can be replaced by a network attacker. "
+                           "Continue anyway? Prefer an HTTPS subscription link.")) != Yes)
+    {
+        return;
+    }
     if (QvMessageBoxAsk(this, tr("Update Subscription"), tr("Would you like to update the subscription?")) == Yes)
     {
         this->setEnabled(false);

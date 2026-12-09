@@ -6,6 +6,8 @@
 #include "utils/HTTPRequestHelper.hpp"
 #include "utils/QvHelpers.hpp"
 
+#include <QUrl>
+
 const inline QMap<int, QString> UpdateChannelLink //
     {
         { 0, "https://api.github.com/repos/Qv2ray/Qv2ray/releases/latest" },    //
@@ -38,6 +40,8 @@ namespace Qv2ray::components
     {
         // Version update handler.
         const auto doc = QJsonDocument::fromJson(data);
+        if (doc.isArray() && doc.array().isEmpty())
+            return;
         const auto root = doc.isArray() ? doc.array().first().toObject() : doc.object();
         if (root.isEmpty())
             return;
@@ -83,7 +87,16 @@ namespace Qv2ray::components
             const auto result = QvMessageBoxAsk(nullptr, tr("Qv2ray Update"), versionMessage, { Yes, No, Ignore });
             if (result == Yes)
             {
-                QvCoreApplication->OpenURL(link);
+                const auto url = QUrl(link);
+                if (url.isValid() && (url.scheme().compare("https", Qt::CaseInsensitive) == 0 ||
+                                      url.scheme().compare("http", Qt::CaseInsensitive) == 0))
+                {
+                    QvCoreApplication->OpenURL(link);
+                }
+                else
+                {
+                    LOG("Refusing to open an update URL with an unsupported scheme.");
+                }
             }
             else if (result == Ignore)
             {
