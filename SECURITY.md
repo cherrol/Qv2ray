@@ -25,7 +25,7 @@ project. Security reports are still welcome, but fixes are best-effort.
 
 | Component | Pin |
 |---|---|
-| QCodeEditor | submodule `32719697664220911921b4c9f3bb09cdb43166ce` |
+| QCodeEditor | submodule `ed1196a91dd6415c5ad6d0e85a90630e9b3b9f6c` |
 | QJsonStruct | submodule `02416895f2f1fb826f8e9207d8bbe5804b6d0441` |
 | QNodeEditor | submodule `808a7cf0359771a474db17a82cbf631746d8735d` |
 | SingleApplication | submodule `a218603d76a55dddb65b84f2b49ecaa8efc074ea` (v3.5.6) |

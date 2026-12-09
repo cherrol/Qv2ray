@@ -18,7 +18,7 @@ vendored dependencies: the Qv2ray-maintained forks, `libuv`, `uvw` and
 | QJsonStruct (custom fork) | `0241689` (master) | `d997046` (`dev`) | Not usable with the default Qt5 build; see below |
 | QvPlugin-Interface (custom fork) | `911c4ad` (`interface-v3`) | `59d72bd` (`interface-v4`), `f576dcd` (`interface-v5`) | Not a drop-in: plugin ABI changes; see below |
 | qt-qrcode | `2d57d9c` | `2d57d9c` (master) | Already at the newest upstream commit; no change |
-| QCodeEditor | `3271969` | `ed1196a` (master) | Newer upstream exists, but the submodule is unused by the build; not upgraded |
+| QCodeEditor | `3271969` | `ed1196a` (master) | Upgraded (4 upstream commits, C++17 build fixes); the submodule is unused by the build |
 | qt-android-cmake | not initialized | - | Not used by the Linux/CI build; out of scope |
 
 The "custom forks" maintained under the Qv2ray organisation (`QNodeEditor`,
@@ -108,10 +108,12 @@ tag than the checked-out `master` tip. There is nothing to upgrade.
 ### QCodeEditor
 
 The upstream `master` tip (`ed1196a`, 2023-03-20) is four commits ahead of the
-pinned `cpeditor-v6.4` branch head. The submodule is not referenced by any
-source file or CMake target in this tree, so the update has no build impact and
-no security rationale was identified. It is kept at the pinned revision to avoid
-silent churn; removing the unused submodule is a possible future cleanup.
+old pinned `cpeditor-v6.4` branch head; those commits move the project to C++17
+and apply small API/build cleanups. The submodule is not referenced by any
+source file or CMake target in this tree, so the update has no build impact.
+It was still moved to `master` so the remaining submodule pins are not years
+behind their upstream branch. Removing the unused submodule is a possible
+future cleanup.
 
 ## Follow-ups
 

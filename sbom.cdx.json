@@ -1,14 +1,14 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.5",
-  "serialNumber": "urn:uuid:92af51be-acd2-51f3-9a01-b05fd23fc429",
+  "serialNumber": "urn:uuid:213e15c2-2030-5d6c-bbd1-3789443eba1e",
   "version": 1,
   "metadata": {
     "component": {
       "type": "application",
       "name": "Qv2ray",
       "version": "2.7.0",
-      "purl": "pkg:github/Qv2ray/Qv2ray@9880c8d3ec4057952849905c5cbcd95edc042bfa",
+      "purl": "pkg:github/Qv2ray/Qv2ray@95e5eb09b637e122e7d6abcd6166f084c9a0ba89",
       "licenses": [
         {
           "license": {
@@ -27,7 +27,7 @@
     "properties": [
       {
         "name": "qv2ray:git-commit",
-        "value": "9880c8d3ec4057952849905c5cbcd95edc042bfa"
+        "value": "95e5eb09b637e122e7d6abcd6166f084c9a0ba89"
       },
       {
         "name": "qv2ray:sbom-generated-by",
@@ -78,7 +78,7 @@
     {
       "type": "library",
       "name": "QCodeEditor",
-      "version": "32719697664220911921b4c9f3bb09cdb43166ce",
+      "version": "ed1196a91dd6415c5ad6d0e85a90630e9b3b9f6c",
       "bom-ref": "submodule:3rdparty/QCodeEditor",
       "properties": [
         {
@@ -90,7 +90,7 @@
           "value": "https://github.com/cpeditor/QCodeEditor"
         }
       ],
-      "purl": "pkg:github/cpeditor/QCodeEditor@32719697664220911921b4c9f3bb09cdb43166ce"
+      "purl": "pkg:github/cpeditor/QCodeEditor@ed1196a91dd6415c5ad6d0e85a90630e9b3b9f6c"
     },
     {
       "type": "library",
