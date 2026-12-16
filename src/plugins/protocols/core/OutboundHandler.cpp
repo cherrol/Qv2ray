@@ -174,12 +174,10 @@ const QString BuiltinSerializer::SerializeOutbound(const QString &protocol, cons
         }
         query.addQueryItem("alpn", QUrl::toPercentEncoding(alpnList.join(",")));
 
-        // -------- XTLS Flow --------
-        if (security == "xtls")
-        {
-            const auto flow = QJsonIO::GetValue(obj, "vnext", 0, "users", 0, "flow").toString();
+        // -------- Flow (XTLS Vision etc.) --------
+        const auto flow = QJsonIO::GetValue(obj, "vnext", 0, "users", 0, "flow").toString();
+        if (!flow.isEmpty())
             query.addQueryItem("flow", flow);
-        }
 
         // ======== END OF QUERY ========
         url.setQuery(query);

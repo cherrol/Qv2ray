@@ -72,7 +72,10 @@ namespace Qv2ray::core::connection
 
             // handle type
             const auto hasType = query.hasQueryItem("type");
-            const auto type = hasType ? query.queryItemValue("type") : "tcp";
+            auto type = hasType ? query.queryItemValue("type") : "tcp";
+            // Modern Xray share links use "raw" as an alias for TCP.
+            if (type == "raw")
+                type = "tcp";
             if (type != "tcp")
                 QJsonIO::SetValue(stream, type, "network");
 
@@ -180,12 +183,11 @@ namespace Qv2ray::core::connection
                 const auto alpnArray = QJsonArray::fromStringList(alpnRaw.split(","));
                 QJsonIO::SetValue(stream, alpnArray, { tlsKey, "alpn" });
             }
-            // xtls-specific
-            if (security == "xtls")
-            {
-                const auto flow = query.queryItemValue("flow");
+            // Flow is independent of the stream security in modern Xray
+            // links (for example security=tls&flow=xtls-rprx-vision).
+            const auto flow = query.queryItemValue("flow");
+            if (!flow.isEmpty())
                 QJsonIO::SetValue(outbound, flow, { "settings", "vnext", 0, "users", 0, "flow" });
-            }
 
             // assembling config
             CONFIGROOT root;

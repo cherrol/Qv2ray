@@ -5,7 +5,9 @@ on:
     branches-ignore:
       - l10n_dev
   release:
-    types: [prereleased]
+    # `published` covers stable releases and pre-releases, including
+    # pre-releases that were first saved as drafts.
+    types: [published]
   workflow_dispatch:
 
 # The release job uploads installer assets, so a writable token is required.
@@ -29,6 +31,16 @@ jobs:
             echo "${message}"
             echo 'EOF'
           } >> "$GITHUB_OUTPUT"
+      - name: Verify release tag matches makespec version
+        if: github.event_name == 'release'
+        env:
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+        run: |
+          expected="v$(cat makespec/VERSION)$(cat makespec/VERSIONSUFFIX)"
+          if [ "${RELEASE_TAG}" != "${expected}" ]; then
+            echo "::error::Release tag ${RELEASE_TAG} does not match makespec version ${expected}"
+            exit 1
+          fi
 
   build:
     needs: check_commit_msg
@@ -117,6 +129,6 @@ jobs:
         with:
           repo_token: ${{ secrets.GITHUB_TOKEN }}
           file: build/${{ steps.get_package.outputs.NAME }}
-          asset_name: ${{ steps.get_package.outputs.NAME }}
+          asset_name: Qv2ray-${{ steps.get_version.outputs.VERSION }}-Windows-Installer.exe
           tag: ${{ github.ref }}
           overwrite: true

@@ -1,7 +1,7 @@
 {
   "version": 1,
   "created_at": "2026-12-09T04:52:18Z",
-  "updated_at": "2026-12-09T08:19:44Z",
+  "updated_at": "2026-12-16T18:00:37Z",
   "files": {
     ".agents/mcp_config.json": {
       "role": "index",
@@ -47,39 +47,39 @@
     },
     ".github/workflows/build-qv2ray-cmake.yml": {
       "role": "index",
-      "sha256": "b771bff240c1f40e3289e4796a8a3634d1d44155c5a9c1336fb1bc2cd25875e1",
-      "size": 10692,
-      "normalized_sha256": "b771bff240c1f40e3289e4796a8a3634d1d44155c5a9c1336fb1bc2cd25875e1"
+      "sha256": "6618cd9acdf8fde2d9006c6a51b3a1c89a4d8bf1ea6e92efbcbbdfe172fe97cd",
+      "size": 10437,
+      "normalized_sha256": "6618cd9acdf8fde2d9006c6a51b3a1c89a4d8bf1ea6e92efbcbbdfe172fe97cd"
     },
     ".github/workflows/build-qv2ray-qt6.yml": {
       "role": "index",
-      "sha256": "8ac8fec1a91f3719b50ac77470d509af7f3a8a57db174a572e3f4766ff2a731b",
-      "size": 11590,
-      "normalized_sha256": "8ac8fec1a91f3719b50ac77470d509af7f3a8a57db174a572e3f4766ff2a731b"
+      "sha256": "55694e7388c42f5f32980cb622c0160d342e2f43f76bc4bb88fa8fa41533f771",
+      "size": 11468,
+      "normalized_sha256": "55694e7388c42f5f32980cb622c0160d342e2f43f76bc4bb88fa8fa41533f771"
     },
     ".github/workflows/deb.yml": {
       "role": "index",
-      "sha256": "34383e24c4442f9a96644696204eeb6717bd47bdb2ee6bd2ce82fa7d11c5e8eb",
-      "size": 6004,
-      "normalized_sha256": "34383e24c4442f9a96644696204eeb6717bd47bdb2ee6bd2ce82fa7d11c5e8eb"
+      "sha256": "c66690f44d2f05e8e42c6a53100c5c58cc94cc0d70563afd1b3ab302d8ce28a9",
+      "size": 6470,
+      "normalized_sha256": "c66690f44d2f05e8e42c6a53100c5c58cc94cc0d70563afd1b3ab302d8ce28a9"
     },
     ".github/workflows/hashfile.yml": {
       "role": "index",
-      "sha256": "4f536aaf7773cfe7709930a569c4f1e98274e49885ce9664c8da28da382d01da",
-      "size": 1622,
-      "normalized_sha256": "4f536aaf7773cfe7709930a569c4f1e98274e49885ce9664c8da28da382d01da"
+      "sha256": "dc0358cba9dbda3631d605a8b3035acc816c851817a6d04b5f9f8c773ccbe2b2",
+      "size": 1638,
+      "normalized_sha256": "dc0358cba9dbda3631d605a8b3035acc816c851817a6d04b5f9f8c773ccbe2b2"
     },
     ".github/workflows/nsis.yml": {
       "role": "index",
-      "sha256": "54995efb3074d58c6c611a5e53a37fb1c81df4faeceb22e09cd5d1345a4ecb60",
-      "size": 4677,
-      "normalized_sha256": "54995efb3074d58c6c611a5e53a37fb1c81df4faeceb22e09cd5d1345a4ecb60"
+      "sha256": "1770c6a72a69226df3b61c04cd7b6ce12377780bfd0fb5eac5d54356036def90",
+      "size": 4438,
+      "normalized_sha256": "1770c6a72a69226df3b61c04cd7b6ce12377780bfd0fb5eac5d54356036def90"
     },
     ".github/workflows/security.yml": {
       "role": "index",
-      "sha256": "ee7cb3768264c17f164a91ce280ba4c930634381d2559b304c95cac79447f1db",
-      "size": 2039,
-      "normalized_sha256": "ee7cb3768264c17f164a91ce280ba4c930634381d2559b304c95cac79447f1db"
+      "sha256": "1fbde39e0f563f616454d03035fd93d64c13caf4fe1e5dcf4b109cdcc4c92f0a",
+      "size": 2055,
+      "normalized_sha256": "1fbde39e0f563f616454d03035fd93d64c13caf4fe1e5dcf4b109cdcc4c92f0a"
     },
     ".gitignore": {
       "role": "index",
@@ -335,9 +335,9 @@
     },
     "CMakeLists.txt": {
       "role": "index",
-      "sha256": "984995aa283f6dcd540d0b5714623d54483a53ebe05fa154851f873d3952da1b",
-      "size": 17407,
-      "normalized_sha256": "984995aa283f6dcd540d0b5714623d54483a53ebe05fa154851f873d3952da1b"
+      "sha256": "8357c281493dfbfe02c989422e03684c2fe688226541f9d4c63924fddfd5ade1",
+      "size": 17919,
+      "normalized_sha256": "8357c281493dfbfe02c989422e03684c2fe688226541f9d4c63924fddfd5ade1"
     },
     "CODE_OF_CONDUCT.md": {
       "role": "index",
@@ -359,21 +359,21 @@
     },
     "README.md": {
       "role": "index",
-      "sha256": "ba03a40c3b84dc315f00d0f2c1fa43ec1378d834289a6a251c08236253d1e749",
-      "size": 7152,
-      "normalized_sha256": "ba03a40c3b84dc315f00d0f2c1fa43ec1378d834289a6a251c08236253d1e749"
+      "sha256": "0572ba6da264e3be1b0c20105f7dbe5912601d316c2c0e410db601d2052932ec",
+      "size": 8320,
+      "normalized_sha256": "0572ba6da264e3be1b0c20105f7dbe5912601d316c2c0e410db601d2052932ec"
     },
     "SECURITY.md": {
       "role": "index",
-      "sha256": "a77c1faebf04b4b5b9910181310b826ab4a5b035b5a91156d2d8283ba4f9a8ad",
-      "size": 5038,
-      "normalized_sha256": "a77c1faebf04b4b5b9910181310b826ab4a5b035b5a91156d2d8283ba4f9a8ad"
+      "sha256": "14dbb2d4e0c3565ad4ca5db09f772b0aee3ffd3a7589f934a68e65abc60d9a8f",
+      "size": 5565,
+      "normalized_sha256": "14dbb2d4e0c3565ad4ca5db09f772b0aee3ffd3a7589f934a68e65abc60d9a8f"
     },
     "aoci.code.txt": {
       "role": "index",
-      "sha256": "fe41ad2523393d508cc2913660044354f8543ebfd55b1a7acbd791c7e2b1c054",
-      "size": 306895,
-      "normalized_sha256": "fe41ad2523393d508cc2913660044354f8543ebfd55b1a7acbd791c7e2b1c054"
+      "sha256": "1c5ce3877d8a691f48c6df5b1636692c1a609c8786fd9343f70f404a2bf6bccf",
+      "size": 316586,
+      "normalized_sha256": "1c5ce3877d8a691f48c6df5b1636692c1a609c8786fd9343f70f404a2bf6bccf"
     },
     "aoci.meta.txt": {
       "role": "index",
@@ -1023,15 +1023,15 @@
     },
     "assets/qv2ray.desktop": {
       "role": "index",
-      "sha256": "3776fe610566e8f743024578f3ac5469f290b868bc78f1ea365b05f616091a28",
-      "size": 1887,
-      "normalized_sha256": "3776fe610566e8f743024578f3ac5469f290b868bc78f1ea365b05f616091a28"
+      "sha256": "8cb386816654f42e4e83b0378083dc1289bb69fbe5c367f5aaaeb69349843008",
+      "size": 1949,
+      "normalized_sha256": "8cb386816654f42e4e83b0378083dc1289bb69fbe5c367f5aaaeb69349843008"
     },
     "assets/qv2ray.metainfo.xml": {
       "role": "index",
-      "sha256": "768025c25f22df677cb7d4996aa963ef6075fbe3e89d4652b58c6d956485c04e",
-      "size": 1780,
-      "normalized_sha256": "768025c25f22df677cb7d4996aa963ef6075fbe3e89d4652b58c6d956485c04e"
+      "sha256": "a6d053e26ab3ab5d5f60a9cb2589ccc7338a15b4bf8ee4554b0149844215bfcd",
+      "size": 1888,
+      "normalized_sha256": "a6d053e26ab3ab5d5f60a9cb2589ccc7338a15b4bf8ee4554b0149844215bfcd"
     },
     "assets/qv2ray.qmodel": {
       "role": "index",
@@ -1071,15 +1071,15 @@
     },
     "cmake/backend.cmake": {
       "role": "index",
-      "sha256": "c0b9423cb9c420dd60f2efbc6b05a43f0edb99044f179942fc8e55f51da19f42",
-      "size": 1750,
-      "normalized_sha256": "c0b9423cb9c420dd60f2efbc6b05a43f0edb99044f179942fc8e55f51da19f42"
+      "sha256": "f2f95accf8529a45faab55763b1717d8b0a7bee5b2e25a6ed70798f539ddc0fe",
+      "size": 2004,
+      "normalized_sha256": "f2f95accf8529a45faab55763b1717d8b0a7bee5b2e25a6ed70798f539ddc0fe"
     },
     "cmake/components/qv2ray-base.cmake": {
       "role": "index",
-      "sha256": "19130a709f9e485c4c49ae70e34e586ec7d54a836df01c5e139711e8be55c556",
-      "size": 4919,
-      "normalized_sha256": "19130a709f9e485c4c49ae70e34e586ec7d54a836df01c5e139711e8be55c556"
+      "sha256": "cdebe8eb0d78f03db8a092e4a6e0582da2cb75e55612667b846b3d970e330d68",
+      "size": 5017,
+      "normalized_sha256": "cdebe8eb0d78f03db8a092e4a6e0582da2cb75e55612667b846b3d970e330d68"
     },
     "cmake/components/qv2ray-cli.cmake": {
       "role": "index",
@@ -1113,9 +1113,9 @@
     },
     "cmake/deployment.cmake": {
       "role": "index",
-      "sha256": "0dfd26fbb415e069c07b87b919934f84e390993aacfb6bf8e9b4ee613d521c80",
-      "size": 4196,
-      "normalized_sha256": "0dfd26fbb415e069c07b87b919934f84e390993aacfb6bf8e9b4ee613d521c80"
+      "sha256": "2e2e7035744e865b2409854e4470422085fde30e9afd0134f92381393431a75d",
+      "size": 4201,
+      "normalized_sha256": "2e2e7035744e865b2409854e4470422085fde30e9afd0134f92381393431a75d"
     },
     "cmake/libcurl.cmake": {
       "role": "index",
@@ -1131,9 +1131,9 @@
     },
     "cmake/libuv.cmake": {
       "role": "index",
-      "sha256": "5101f30b6dc334805cc361cc6f84b4f9ba6131570fe6c7879896644c4284d513",
-      "size": 2639,
-      "normalized_sha256": "5101f30b6dc334805cc361cc6f84b4f9ba6131570fe6c7879896644c4284d513"
+      "sha256": "531618dbe3096c0429617dc270836613ee679f6355f90d107c9462d91d6f96f5",
+      "size": 3114,
+      "normalized_sha256": "531618dbe3096c0429617dc270836613ee679f6355f90d107c9462d91d6f96f5"
     },
     "cmake/platforms/android.cmake": {
       "role": "index",
@@ -1233,9 +1233,9 @@
     },
     "debian/control": {
       "role": "index",
-      "sha256": "ae2fa33897bd089254bfd61b11cd6204931464174b352e436f58dadea338792b",
-      "size": 1207,
-      "normalized_sha256": "ae2fa33897bd089254bfd61b11cd6204931464174b352e436f58dadea338792b"
+      "sha256": "3f92f13f1627e4cea71d89354c03a253de3df2b8569981e7ca59169db4578eb1",
+      "size": 1295,
+      "normalized_sha256": "3f92f13f1627e4cea71d89354c03a253de3df2b8569981e7ca59169db4578eb1"
     },
     "debian/copyright": {
       "role": "index",
@@ -1266,6 +1266,30 @@
       "sha256": "740ced5b42aaf4b146667bcc8c710b306c08721840610cdbf6b95bc4486e09b1",
       "size": 104,
       "normalized_sha256": "740ced5b42aaf4b146667bcc8c710b306c08721840610cdbf6b95bc4486e09b1"
+    },
+    "docs/core-support.md": {
+      "role": "index",
+      "sha256": "24e8c21e3e7b10c82d79d0346e7123a74ec42684fabc4ef67d19e1f8197e4721",
+      "size": 6383,
+      "normalized_sha256": "24e8c21e3e7b10c82d79d0346e7123a74ec42684fabc4ef67d19e1f8197e4721"
+    },
+    "docs/dependency-upgrade-evaluation.md": {
+      "role": "index",
+      "sha256": "ff701536decc9a52e71cd410febc66a640e67a1dd16533ce5b8720d44ff11687",
+      "size": 6212,
+      "normalized_sha256": "ff701536decc9a52e71cd410febc66a640e67a1dd16533ce5b8720d44ff11687"
+    },
+    "docs/v2ray-core.md": {
+      "role": "index",
+      "sha256": "3da3ad3de454af07de4dfa2b13a6103c8ef9519f446cf998035fff6e5e5f5a58",
+      "size": 6134,
+      "normalized_sha256": "3da3ad3de454af07de4dfa2b13a6103c8ef9519f446cf998035fff6e5e5f5a58"
+    },
+    "docs/xray-core.md": {
+      "role": "index",
+      "sha256": "4c40d1e68aa2c236e70110e2112895e7f4343b72836b8b3d35af0d0246b38e65",
+      "size": 5462,
+      "normalized_sha256": "4c40d1e68aa2c236e70110e2112895e7f4343b72836b8b3d35af0d0246b38e65"
     },
     "hooks/pre-commit": {
       "role": "index",
@@ -1311,9 +1335,9 @@
     },
     "packaging/rpm/qv2ray.spec.in": {
       "role": "index",
-      "sha256": "70f2b954a80a2ad8758e8f988492f75707d3d6db749f48bb7af9d2334c91e37b",
-      "size": 3664,
-      "normalized_sha256": "70f2b954a80a2ad8758e8f988492f75707d3d6db749f48bb7af9d2334c91e37b"
+      "sha256": "2770e2c246401c99c2241590774de8dda552bb8ab633cab5991d286bb3e471ab",
+      "size": 3672,
+      "normalized_sha256": "2770e2c246401c99c2241590774de8dda552bb8ab633cab5991d286bb3e471ab"
     },
     "renovate.json": {
       "role": "index",
@@ -1335,9 +1359,9 @@
     },
     "sbom.cdx.json": {
       "role": "index",
-      "sha256": "287f83231585296c81b0fd909a133228a296e77284858058f6759b61e6d3abfa",
+      "sha256": "6fb9d9da5384fcf4b9d182bfafd82bbc9c7ef914e0eaf99cf26e4d443d128aa3",
       "size": 13036,
-      "normalized_sha256": "287f83231585296c81b0fd909a133228a296e77284858058f6759b61e6d3abfa"
+      "normalized_sha256": "6fb9d9da5384fcf4b9d182bfafd82bbc9c7ef914e0eaf99cf26e4d443d128aa3"
     },
     "snap/snapcraft.yaml": {
       "role": "index",
@@ -1353,9 +1377,9 @@
     },
     "src/base/Qv2rayBase.hpp": {
       "role": "index",
-      "sha256": "81f7c2f1e979059c67e7e6cae9a636ea14a9b57f32050605daeaf8ba4fd89f20",
-      "size": 2833,
-      "normalized_sha256": "81f7c2f1e979059c67e7e6cae9a636ea14a9b57f32050605daeaf8ba4fd89f20"
+      "sha256": "b0cc21ab647817ea79ff5b049563f6e1c48fff951628aaf2489d9201f06fb0fb",
+      "size": 2698,
+      "normalized_sha256": "b0cc21ab647817ea79ff5b049563f6e1c48fff951628aaf2489d9201f06fb0fb"
     },
     "src/base/Qv2rayBaseApplication.cpp": {
       "role": "index",
@@ -1401,9 +1425,9 @@
     },
     "src/base/models/QvCoreSettings.hpp": {
       "role": "index",
-      "sha256": "bcd533213ec010d20d2ae0a131913a72d5e23eb034bf745360fea4bd4f5755c3",
-      "size": 6070,
-      "normalized_sha256": "bcd533213ec010d20d2ae0a131913a72d5e23eb034bf745360fea4bd4f5755c3"
+      "sha256": "9ab4248be30c4076271771ccdef12892cd7d124d524469ab4c962db4353c9552",
+      "size": 6328,
+      "normalized_sha256": "9ab4248be30c4076271771ccdef12892cd7d124d524469ab4c962db4353c9552"
     },
     "src/base/models/QvRuntimeConfig.hpp": {
       "role": "index",
@@ -1419,9 +1443,9 @@
     },
     "src/base/models/QvSettingsObject.hpp": {
       "role": "index",
-      "sha256": "f977556f62834112116076daccb4b5bfc64c9cf3f411b0b34a8d54c3dabaa244",
-      "size": 8614,
-      "normalized_sha256": "f977556f62834112116076daccb4b5bfc64c9cf3f411b0b34a8d54c3dabaa244"
+      "sha256": "c1d53e1b2ae1d2ee4da3e6b55f93948b1363152599e348e3d16fe9f59cf27d5e",
+      "size": 8940,
+      "normalized_sha256": "c1d53e1b2ae1d2ee4da3e6b55f93948b1363152599e348e3d16fe9f59cf27d5e"
     },
     "src/base/models/QvStartupConfig.hpp": {
       "role": "index",
@@ -1701,9 +1725,9 @@
     },
     "src/core/connection/serialization/vless.cpp": {
       "role": "index",
-      "sha256": "ee54a8b55eb5b497f74948049a36120ce2193ed11763192e613de3d3940cf249",
-      "size": 8184,
-      "normalized_sha256": "ee54a8b55eb5b497f74948049a36120ce2193ed11763192e613de3d3940cf249"
+      "sha256": "968c83ecd49eb9f2172fadf2782754bb245a5463d2336037bc8546234050a6fd",
+      "size": 8389,
+      "normalized_sha256": "968c83ecd49eb9f2172fadf2782754bb245a5463d2336037bc8546234050a6fd"
     },
     "src/core/connection/serialization/vmess.cpp": {
       "role": "index",
@@ -1765,6 +1789,18 @@
       "size": 1364,
       "normalized_sha256": "662dfe4c45320b4f2404ec5a0d710ce7523075e67e8f1f07665c40cbfca3b2a6"
     },
+    "src/core/kernel/KernelCore.cpp": {
+      "role": "index",
+      "sha256": "141454905ad348c241eec7f6b3d22ca78b9a045e15ee59759f76aa300d024bb5",
+      "size": 6916,
+      "normalized_sha256": "141454905ad348c241eec7f6b3d22ca78b9a045e15ee59759f76aa300d024bb5"
+    },
+    "src/core/kernel/KernelCore.hpp": {
+      "role": "index",
+      "sha256": "89b68a84e715dd415a34ff2e60f28425858641bde83ab106164c85aefdbb09e9",
+      "size": 1695,
+      "normalized_sha256": "89b68a84e715dd415a34ff2e60f28425858641bde83ab106164c85aefdbb09e9"
+    },
     "src/core/kernel/QvKernelABIChecker.cpp": {
       "role": "index",
       "sha256": "5f63a89e4c0329ffea58b84ff6c362c1ef35665b2a11824c9d8530447e696be4",
@@ -1779,21 +1815,21 @@
     },
     "src/core/kernel/V2RayKernelInteractions.cpp": {
       "role": "index",
-      "sha256": "e3a9e45ee3c4e1ce12ed0027b732a43ee1ff25e3b6bd11556d3d4369d4e7e178",
-      "size": 11754,
-      "normalized_sha256": "e3a9e45ee3c4e1ce12ed0027b732a43ee1ff25e3b6bd11556d3d4369d4e7e178"
+      "sha256": "f2750279ab0b8ce03733c2150c322b3aea00057d5e70d023d1b946562c3a5eaf",
+      "size": 19527,
+      "normalized_sha256": "f2750279ab0b8ce03733c2150c322b3aea00057d5e70d023d1b946562c3a5eaf"
     },
     "src/core/kernel/V2RayKernelInteractions.hpp": {
       "role": "index",
-      "sha256": "aab61a166de420a78994ce9570204867aae5251277b73febb8e9f63ddb9c3117",
-      "size": 1369,
-      "normalized_sha256": "aab61a166de420a78994ce9570204867aae5251277b73febb8e9f63ddb9c3117"
+      "sha256": "067d58e2a255716afff762d9c0547ab6717f2d27ce2095d0f1b4dac6638e17cc",
+      "size": 1605,
+      "normalized_sha256": "067d58e2a255716afff762d9c0547ab6717f2d27ce2095d0f1b4dac6638e17cc"
     },
     "src/core/settings/SettingsBackend.cpp": {
       "role": "index",
-      "sha256": "771bd88410b1e51c90488ca28cf8569fd05d3d35ac9f1f74fb380432b36d5454",
-      "size": 11690,
-      "normalized_sha256": "771bd88410b1e51c90488ca28cf8569fd05d3d35ac9f1f74fb380432b36d5454"
+      "sha256": "fa3bd2cd6a8ca9239eba9ad3d871124a66e80cfeccdc222fe7d0f3c65232382e",
+      "size": 11817,
+      "normalized_sha256": "fa3bd2cd6a8ca9239eba9ad3d871124a66e80cfeccdc222fe7d0f3c65232382e"
     },
     "src/core/settings/SettingsBackend.hpp": {
       "role": "index",
@@ -1803,9 +1839,9 @@
     },
     "src/core/settings/SettingsUpgrade.cpp": {
       "role": "index",
-      "sha256": "d37c91ac4d7d9bbce65bfe828be0edd2052d40adc1786bd46b8bbb4a6f5fb0bf",
-      "size": 22381,
-      "normalized_sha256": "d37c91ac4d7d9bbce65bfe828be0edd2052d40adc1786bd46b8bbb4a6f5fb0bf"
+      "sha256": "e86d78da6bd58fb6d542022b9000200048cfab94f46650b9d15e87334aa9785a",
+      "size": 23495,
+      "normalized_sha256": "e86d78da6bd58fb6d542022b9000200048cfab94f46650b9d15e87334aa9785a"
     },
     "src/main.cpp": {
       "role": "index",
@@ -1856,9 +1892,9 @@
     },
     "src/plugins/protocols/core/OutboundHandler.cpp": {
       "role": "index",
-      "sha256": "c38c93a37e1c0738f79bb699745b95dd74860ec85aa8c7f49856ef0666a97ea0",
-      "size": 8694,
-      "normalized_sha256": "c38c93a37e1c0738f79bb699745b95dd74860ec85aa8c7f49856ef0666a97ea0"
+      "sha256": "090c735597f87490ad6f26d449d5b899ebf409632955a47d4d3eead9d0991839",
+      "size": 8681,
+      "normalized_sha256": "090c735597f87490ad6f26d449d5b899ebf409632955a47d4d3eead9d0991839"
     },
     "src/plugins/protocols/core/OutboundHandler.hpp": {
       "role": "index",
@@ -2162,9 +2198,9 @@
     },
     "src/plugins/protocols/ui/outbound/vless.ui": {
       "role": "index",
-      "sha256": "a79fe790dbd1af46c61b49fc3805f98df78c8c6b1378bdd171b81e5e20f91751",
-      "size": 3460,
-      "normalized_sha256": "a79fe790dbd1af46c61b49fc3805f98df78c8c6b1378bdd171b81e5e20f91751"
+      "sha256": "df8c0c910b3bab32914c032ac3880dcf3e105848dfe339baa686574434e76852",
+      "size": 3717,
+      "normalized_sha256": "df8c0c910b3bab32914c032ac3880dcf3e105848dfe339baa686574434e76852"
     },
     "src/plugins/protocols/ui/outbound/vmess.cpp": {
       "role": "index",
@@ -2298,9 +2334,9 @@
     },
     "src/ui/Qv2rayPlatformApplication.cpp": {
       "role": "index",
-      "sha256": "5c23ae0e4367038ca52b88daa09bcc64a456c8bd4f26a99b46659778775ce0ae",
-      "size": 8790,
-      "normalized_sha256": "5c23ae0e4367038ca52b88daa09bcc64a456c8bd4f26a99b46659778775ce0ae"
+      "sha256": "44e23b2ea7d0c037ad865842453b410d482f5b3febe480e139c56893feffc914",
+      "size": 8807,
+      "normalized_sha256": "44e23b2ea7d0c037ad865842453b410d482f5b3febe480e139c56893feffc914"
     },
     "src/ui/Qv2rayPlatformApplication.hpp": {
       "role": "index",
@@ -2358,9 +2394,9 @@
     },
     "src/ui/common/autolaunch/QvAutoLaunch.cpp": {
       "role": "index",
-      "sha256": "450584783512821a2779ea3257aa353f8d8aa22156a14c6663e7b050305bffe9",
-      "size": 9116,
-      "normalized_sha256": "450584783512821a2779ea3257aa353f8d8aa22156a14c6663e7b050305bffe9"
+      "sha256": "c736519a5e75d941c7d5594d879d8c6428c2a1f8c4b93ca322f5afb908d8c70e",
+      "size": 9121,
+      "normalized_sha256": "c736519a5e75d941c7d5594d879d8c6428c2a1f8c4b93ca322f5afb908d8c70e"
     },
     "src/ui/common/autolaunch/QvAutoLaunch.hpp": {
       "role": "index",
@@ -3024,21 +3060,21 @@
     },
     "src/ui/widgets/windows/w_PreferencesWindow.cpp": {
       "role": "index",
-      "sha256": "0f4c1f776089f5743db179bc9c46525d8db61fa241c1f97f52fec23034517a2a",
-      "size": 51623,
-      "normalized_sha256": "0f4c1f776089f5743db179bc9c46525d8db61fa241c1f97f52fec23034517a2a"
+      "sha256": "0bd4e066716940f886a86d4cd48abc35b8cbe808cd6099600ee0e53998b67936",
+      "size": 52345,
+      "normalized_sha256": "0bd4e066716940f886a86d4cd48abc35b8cbe808cd6099600ee0e53998b67936"
     },
     "src/ui/widgets/windows/w_PreferencesWindow.hpp": {
       "role": "index",
-      "sha256": "30d926f9624e0aaa1fcc8506a97028192fc074099b638265922202e06b5dd9e1",
-      "size": 6999,
-      "normalized_sha256": "30d926f9624e0aaa1fcc8506a97028192fc074099b638265922202e06b5dd9e1"
+      "sha256": "9da069446740ec74811461b8e9980ebb9e278de767b8c64af3fda6c0a2157479",
+      "size": 7060,
+      "normalized_sha256": "9da069446740ec74811461b8e9980ebb9e278de767b8c64af3fda6c0a2157479"
     },
     "src/ui/widgets/windows/w_PreferencesWindow.ui": {
       "role": "index",
-      "sha256": "bf2d39d7210198feb1d1482b39bf50535f19fde979df82a238a65a8d384853be",
-      "size": 94022,
-      "normalized_sha256": "bf2d39d7210198feb1d1482b39bf50535f19fde979df82a238a65a8d384853be"
+      "sha256": "82ab823a65ca600b4daea76bb7ab0c05156a961ebae67d6c2740fc82f6597142",
+      "size": 95226,
+      "normalized_sha256": "82ab823a65ca600b4daea76bb7ab0c05156a961ebae67d6c2740fc82f6597142"
     },
     "src/ui/widgets/windows/w_ScreenShot_Core.cpp": {
       "role": "index",
@@ -3084,9 +3120,9 @@
     },
     "test/CMakeLists.txt": {
       "role": "index",
-      "sha256": "1937d93111e054cb706c0949129f840b64b1b271cddcaec628d817d336d0d778",
-      "size": 1084,
-      "normalized_sha256": "1937d93111e054cb706c0949129f840b64b1b271cddcaec628d817d336d0d778"
+      "sha256": "09e8fc3fc93a232b325834a8bbc9342bf41e502a8300a14e31a90666f511808b",
+      "size": 1658,
+      "normalized_sha256": "09e8fc3fc93a232b325834a8bbc9342bf41e502a8300a14e31a90666f511808b"
     },
     "test/Common.hpp": {
       "role": "index",
@@ -3138,15 +3174,27 @@
     },
     "test/src/core/connection/TestParseVLESS.cpp": {
       "role": "index",
-      "sha256": "4c59e6a279d5de423a08b5b8ed794e0ecddf3c44f25597baa2da2b1dc60aba70",
-      "size": 2888,
-      "normalized_sha256": "4c59e6a279d5de423a08b5b8ed794e0ecddf3c44f25597baa2da2b1dc60aba70"
+      "sha256": "d78911828a9ab8f338e3dba522fd909ee6572dd11d7829167233880cdb3b8c2a",
+      "size": 3855,
+      "normalized_sha256": "d78911828a9ab8f338e3dba522fd909ee6572dd11d7829167233880cdb3b8c2a"
     },
     "test/src/core/connection/TestParseVmess.cpp": {
       "role": "index",
       "sha256": "b4148c95b9dd853fe79e4130411d6d6e7187ce7cb1eea8eccf41305155719a94",
       "size": 5062,
       "normalized_sha256": "b4148c95b9dd853fe79e4130411d6d6e7187ce7cb1eea8eccf41305155719a94"
+    },
+    "test/src/core/kernel/TestKernelCore.cpp": {
+      "role": "index",
+      "sha256": "8163abf72388e59f8a3b03e91c9237a5281315334c9a627fd06681d214c2a776",
+      "size": 15052,
+      "normalized_sha256": "8163abf72388e59f8a3b03e91c9237a5281315334c9a627fd06681d214c2a776"
+    },
+    "test/src/core/kernel/TestKernelValidation.cpp": {
+      "role": "index",
+      "sha256": "c7543f2fcd930abed8c7f5cce02059c566d82409f7d14378892489f5bb4f3fed",
+      "size": 21202,
+      "normalized_sha256": "c7543f2fcd930abed8c7f5cce02059c566d82409f7d14378892489f5bb4f3fed"
     },
     "test/src/core/settings/TestRedaction.cpp": {
       "role": "index",
@@ -3162,15 +3210,15 @@
     },
     "tools/security/dependency_audit.py": {
       "role": "index",
-      "sha256": "fa988001b3e5ca5ccd353cfe559114c4ef04797e782cbe396550d47a30e9fb05",
-      "size": 11813,
-      "normalized_sha256": "fa988001b3e5ca5ccd353cfe559114c4ef04797e782cbe396550d47a30e9fb05"
+      "sha256": "4f2dbd7cbecc8cec1cb5ea57c826fab16dbc5362fbb08e96adc59c3e8c172ebb",
+      "size": 12940,
+      "normalized_sha256": "4f2dbd7cbecc8cec1cb5ea57c826fab16dbc5362fbb08e96adc59c3e8c172ebb"
     },
     "translations/en_US.ts": {
       "role": "index",
-      "sha256": "7dfd1a1ea91635b2792888081ba754621005feef77d19cbdfe971803c76ce036",
-      "size": 124848,
-      "normalized_sha256": "7dfd1a1ea91635b2792888081ba754621005feef77d19cbdfe971803c76ce036"
+      "sha256": "8e09193ec3ca210fd24bbf0a0e454ae7664f4c9c3f2dc6807f4de007f6a42270",
+      "size": 127749,
+      "normalized_sha256": "8e09193ec3ca210fd24bbf0a0e454ae7664f4c9c3f2dc6807f4de007f6a42270"
     },
     "translations/ja_JP.ts": {
       "role": "index",
@@ -3180,9 +3228,9 @@
     },
     "translations/ru_RU.ts": {
       "role": "index",
-      "sha256": "97e3d76369150b59358fa391fec5dc6c6a1f3318c603ff6577bf2b67338bf175",
-      "size": 32641,
-      "normalized_sha256": "97e3d76369150b59358fa391fec5dc6c6a1f3318c603ff6577bf2b67338bf175"
+      "sha256": "046c6ba469ccee3932b7b54e4d126c06c180365114adaf10b6e9f8438f56437a",
+      "size": 131116,
+      "normalized_sha256": "046c6ba469ccee3932b7b54e4d126c06c180365114adaf10b6e9f8438f56437a"
     },
     "translations/translations.qrc": {
       "role": "index",

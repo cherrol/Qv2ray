@@ -97,7 +97,7 @@ message(" ")
 message("Qv2ray Version: ${QV2RAY_VERSION_STRING}")
 message("Qv2ray Build Version: ${QV2RAY_BUILD_VERSION}")
 message("|-------------------------------------------------|")
-message("| Qv2ray, A Cross Platform v2ray Qt GUI Client.   |")
+message("| Qv2ray, A Cross Platform Xray/V2Ray Qt Client.  |")
 message("| Licenced under GPLv3                            |")
 message("|                                                 |")
 message("| You may only use this program to the extent     |")
@@ -119,11 +119,14 @@ QVLOG(QV2RAY_AUTO_DEPLOY)
 option(BUILD_TESTING "Build Tests" OFF)
 QVLOG(BUILD_TESTING)
 
-set(QV2RAY_DEFAULT_VASSETS_PATH "unset" CACHE STRING "Default V2Ray assets path")
+set(QV2RAY_DEFAULT_VASSETS_PATH "unset" CACHE STRING "Default core assets path")
 QVLOG(QV2RAY_DEFAULT_VASSETS_PATH)
 
-set(QV2RAY_DEFAULT_VCORE_PATH "unset" CACHE STRING "Default V2Ray core path")
+set(QV2RAY_DEFAULT_VCORE_PATH "unset" CACHE STRING "Default core executable path (Xray-core by default)")
 QVLOG(QV2RAY_DEFAULT_VCORE_PATH)
+
+set(QV2RAY_DEFAULT_CORE_TYPE "auto" CACHE STRING "Default core implementation for new configs: auto, xray, v2ray-v5, v2ray-v4")
+QVLOG(QV2RAY_DEFAULT_CORE_TYPE)
 
 option(QV2RAY_DISABLE_AUTO_UPDATE "Disable Update Checker" OFF)
 QVLOG(QV2RAY_DISABLE_AUTO_UPDATE)
@@ -136,9 +139,6 @@ option(QV2RAY_HAS_SINGLEAPPLICATION "Build With SingleApplication" ON)
 
 set(QV2RAY_UI_TYPE "QWidget" CACHE STRING "Qv2ray GUI Component")
 QVLOG(QV2RAY_UI_TYPE)
-
-option(QV2RAY_USE_V5_CORE "Use V5 Core" ON)
-QVLOG(QV2RAY_USE_V5_CORE)
 
 option(QV2RAY_QT6 "Use Qt6" OFF)
 
@@ -215,6 +215,9 @@ if(QV2RAY_DEFAULT_VCORE_PATH AND NOT QV2RAY_DEFAULT_VCORE_PATH STREQUAL "unset")
 endif()
 if(QV2RAY_DEFAULT_VASSETS_PATH AND NOT QV2RAY_DEFAULT_VASSETS_PATH STREQUAL "unset")
     add_definitions(-DQV2RAY_DEFAULT_VASSETS_PATH="${QV2RAY_DEFAULT_VASSETS_PATH}")
+endif()
+if(QV2RAY_DEFAULT_CORE_TYPE AND NOT QV2RAY_DEFAULT_CORE_TYPE STREQUAL "unset")
+    add_definitions(-DQV2RAY_DEFAULT_CORE_TYPE="${QV2RAY_DEFAULT_CORE_TYPE}")
 endif()
 
 # ==================================================================================
@@ -344,11 +347,6 @@ target_include_directories(qv2ray_baselib PUBLIC
     ${CMAKE_CURRENT_SOURCE_DIR}/src
     ${Protobuf_INCLUDE_DIRS}
     )
-
-if(QV2RAY_USE_V5_CORE)
-    message("-- Use V2Ray Core V5")
-    target_compile_definitions(qv2ray_baselib PUBLIC QV2RAY_USE_V5_CORE)
-endif()
 
 # ==================================================================================
 # Qv2ray Builtin Plugins

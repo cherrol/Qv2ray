@@ -1765,12 +1765,6 @@ But could damage your server if improperly used.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>You may be about to set V2Ray core incorrectly to Qv2ray itself, which is absolutely not correct.<byte value="xd"/>
-This won&apos;t trigger a fork bomb, however, since Qv2ray works in singleton mode.<byte value="xd"/>
-If your V2Ray core filename happened to be &apos;qv2ray&apos;-something, you are totally free to ignore this warning.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
         <source>Check System Date and Time from the Internet</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1798,77 +1792,11 @@ If your V2Ray core filename happened to be &apos;qv2ray&apos;-something, you are
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>V2Ray Core Settings</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>V2Ray Core Executable Path</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>V2Ray Assets Directory</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Check V2Ray Core Settings</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>V2Ray API Subsystem</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>V2Ray API Port</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Outbound Statistics (V2Ray Core v4.26+)</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Enabling V2Ray Integration will allow the kernel benefit from the V2Ray routing engine.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>V2Ray Integration</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Only V2Ray Core v4.21+ is supported.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
         <source>Use V2Ray DNS for Direct Connection</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Open V2Ray assets folder</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Open V2Ray core file</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>V2Ray path configuration check passed.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Current version of V2Ray is: </source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>You may be about to set V2Ray core incorrectly to V2Ray Control executable, which is absolutely not correct.<byte value="xd"/>
-The filename of V2Ray core is usually &apos;v2ray&apos; or &apos;v2ray.exe&apos;. Make sure to choose it wisely.<byte value="xd"/>
-If you insist to proceed, we&apos;re not providing with any support.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
         <source>Force Direct for All Connections</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>&apos;V2Ray Core&apos; Settings</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -1948,18 +1876,6 @@ If you insist to proceed, we&apos;re not providing with any support.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>This does not seem like an output from V2Ray Core.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Output:</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>If you are looking for plugins settings, you should go to plugin settings.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
         <source>No NTP Backend</source>
         <translation type="unfinished"></translation>
     </message>
@@ -2019,6 +1935,94 @@ Qv2ray will give a more accurate latency value if Enabled, but makes it easy to 
 This option may be useful for some desktop environments without tray support.</source>
         <translation type="unfinished"></translation>
     </message>
+    <message>
+        <source>Core Settings</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Core Implementation</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Xray-core is the default core. Select V2Ray-core v5 (v2fly) for v2fly 5.x executables or V2Ray-core v4 for older v2fly 4.x executables.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Xray-core (default)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>V2Ray-core v5 (v2fly)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>V2Ray-core v4</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Core Executable Path</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Core Assets Directory</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Check Core Settings</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Core API Subsystem</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Core API Port</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Outbound Statistics (V2Ray-core v4.26+ / Xray-core)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Enabling Core Integration will allow the kernel benefit from the V2Ray/Xray routing engine.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Core Integration</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Only V2Ray-core v4.21+ or Xray-core is supported.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Open core assets folder</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Open core executable</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>You may be about to set the core incorrectly to Qv2ray itself, which is absolutely not correct.<byte value="xd"/>
+This won&apos;t trigger a fork bomb, however, since Qv2ray works in singleton mode.<byte value="xd"/>
+If your core filename happened to be &apos;qv2ray&apos;-something, you are totally free to ignore this warning.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>You may be about to set the core incorrectly to V2Ray Control executable, which is absolutely not correct.<byte value="xd"/>
+The core filename is usually &apos;xray&apos;/&apos;xray.exe&apos; or &apos;v2ray&apos;/&apos;v2ray.exe&apos;. Make sure to choose it wisely.<byte value="xd"/>
+If you insist to proceed, we&apos;re not providing with any support.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>%1 path configuration check passed.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Current version of %1 is:</source>
+        <translation type="unfinished"></translation>
+    </message>
 </context>
 <context>
     <name>QObject</name>
@@ -2064,10 +2068,6 @@ This option may be useful for some desktop environments without tray support.</s
     </message>
     <message>
         <source>Exit Qv2ray</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Qv2ray - A cross-platform Qt frontend for V2Ray.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -2406,6 +2406,10 @@ This option may be useful for some desktop environments without tray support.</s
         <source>missing uuid</source>
         <translation type="unfinished"></translation>
     </message>
+    <message>
+        <source>Qv2ray - A cross-platform Qt frontend for Xray and V2Ray (v2fly).</source>
+        <translation type="unfinished"></translation>
+    </message>
 </context>
 <context>
     <name>Qv2ray::Qv2rayWidgetApplication</name>
@@ -2577,24 +2581,6 @@ This option may be useful for some desktop environments without tray support.</s
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>V2Ray core executable not found.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>V2Ray core file cannot be opened, please ensure there&apos;s a file instead of a folder.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>V2Ray core is incompatible with your platform.<byte value="xd"/>
-Expected core ABI is %1, but got actual %2.<byte value="xd"/>
-Maybe you have downloaded the wrong core?</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>V2Ray assets path is not valid.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
         <source>No geoip.dat in assets path.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -2603,27 +2589,81 @@ Maybe you have downloaded the wrong core?</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>V2Ray core failed with an exit code: </source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>V2Ray core returns empty string.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Configuration Error</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Invalid V2Ray Instance Status.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
         <source>Core file not executable.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>V2Ray kernel failed to start: </source>
+        <source>%1 executable not found.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>%1 file cannot be opened, please ensure there&apos;s a file instead of a folder.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>%1 is incompatible with your platform.<byte value="xd"/>
+Expected core ABI is %2, but got actual %3.<byte value="xd"/>
+Maybe you have downloaded the wrong core?</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Core assets path is not valid.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Failed to start %1: %2</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>%1 did not return its version in time.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>%1 crashed while reporting its version.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>%1 failed with an exit code: %2</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>%1 returns empty string.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>The configured executable does not look like %1.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Output:</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Failed to start %1 for configuration validation: %2</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>%1 configuration validation timed out.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>%1 configuration validation process crashed.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>%1 configuration validation failed with exit code %2.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Invalid core instance status.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>%1 failed to start: %2</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>%1 exited immediately after starting.</source>
         <translation type="unfinished"></translation>
     </message>
 </context>

@@ -4,6 +4,15 @@
 
 namespace Qv2ray::base::config
 {
+    // The core implementation whose command-line interface and configuration
+    // dialect Qv2ray should use. Xray-core is the default core.
+    enum CoreType : int
+    {
+        CORE_XRAY = 0,
+        CORE_V2RAY_V5 = 1,
+        CORE_V2RAY_V4 = 2,
+    };
+
     struct QvConfig_Route
     {
         struct QvRouteConfig_Impl

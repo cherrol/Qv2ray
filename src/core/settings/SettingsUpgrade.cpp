@@ -4,6 +4,7 @@
 //
 
 #include "base/Qv2rayBase.hpp"
+#include "core/kernel/KernelCore.hpp"
 #include "utils/QvHelpers.hpp"
 
 #define QV_MODULE_NAME "SettingsUpgrade"
@@ -413,6 +414,27 @@ namespace Qv2ray
                     QJsonIO::SetValue(defaultRouteConfig, false, "dnsConfig", "servers", i, "QV2RAY_DNS_IS_COMPLEX_DNS");
                 }
                 root["defaultRouteConfig"] = defaultRouteConfig;
+                break;
+            }
+            case 14:
+            {
+                // v2.7 used a compile-time switch between V2Ray v4 and v5
+                // command lines and defaulted to a binary called v2ray.
+                // Xray-core is now the default for new or unspecified
+                // configs, while legacy v2ray/xray paths keep a matching CLI
+                // dialect.
+                auto kernelConfig = root["kernelConfig"].toObject();
+                QString configuredPath;
+#ifdef Q_OS_LINUX
+                configuredPath = kernelConfig["v2CorePath_linux"].toString();
+#elif defined(Q_OS_MACOS)
+                configuredPath = kernelConfig["v2CorePath_macx"].toString();
+#elif defined(Q_OS_WIN)
+                configuredPath = kernelConfig["v2CorePath_win"].toString();
+#endif
+                kernelConfig["coreType"] = static_cast<int>(Qv2ray::core::kernel::DetectCoreTypeFromExecutable(configuredPath));
+                root["kernelConfig"] = kernelConfig;
+                UPGRADELOG("Added runtime core selection (default: Xray-core).");
                 break;
             }
             default:

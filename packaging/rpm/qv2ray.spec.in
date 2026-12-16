@@ -4,7 +4,7 @@
 Name:           qv2ray
 Version:        @VERSION@
 Release:        @RELEASE@
-Summary:        A cross-platform V2Ray graphical front-end
+Summary:        A cross-platform Xray/V2Ray graphical front-end
 License:        GPLv3
 URL:            https://qv2ray.net/
 
@@ -48,7 +48,7 @@ Summary:        Qv2ray Builtin Subscription Support
 Requires:       %{name}%{?_isa} = %{version}-%{release}
 
 %description
-Qv2ray is a cross-platform v2ray graphical front-end written in Qt.
+Qv2ray is a cross-platform Xray/V2Ray graphical front-end written in Qt.
 Features:
     * Cross-platform, multi-distribution support
     * Versatile Host Importing
@@ -76,8 +76,8 @@ Basic subscription support for Qv2ray.
 %{?with_use_system_libuv: -DUSE_SYSTEM_LIBUV=ON} \
                           -DQV2RAY_BUILD_INFO="Qv2ray built from rpmbuild" \
                           -DQV2RAY_BUILD_EXTRA_INFO="$(rpmbuild --version), kernel-$(uname -r), qt-$(pkg-config --modversion Qt5Core)" \
-                          -DQV2RAY_DEFAULT_VCORE_PATH="%{_bindir}/v2ray" \
-                          -DQV2RAY_DEFAULT_VASSETS_PATH="%{_datadir}/v2ray" \
+                          -DQV2RAY_DEFAULT_VCORE_PATH="%{_bindir}/xray" \
+                          -DQV2RAY_DEFAULT_VASSETS_PATH="%{_datadir}/xray" \
                           -DCMAKE_BUILD_TYPE="Release"
 %cmake_build
 

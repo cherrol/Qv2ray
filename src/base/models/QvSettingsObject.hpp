@@ -5,7 +5,7 @@
 
 #include <chrono>
 
-constexpr int QV2RAY_CONFIG_VERSION = 14;
+constexpr int QV2RAY_CONFIG_VERSION = 15;
 
 namespace Qv2ray::base::config
 {
@@ -81,6 +81,9 @@ namespace Qv2ray::base::config
     {
         bool enableAPI = true;
         int statsPort = 15490;
+        // Xray-core is the default core. V2Ray-core v5 (v2fly) and v4 remain
+        // selectable for users with alternative or older cores.
+        CoreType coreType = CORE_XRAY;
         //
         QString v2CorePath_linux;
         QString v2AssetsPath_linux;
@@ -113,11 +116,13 @@ namespace Qv2ray::base::config
 #undef _VARNAME_VASSETSPATH_
 
         JSONSTRUCT_COMPARE(Qv2rayConfig_Kernel, enableAPI, statsPort, //
+                           coreType,                                 //
                            v2CorePath_linux, v2AssetsPath_linux,      //
                            v2CorePath_macx, v2AssetsPath_macx,        //
                            v2CorePath_win, v2AssetsPath_win)
         JSONSTRUCT_REGISTER(Qv2rayConfig_Kernel,                     //
                             F(enableAPI, statsPort),                 //
+                            A(coreType),                             //
                             F(v2CorePath_linux, v2AssetsPath_linux), //
                             F(v2CorePath_macx, v2AssetsPath_macx),   //
                             F(v2CorePath_win, v2AssetsPath_win))

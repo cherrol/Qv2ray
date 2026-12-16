@@ -77,4 +77,19 @@ TEST_CASE("Test VLESS URL Parsing")
         const auto modeString = mode.toBool();
         REQUIRE(mode == true);
     }
+
+    SECTION("TLS Vision flow is preserved independently of security")
+    {
+        const static auto url =
+            "vless://6d76fa31-8de2-40d4-8fee-6e61339c416f@qv2ray.net:443?type=raw&security=tls&flow=xtls-rprx-vision&sni=qv2ray.net#Vision";
+        const auto result = vless::Deserialize(url, &alias, &errMessage);
+
+        INFO("Parsed: " << QJsonDocument(result).toJson().toStdString());
+        REQUIRE(errMessage.isEmpty());
+        REQUIRE(QJsonIO::GetValue(result, { "outbounds", 0, "streamSettings", "security" }).toString() == "tls");
+        REQUIRE(QJsonIO::GetValue(result, { "outbounds", 0, "streamSettings", "network" }).toString().isEmpty());
+        REQUIRE(QJsonIO::GetValue(result, { "outbounds", 0, "streamSettings", "tlsSettings", "serverName" }).toString() == "qv2ray.net");
+        REQUIRE(QJsonIO::GetValue(result, { "outbounds", 0, "settings", "vnext", 0, "users", 0, "flow" }).toString() ==
+                "xtls-rprx-vision");
+    }
 }

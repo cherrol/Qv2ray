@@ -1,11 +1,29 @@
 <p align="center">
 <img width="210" height="210" align="left" style="float: left; margin: 0 10px 0 0;" src="https://raw.githubusercontent.com/Qv2ray/Qv2ray/master/assets/icons/qv2ray.png" alt="Qv2ray"/>
 </br>
-<h1>Qv2ray - Unleash Your V2Ray</h1> 
-使用 Qt 框架的跨平台 V2Ray 客户端。支持 Windows, Linux, macOS
+<h1>Qv2ray - Unleash Your Xray</h1>
+使用 Qt 框架的跨平台 Xray / V2Ray (v2fly) 客户端。支持 Windows, Linux, macOS
 </br>
 插件系统支持 SSR / Trojan / Trojan-Go / NaiveProxy
 </p>
+
+## 核心支持
+
+Qv2ray 现在默认使用 [Xray-core](https://github.com/XTLS/xray-core) 作为核心，同时可选支持
+[v2fly/v2ray-core](https://github.com/v2fly/v2ray-core) 的 V2Ray-core v5 和 V2Ray-core v4：
+
+- 新配置默认核心路径为 `vcore/xray`（Windows 为 `vcore/xray.exe`），核心实现为 **Xray-core**。
+- 在「首选项 → 内核设置 → Core Implementation」中可以在 Xray-core、V2Ray-core v5 (v2fly)
+  和 V2Ray-core v4 之间切换。
+- 旧配置升级时会根据已配置的核心文件名推断并保留对应的核心实现，不会把已有的
+  `v2ray` 配置当作 Xray-core，也不会把 `xray` 配置当作 v2fly。
+- 配置校验、版本探测和启动会按所选核心自动使用正确的命令行参数。
+  Xray-core 使用 `--version`、`run -c <config>` 和 `run -test -c <config>`；
+  v2fly v5 使用 `version`、`run -c <config>` 和 `test -c <config>`；旧版 v4 仍使用
+  `--version`、`-config <config>` 和 `-test -config <config>`。
+
+核心和 `geoip.dat`/`geosite.dat` 资源需要用户自行下载并放入核心目录，详见
+[docs/core-support.md](docs/core-support.md)。
 
 [![GitHub Releases](https://img.shields.io/github/downloads/Qv2ray/Qv2ray/latest/total?style=flat-square&logo=github)](https://github.com/Qv2ray/Qv2ray/releases)
 [![GitHub All Releases](https://img.shields.io/github/downloads/Qv2ray/Qv2ray/total?label=downloads-total&logo=github&style=flat-square)](https://github.com/Qv2ray/Qv2ray/releases)

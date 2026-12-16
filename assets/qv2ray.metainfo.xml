@@ -4,12 +4,13 @@
   <metadata_license>CC-BY-SA-3.0</metadata_license>
   <project_license>GPL-3.0+</project_license>
   <name>Qv2ray</name>
-  <summary>Qv2ray is a cross-platform v2ray graphical frontend written in Qt.</summary>
+  <summary>Qv2ray is a cross-platform Xray/V2Ray graphical frontend written in Qt.</summary>
 
   <description>
     <p>
-      Qv2ray is a cross-platform v2ray graphical frontend written in Qt which can improve v2ray user experience. 
-      It can help users to set up v2ray configuration files easily and automatically set the system proxy.
+      Qv2ray is a cross-platform Xray/V2Ray graphical frontend written in Qt which can improve the proxy user experience.
+      Xray-core is the default core, while V2Ray-core v5 (v2fly) and V2Ray-core v4 remain selectable.
+      Qv2ray helps users manage connections and routing and can automatically set the system proxy.
     </p>
   </description>
 

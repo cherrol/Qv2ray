@@ -18,6 +18,7 @@
 #include <QCompleter>
 #include <QDesktopServices>
 #include <QFileDialog>
+#include <QFileInfo>
 #include <QHostInfo>
 #include <QInputDialog>
 #include <QMessageBox>
@@ -26,6 +27,24 @@ using Qv2ray::common::validation::IsIPv4Address;
 using Qv2ray::common::validation::IsIPv6Address;
 using Qv2ray::common::validation::IsValidDNSServer;
 using Qv2ray::common::validation::IsValidIPAddress;
+
+namespace
+{
+    // Keep the implementation selector in sync when the chosen filename
+    // clearly identifies a V2Ray or Xray binary. Xray-core is the default
+    // for new configurations; a user-selected V2Ray v4 mode is preserved
+    // while editing a v2ray path.
+    void SyncCoreTypeWithPath(QComboBox *comboBox, const QString &path)
+    {
+        if (!comboBox)
+            return;
+        const auto fileName = QFileInfo(path).fileName().toLower();
+        if (fileName.contains("xray"))
+            comboBox->setCurrentIndex(static_cast<int>(CORE_XRAY));
+        else if (fileName.contains("v2ray") && comboBox->currentIndex() != static_cast<int>(CORE_V2RAY_V4))
+            comboBox->setCurrentIndex(static_cast<int>(CORE_V2RAY_V5));
+    }
+} // namespace
 
 #define LOADINGCHECK                                                                                                                                 \
     if (!finishedLoading)                                                                                                                            \
@@ -190,6 +209,8 @@ PreferencesWindow::PreferencesWindow(QWidget *parent) : QvDialog("PreferenceWind
     //
     // Kernel Settings
     {
+        coreTypeComboBox->setCurrentIndex(
+            qBound(0, static_cast<int>(CurrentConfig.kernelConfig.coreType), coreTypeComboBox->count() - 1));
         vCorePathTxt->setText(CurrentConfig.kernelConfig.KernelPath());
         vCoreAssetsPathTxt->setText(CurrentConfig.kernelConfig.AssetsPath());
         enableAPI->setChecked(CurrentConfig.kernelConfig.enableAPI);
@@ -463,6 +484,12 @@ void PreferencesWindow::on_logLevelComboBox_currentIndexChanged(int index)
     CurrentConfig.logLevel = index;
 }
 
+void PreferencesWindow::on_coreTypeComboBox_currentIndexChanged(int index)
+{
+    NEEDRESTART
+    CurrentConfig.kernelConfig.coreType = static_cast<CoreType>(index);
+}
+
 void PreferencesWindow::on_vCoreAssetsPathTxt_textEdited(const QString &arg1)
 {
     NEEDRESTART
@@ -525,7 +552,7 @@ void PreferencesWindow::on_proxyDefaultCb_stateChanged(int arg1)
 void PreferencesWindow::on_selectVAssetBtn_clicked()
 {
     NEEDRESTART
-    QString dir = QFileDialog::getExistingDirectory(this, tr("Open V2Ray assets folder"), QDir::currentPath());
+    QString dir = QFileDialog::getExistingDirectory(this, tr("Open core assets folder"), QDir::currentPath());
 
     if (!dir.isEmpty())
     {
@@ -536,7 +563,7 @@ void PreferencesWindow::on_selectVAssetBtn_clicked()
 
 void PreferencesWindow::on_selectVCoreBtn_clicked()
 {
-    QString core = QFileDialog::getOpenFileName(this, tr("Open V2Ray core file"), QDir::currentPath());
+    QString core = QFileDialog::getOpenFileName(this, tr("Open core executable"), QDir::currentPath());
 
     if (!core.isEmpty())
     {
@@ -549,6 +576,7 @@ void PreferencesWindow::on_vCorePathTxt_textEdited(const QString &arg1)
 {
     NEEDRESTART
     CurrentConfig.kernelConfig.KernelPath(arg1);
+    SyncCoreTypeWithPath(coreTypeComboBox, arg1);
 }
 
 void PreferencesWindow::on_aboutQt_clicked()
@@ -752,6 +780,8 @@ void PreferencesWindow::on_fpPortSB_valueChanged(int arg1)
 
 void PreferencesWindow::on_checkVCoreSettings_clicked()
 {
+    const auto coreType = static_cast<CoreType>(qBound(0, coreTypeComboBox->currentIndex(), coreTypeComboBox->count() - 1));
+    const auto coreName = CoreDisplayName(coreType);
     auto vcorePath = vCorePathTxt->text();
     auto vAssetsPath = vCoreAssetsPathTxt->text();
 
@@ -759,40 +789,29 @@ void PreferencesWindow::on_checkVCoreSettings_clicked()
     // prevent some bullshit situations.
     if (const auto vCorePathSmallCased = vcorePath.toLower(); vCorePathSmallCased.endsWith("qv2ray") || vCorePathSmallCased.endsWith("qv2ray.exe"))
     {
-        const auto content = tr("You may be about to set V2Ray core incorrectly to Qv2ray itself, which is absolutely not correct.\r\n"
+        const auto content = tr("You may be about to set the core incorrectly to Qv2ray itself, which is absolutely not correct.\r\n"
                                 "This won't trigger a fork bomb, however, since Qv2ray works in singleton mode.\r\n"
-                                "If your V2Ray core filename happened to be 'qv2ray'-something, you are totally free to ignore this warning.");
+                                "If your core filename happened to be 'qv2ray'-something, you are totally free to ignore this warning.");
         QvMessageBoxWarn(this, tr("Watch Out!"), content);
     }
-#if !defined(QV2RAY_USE_V5_CORE)
     else if (vCorePathSmallCased.endsWith("v2ctl") || vCorePathSmallCased.endsWith("v2ctl.exe"))
     {
-        const auto content = tr("You may be about to set V2Ray core incorrectly to V2Ray Control executable, which is absolutely not correct.\r\n"
-                                "The filename of V2Ray core is usually 'v2ray' or 'v2ray.exe'. Make sure to choose it wisely.\r\n"
+        const auto content = tr("You may be about to set the core incorrectly to V2Ray Control executable, which is absolutely not correct.\r\n"
+                                "The core filename is usually 'xray'/'xray.exe' or 'v2ray'/'v2ray.exe'. Make sure to choose it wisely.\r\n"
                                 "If you insist to proceed, we're not providing with any support.");
         QvMessageBoxWarn(this, tr("Watch Out!"), content);
     }
 #endif
-#endif
 
-    if (const auto &&[result, msg] = V2RayKernelInstance::ValidateKernel(vcorePath, vAssetsPath); !result)
+    if (const auto &&[result, msg] = V2RayKernelInstance::ValidateKernel(coreType, vcorePath, vAssetsPath); !result)
     {
-        QvMessageBoxWarn(this, tr("V2Ray Core Settings"), *msg);
+        QvMessageBoxWarn(this, tr("Core Settings"), *msg);
     }
-#if QV2RAY_FEATURE(kernel_check_output)
-    else if (!msg->toLower().contains("v2ray") && !msg->toLower().contains("xray"))
-    {
-        const auto content = tr("This does not seem like an output from V2Ray Core.") + NEWLINE +                         //
-                             tr("If you are looking for plugins settings, you should go to plugin settings.") + NEWLINE + //
-                             tr("Output:") + NEWLINE +                                                                    //
-                             NEWLINE + *msg;
-        QvMessageBoxWarn(this, tr("'V2Ray Core' Settings"), content);
-    }
-#endif
     else
     {
-        const auto content = tr("V2Ray path configuration check passed.") + NEWLINE + NEWLINE + tr("Current version of V2Ray is: ") + NEWLINE + *msg;
-        QvMessageBoxInfo(this, tr("V2Ray Core Settings"), content);
+        const auto content = tr("%1 path configuration check passed.").arg(coreName) + NEWLINE + NEWLINE +
+                             tr("Current version of %1 is:").arg(coreName) + NEWLINE + msg.value_or("");
+        QvMessageBoxInfo(this, tr("Core Settings"), content);
     }
 }
 

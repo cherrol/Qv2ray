@@ -1,6 +1,7 @@
 #include "SettingsBackend.hpp"
 
 #include "base/Qv2rayLog.hpp"
+#include "core/kernel/KernelCore.hpp"
 #include "utils/QvHelpers.hpp"
 
 #define QV_MODULE_NAME "SettingsBackend"
@@ -216,6 +217,7 @@ namespace Qv2ray::core::config
 
             GlobalConfig.kernelConfig.KernelPath(QV2RAY_DEFAULT_VCORE_PATH);
             GlobalConfig.kernelConfig.AssetsPath(QV2RAY_DEFAULT_VASSETS_PATH);
+            GlobalConfig.kernelConfig.coreType = Qv2ray::core::kernel::DefaultCoreType();
             GlobalConfig.logLevel = 3;
             GlobalConfig.uiConfig.language = QLocale::system().name();
             GlobalConfig.defaultRouteConfig.dnsConfig.servers.append({ "1.1.1.1" });
@@ -229,7 +231,7 @@ namespace Qv2ray::core::config
 
         if (!QDir(QV2RAY_GENERATED_DIR).exists())
         {
-            // The dir used to generate final config file, for V2Ray interaction.
+            // The dir used to generate final config file, for core interaction.
             QDir().mkdir(QV2RAY_GENERATED_DIR);
             EnsurePrivateDirectory(QV2RAY_GENERATED_DIR);
             LOG("Created config generation dir at: " + QV2RAY_GENERATED_DIR);
