@@ -57,14 +57,18 @@ for name in "${asset_names[@]}"; do
     verify_checksum "$name"
 done
 
-for archive in ./*.7z; do
-    [[ -e "$archive" ]] || continue
-    7z x -y "$archive" >/dev/null
+# Archives are extracted from libs/deps so the resulting <os>-<category>
+# tree can be installed into libs/<category>-<os> or libs/tools below.
+cd ..
+for name in "${asset_names[@]}"; do
+    if [[ "$name" == *.7z ]]; then
+        7z x -y "./downloaded/$name" >/dev/null
+    fi
 done
 
 if [[ "$DEPS_CATEGORY" == "tools" ]]; then
     mkdir -p ../tools
-    cp -rvf ./tools ../
+    cp -rvf ./tools/. ../tools/
     rm -rvf ./tools
 else
     echo "Cleaning up $DEPS_CATEGORY-$DEPS_OS"
