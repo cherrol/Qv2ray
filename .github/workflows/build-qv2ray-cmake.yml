@@ -152,14 +152,25 @@ jobs:
           CC: cl.exe
           CXX: cl.exe
         run: |
+          set -eo pipefail
           mkdir build
           cd build
           cmake .. -GNinja \
             -DCMAKE_INSTALL_PREFIX=./deployment \
-            -DCMAKE_BUILD_TYPE=${{ matrix.build_type }}
-          cmake --build . --parallel $(nproc)
+            -DCMAKE_BUILD_TYPE=${{ matrix.build_type }} 2>&1 | tee configure.log
+          cmake --build . --parallel $(nproc) 2>&1 | tee build.log
           cmake --install .
           cp -v ./*.pdb ./deployment || true
+      - name: Windows - Report build failure
+        if: failure()
+        shell: bash
+        run: |
+          for log in build/configure.log build/build.log; do
+            [ -f "$log" ] || continue
+            tail -n 30 "$log" | while IFS= read -r line; do
+              echo "::error::$line"
+            done
+          done
       # --------------------------------------------------------
       - name: Linux - ${{ matrix.qt_version }} - Generate Dependencies and Build
         if: matrix.platform == 'ubuntu-22.04'
