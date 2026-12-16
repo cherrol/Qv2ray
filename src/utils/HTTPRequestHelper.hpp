@@ -9,6 +9,12 @@
 
 namespace Qv2ray::common::network
 {
+    struct HttpResponse
+    {
+        QByteArray body;
+        bool subscriptionEncrypted = false;
+    };
+
     class NetworkRequestHelper : QObject
     {
         Q_OBJECT
@@ -25,6 +31,12 @@ namespace Qv2ray::common::network
                                   int timeoutMs = DEFAULT_TRANSFER_TIMEOUT_MS);
         static void AsyncHttpGet(const QString &url, std::function<void(const QByteArray &)> funcPtr,
                                  qint64 maxBytes = DEFAULT_MAX_RESPONSE_BYTES, int timeoutMs = DEFAULT_TRANSFER_TIMEOUT_MS);
+        // Variants which also expose whether the server marked the response as
+        // an encrypted subscription (subscription-encryption: true).
+        static HttpResponse HttpGetResponse(const QUrl &url, qint64 maxBytes = DEFAULT_MAX_RESPONSE_BYTES,
+                                            int timeoutMs = DEFAULT_TRANSFER_TIMEOUT_MS);
+        static void AsyncHttpGetResponse(const QString &url, std::function<void(const HttpResponse &)> funcPtr,
+                                         qint64 maxBytes = DEFAULT_MAX_RESPONSE_BYTES, int timeoutMs = DEFAULT_TRANSFER_TIMEOUT_MS);
 
       private:
         static void setAccessManagerAttributes(QNetworkRequest &request, QNetworkAccessManager &accessManager);

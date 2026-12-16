@@ -141,9 +141,12 @@ namespace Qv2ray::base
         QList<QString> ExcludeKeywords;
         SubscriptionFilterRelation IncludeRelation = RELATION_OR;
         SubscriptionFilterRelation ExcludeRelation = RELATION_AND;
+        // Saved locally after a successful decryption and never included in
+        // logs. Empty means the subscription does not have a saved key.
+        QString decryptionKey;
         JSONSTRUCT_COMPARE(SubscriptionConfigObject, address, type, updateInterval, //
-                           IncludeKeywords, ExcludeKeywords, IncludeRelation, ExcludeRelation)
-        JSONSTRUCT_REGISTER(SubscriptionConfigObject, F(updateInterval, address, type),
+                           IncludeKeywords, ExcludeKeywords, IncludeRelation, ExcludeRelation, decryptionKey)
+        JSONSTRUCT_REGISTER(SubscriptionConfigObject, F(updateInterval, address, type, decryptionKey),
                             F(IncludeRelation, ExcludeRelation, IncludeKeywords, ExcludeKeywords))
     };
 

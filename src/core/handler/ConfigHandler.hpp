@@ -161,7 +161,8 @@ namespace Qv2ray::core::handler
         void timerEvent(QTimerEvent *event) override;
 
       private:
-        bool p_CHUpdateSubscription(const GroupId &id, const QByteArray &data);
+        bool p_CHUpdateSubscription(const GroupId &id, const QByteArray &data, bool subscriptionEncrypted);
+        bool p_CHDecryptSubscription(const GroupId &id, const QByteArray &encryptedData, QByteArray &plaintext);
 
       private:
         int saveTimerId;

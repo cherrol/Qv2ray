@@ -1,6 +1,7 @@
 #include "HTTPRequestHelper.hpp"
 
 #include "base/Qv2rayBase.hpp"
+#include "utils/SubscriptionCrypto.hpp"
 
 #include <QByteArray>
 #include <QEventLoop>
@@ -8,6 +9,7 @@
 #include <QTimer>
 #include <QUrl>
 #include <memory>
+#include <utility>
 
 #define QV_MODULE_NAME "NetworkCore"
 
@@ -120,12 +122,13 @@ namespace Qv2ray::common::network
         request.setHeader(QNetworkRequest::KnownHeaders::UserAgentHeader, ua);
     }
 
-    QByteArray NetworkRequestHelper::HttpGet(const QUrl &url, qint64 maxBytes, int timeoutMs)
+    HttpResponse NetworkRequestHelper::HttpGetResponse(const QUrl &url, qint64 maxBytes, int timeoutMs)
     {
+        HttpResponse response;
         if (!url.isValid() || !IsHttpUrl(url))
         {
             LOG("Refusing to fetch an invalid or non-HTTP URL.");
-            return {};
+            return response;
         }
 
         QNetworkRequest request;
@@ -152,20 +155,28 @@ namespace Qv2ray::common::network
         if (!IsSuccessfulReply(reply))
         {
             LOG("Network request failed: " + DescribeReplyFailure(reply));
-            return {};
+            return response;
         }
 
-        return ReadBoundedReply(reply, maxBytes);
+        response.body = ReadBoundedReply(reply, maxBytes);
+        response.subscriptionEncrypted =
+            !response.body.isEmpty() && crypto::IsSubscriptionEncryptionEnabled(reply->rawHeader(QByteArrayLiteral("subscription-encryption")));
+        return response;
     }
 
-    void NetworkRequestHelper::AsyncHttpGet(const QString &url, std::function<void(const QByteArray &)> funcPtr, qint64 maxBytes,
-                                            int timeoutMs)
+    QByteArray NetworkRequestHelper::HttpGet(const QUrl &url, qint64 maxBytes, int timeoutMs)
+    {
+        return HttpGetResponse(url, maxBytes, timeoutMs).body;
+    }
+
+    void NetworkRequestHelper::AsyncHttpGetResponse(const QString &url, std::function<void(const HttpResponse &)> funcPtr, qint64 maxBytes,
+                                                    int timeoutMs)
     {
         const QUrl parsedUrl(url);
         if (!parsedUrl.isValid() || !IsHttpUrl(parsedUrl))
         {
             LOG("Refusing to fetch an invalid or non-HTTP URL.");
-            QTimer::singleShot(0, [funcPtr]() { funcPtr({}); });
+            QTimer::singleShot(0, [funcPtr]() { funcPtr(HttpResponse{}); });
             return;
         }
 
@@ -204,7 +215,7 @@ namespace Qv2ray::common::network
             if (h2Used)
                 DEBUG("HTTP/2 was used.");
 
-            QByteArray data;
+            HttpResponse response;
             if (*tooLarge)
             {
                 LOG("Network request was aborted because the response was too large.");
@@ -215,14 +226,23 @@ namespace Qv2ray::common::network
             }
             else
             {
-                data = ReadBoundedReply(reply, maxBytes);
+                response.body = ReadBoundedReply(reply, maxBytes);
+                response.subscriptionEncrypted =
+                    !response.body.isEmpty() && crypto::IsSubscriptionEncryptionEnabled(reply->rawHeader(QByteArrayLiteral("subscription-encryption")));
             }
 
-            funcPtr(data);
+            funcPtr(response);
             accessManagerPtr->deleteLater();
         });
 
         timer->start(timeoutMs);
+    }
+
+    void NetworkRequestHelper::AsyncHttpGet(const QString &url, std::function<void(const QByteArray &)> funcPtr, qint64 maxBytes,
+                                            int timeoutMs)
+    {
+        AsyncHttpGetResponse(
+            url, [funcPtr = std::move(funcPtr)](const HttpResponse &response) { funcPtr(response.body); }, maxBytes, timeoutMs);
     }
 
 } // namespace Qv2ray::common::network

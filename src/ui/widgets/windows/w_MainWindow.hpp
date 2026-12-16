@@ -11,6 +11,7 @@
 #include <QHostAddress>
 #include <QMainWindow>
 #include <QMenu>
+#include <QSet>
 
 namespace Qv2rayPlugin
 {
@@ -38,8 +39,6 @@ class MainWindow
   private slots:
     void on_activatedTray(QSystemTrayIcon::ActivationReason reason);
     void on_preferencesBtn_clicked();
-    void on_setBypassCNBtn_clicked();
-    void on_clearBypassCNBtn_clicked();
     void on_clearlogButton_clicked();
     void on_connectionTreeView_customContextMenuRequested(const QPoint &pos);
     void on_importConfigButton_clicked();
@@ -95,10 +94,17 @@ class MainWindow
     //
     void ReloadRecentConnectionList();
     void OnRecentConnectionsMenuReadyToShow();
+    void OnTrayRootMenuReadyToShow();
     //
     void OnLogScrollbarValueChanged(int value);
     //
     void UpdateActionTranslations();
+    static QIcon TrayStatusDotIcon();
+    void UpdateTrayStatusIcons();
+    void ToggleBypassCN();
+    void ToggleSystemProxy();
+    QString FormatRecentConnectionLatency(const ConnectionId &id) const;
+    void UpdateRecentConnectionLatency(const ConnectionId &id);
     void OnPluginButtonClicked();
 
   protected:
@@ -117,8 +123,6 @@ class MainWindow
     // Declare Actions
 #define DECL_ACTION(parent, name) QAction *name = new QAction(parent)
     QMenu *tray_RootMenu = new QMenu(this);
-    QMenu *tray_BypassCNMenu = new QMenu(this);
-    QMenu *tray_SystemProxyMenu = new QMenu(this);
     QMenu *tray_RecentConnectionsMenu = new QMenu(this);
     QMenu *sortMenu = new QMenu(this);
     QMenu *logRCM_Menu = new QMenu(this);
@@ -133,10 +137,8 @@ class MainWindow
     DECL_ACTION(tray_RootMenu, tray_action_Start);
     DECL_ACTION(tray_RootMenu, tray_action_Restart);
     DECL_ACTION(tray_RootMenu, tray_action_Stop);
-    DECL_ACTION(tray_RootMenu, tray_action_SetBypassCN);
-    DECL_ACTION(tray_RootMenu, tray_action_ClearBypassCN);
-    DECL_ACTION(tray_RootMenu, tray_action_SetSystemProxy);
-    DECL_ACTION(tray_RootMenu, tray_action_ClearSystemProxy);
+    DECL_ACTION(tray_RootMenu, tray_action_BypassCN);
+    DECL_ACTION(tray_RootMenu, tray_action_SystemProxy);
     DECL_ACTION(connectionListRCM_Menu, action_RCM_Start);
     DECL_ACTION(connectionListRCM_Menu, action_RCM_SetAutoConnection);
     DECL_ACTION(connectionListRCM_Menu, action_RCM_UpdateSubscription);
@@ -167,6 +169,8 @@ class MainWindow
     //
     int qvLogTimerId = -1;
     bool qvLogAutoScoll = true;
+    bool tray_SystemProxyEnabled = false;
+    QSet<QString> tray_TestingConnectionIds;
     //
     ConnectionGroupPair lastConnected;
     void MWSetSystemProxy();

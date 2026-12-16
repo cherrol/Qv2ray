@@ -22,6 +22,7 @@
 
 #define QV_MODULE_NAME "MainWindow"
 #define TRAY_TOOLTIP_PREFIX "Qv2ray " QV2RAY_VERSION_STRING
+constexpr int TRAY_RECENT_NAME_MAX_WIDTH = 280;
 
 #define CheckCurrentWidget                                                                                                                           \
     auto widget = GetIndexWidget(connectionTreeView->currentIndex());                                                                                \
@@ -79,7 +80,13 @@ void MainWindow::OnRecentConnectionsMenuReadyToShow()
         if (ConnectionManager->IsValidId(conn))
         {
             const auto name = GetDisplayName(conn.connectionId) + " (" + GetDisplayName(conn.groupId) + ")";
-            tray_RecentConnectionsMenu->addAction(name, [=]() { emit ConnectionManager->StartConnection(conn); });
+            const auto elidedName = tray_RecentConnectionsMenu->fontMetrics().elidedText(name, Qt::ElideRight, TRAY_RECENT_NAME_MAX_WIDTH);
+            auto action = tray_RecentConnectionsMenu->addAction(elidedName + "\t" + FormatRecentConnectionLatency(conn.connectionId));
+            action->setProperty("trayConnectionId", conn.connectionId.toString());
+            action->setProperty("trayBaseText", elidedName);
+            if (ConnectionManager->IsConnected(conn))
+                action->setIcon(TrayStatusDotIcon());
+            connect(action, &QAction::triggered, this, [=]() { emit ConnectionManager->StartConnection(conn); });
         }
     }
 }
@@ -135,6 +142,14 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), QvStateObject("Ma
     connect(ConnectionManager, &QvConfigHandler::OnDisconnected, this, &MainWindow::OnDisconnected);
     connect(ConnectionManager, &QvConfigHandler::OnStatsAvailable, this, &MainWindow::OnStatsAvailable);
     connect(ConnectionManager, &QvConfigHandler::OnKernelLogAvailable, this, &MainWindow::OnVCoreLogAvailable);
+    connect(ConnectionManager, &QvConfigHandler::OnLatencyTestStarted, this, [this](const ConnectionId &id) {
+        tray_TestingConnectionIds.insert(id.toString());
+        UpdateRecentConnectionLatency(id);
+    });
+    connect(ConnectionManager, &QvConfigHandler::OnLatencyTestFinished, this, [this](const ConnectionId &id, const int) {
+        tray_TestingConnectionIds.remove(id.toString());
+        UpdateRecentConnectionLatency(id);
+    });
     //
     connect(ConnectionManager, &QvConfigHandler::OnSubscriptionAsyncUpdateFinished, [](const GroupId &gid) {
         QvWidgetApplication->ShowTrayMessage(tr("Subscription \"%1\" has been updated").arg(GetDisplayName(gid))); //
@@ -154,19 +169,15 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), QvStateObject("Ma
     tray_action_Stop->setEnabled(false);
     tray_action_Restart->setEnabled(false);
     //
-    tray_BypassCNMenu->setEnabled(false);
-    tray_BypassCNMenu->addAction(tray_action_SetBypassCN);
-    tray_BypassCNMenu->addAction(tray_action_ClearBypassCN);
-    //
-    tray_SystemProxyMenu->setEnabled(false);
-    tray_SystemProxyMenu->addAction(tray_action_SetSystemProxy);
-    tray_SystemProxyMenu->addAction(tray_action_ClearSystemProxy);
+    tray_action_BypassCN->setEnabled(true);
+    tray_action_SystemProxy->setEnabled(false);
     //
     tray_RootMenu->addAction(tray_action_ToggleVisibility);
     tray_RootMenu->addSeparator();
     tray_RootMenu->addAction(tray_action_Preferences);
-    tray_RootMenu->addMenu(tray_BypassCNMenu);
-    tray_RootMenu->addMenu(tray_SystemProxyMenu);
+    tray_RootMenu->addAction(tray_action_BypassCN);
+    tray_RootMenu->addAction(tray_action_SystemProxy);
+    connect(tray_RootMenu, &QMenu::aboutToShow, this, &MainWindow::OnTrayRootMenuReadyToShow);
     //
     tray_RootMenu->addSeparator();
     tray_RootMenu->addMenu(tray_RecentConnectionsMenu);
@@ -186,10 +197,9 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), QvStateObject("Ma
     connect(tray_action_Stop, &QAction::triggered, ConnectionManager, &QvConfigHandler::StopConnection);
     connect(tray_action_Restart, &QAction::triggered, ConnectionManager, &QvConfigHandler::RestartConnection);
     connect(tray_action_Quit, &QAction::triggered, this, &MainWindow::Action_Exit);
-    connect(tray_action_SetBypassCN, &QAction::triggered, this, &MainWindow::on_setBypassCNBtn_clicked);
-    connect(tray_action_ClearBypassCN, &QAction::triggered, this, &MainWindow::on_clearBypassCNBtn_clicked);
-    connect(tray_action_SetSystemProxy, &QAction::triggered, this, &MainWindow::MWSetSystemProxy);
-    connect(tray_action_ClearSystemProxy, &QAction::triggered, this, &MainWindow::MWClearSystemProxy);
+    connect(tray_action_BypassCN, &QAction::triggered, this, &MainWindow::ToggleBypassCN);
+    connect(tray_action_SystemProxy, &QAction::triggered, this, &MainWindow::ToggleSystemProxy);
+    UpdateTrayStatusIcons();
     connect(tray_ClearRecentConnectionsAction, &QAction::triggered, [this]() {
         GlobalConfig.uiConfig.recentConnections.clear();
         ReloadRecentConnectionList();
@@ -528,28 +538,6 @@ void MainWindow::on_preferencesBtn_clicked()
     PreferencesWindow{ this }.exec();
 }
 
-void MainWindow::on_setBypassCNBtn_clicked()
-{
-    GlobalConfig.defaultRouteConfig.connectionConfig.bypassCN = true;
-    SaveGlobalSettings();
-    if (!KernelInstance->CurrentConnection().isEmpty())
-    {
-        qApp->processEvents();
-        ConnectionManager->RestartConnection();
-    }
-}
-
-void MainWindow::on_clearBypassCNBtn_clicked()
-{
-    GlobalConfig.defaultRouteConfig.connectionConfig.bypassCN = false;
-    SaveGlobalSettings();
-    if (!KernelInstance->CurrentConnection().isEmpty())
-    {
-        qApp->processEvents();
-        ConnectionManager->RestartConnection();
-    }
-}
-
 void MainWindow::on_clearlogButton_clicked()
 {
     masterLogBrowser->document()->clear();
@@ -663,8 +651,7 @@ void MainWindow::OnDisconnected(const ConnectionGroupPair &id)
     tray_action_Start->setEnabled(true);
     tray_action_Stop->setEnabled(false);
     tray_action_Restart->setEnabled(false);
-    tray_BypassCNMenu->setEnabled(false);
-    tray_SystemProxyMenu->setEnabled(false);
+    tray_action_SystemProxy->setEnabled(false);
     lastConnected = id;
     locateBtn->setEnabled(false);
     if (!GlobalConfig.uiConfig.quietMode)
@@ -675,10 +662,8 @@ void MainWindow::OnDisconnected(const ConnectionGroupPair &id)
     netspeedLabel->setText("0.00 B/s" NEWLINE "0.00 B/s");
     dataamountLabel->setText("0.00 B" NEWLINE "0.00 B");
     connetionStatusLabel->setText(tr("Not Connected"));
-    if (GlobalConfig.inboundConfig.systemProxySettings.setSystemProxy)
-    {
+    if (tray_SystemProxyEnabled)
         MWClearSystemProxy();
-    }
 }
 
 void MainWindow::OnConnected(const ConnectionGroupPair &id)
@@ -688,8 +673,7 @@ void MainWindow::OnConnected(const ConnectionGroupPair &id)
     tray_action_Start->setEnabled(false);
     tray_action_Stop->setEnabled(true);
     tray_action_Restart->setEnabled(true);
-    tray_BypassCNMenu->setEnabled(true);
-    tray_SystemProxyMenu->setEnabled(true);
+    tray_action_SystemProxy->setEnabled(true);
     lastConnected = id;
     locateBtn->setEnabled(true);
     on_clearlogButton_clicked();

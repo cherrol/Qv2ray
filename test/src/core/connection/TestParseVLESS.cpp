@@ -92,4 +92,40 @@ TEST_CASE("Test VLESS URL Parsing")
         REQUIRE(QJsonIO::GetValue(result, { "outbounds", 0, "settings", "vnext", 0, "users", 0, "flow" }).toString() ==
                 "xtls-rprx-vision");
     }
+
+    SECTION("XHTTP transport settings and modern TLS parameters are parsed")
+    {
+        const static auto url = "vless://6d76fa31-8de2-40d4-8fee-6e61339c416f@qv2ray.net:443?type=xhttp&security=tls&path=%2Fapi%2Fv1"
+                                "&host=edge.qv2ray.net&mode=stream-one&fp=chrome&allowInsecure=1&flow=xtls-rprx-vision#XHTTP";
+        const auto result = vless::Deserialize(url, &alias, &errMessage);
+
+        INFO("Parsed: " << QJsonDocument(result).toJson().toStdString());
+        REQUIRE(errMessage.isEmpty());
+        REQUIRE(QJsonIO::GetValue(result, { "outbounds", 0, "streamSettings", "network" }).toString() == "xhttp");
+        REQUIRE(QJsonIO::GetValue(result, { "outbounds", 0, "streamSettings", "xhttpSettings", "path" }).toString() == "/api/v1");
+        REQUIRE(QJsonIO::GetValue(result, { "outbounds", 0, "streamSettings", "xhttpSettings", "host" }).toString() ==
+                "edge.qv2ray.net");
+        REQUIRE(QJsonIO::GetValue(result, { "outbounds", 0, "streamSettings", "xhttpSettings", "mode" }).toString() == "stream-one");
+        REQUIRE(QJsonIO::GetValue(result, { "outbounds", 0, "streamSettings", "tlsSettings", "fingerprint" }).toString() == "chrome");
+        REQUIRE(QJsonIO::GetValue(result, { "outbounds", 0, "streamSettings", "tlsSettings", "allowInsecure" }).toBool());
+        REQUIRE(QJsonIO::GetValue(result, { "outbounds", 0, "settings", "vnext", 0, "users", 0, "flow" }).toString() ==
+                "xtls-rprx-vision");
+    }
+
+    SECTION("XHTTP subscription defaults use automatic mode and secure TLS verification")
+    {
+        const static auto url = "vless://6d76fa31-8de2-40d4-8fee-6e61339c416f@qv2ray.net:443?type=xhttp&security=tls&path=%2Fabc123"
+                                "&fp=chrome&allowInsecure=0&insecure=0#XHTTPDefaults";
+        const auto result = vless::Deserialize(url, &alias, &errMessage);
+
+        INFO("Parsed: " << QJsonDocument(result).toJson().toStdString());
+        REQUIRE(errMessage.isEmpty());
+        REQUIRE(QJsonIO::GetValue(result, { "outbounds", 0, "streamSettings", "network" }).toString() == "xhttp");
+        REQUIRE(QJsonIO::GetValue(result, { "outbounds", 0, "streamSettings", "xhttpSettings", "path" }).toString() == "/abc123");
+        REQUIRE(QJsonIO::GetValue(result, { "outbounds", 0, "streamSettings", "xhttpSettings", "mode" }).toString() == "auto");
+        REQUIRE(!QJsonIO::GetValue(result, { "outbounds", 0, "streamSettings", "xhttpSettings" }).toObject().contains("host"));
+        REQUIRE(QJsonIO::GetValue(result, { "outbounds", 0, "streamSettings", "tlsSettings", "fingerprint" }).toString() == "chrome");
+        REQUIRE(!QJsonIO::GetValue(result, { "outbounds", 0, "streamSettings", "tlsSettings" }).toObject().contains("allowInsecure"));
+    }
+
 }

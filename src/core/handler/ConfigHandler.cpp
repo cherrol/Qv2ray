@@ -6,6 +6,10 @@
 #include "core/settings/SettingsBackend.hpp"
 #include "utils/HTTPRequestHelper.hpp"
 #include "utils/QvHelpers.hpp"
+#include "utils/SubscriptionCrypto.hpp"
+
+#include <QInputDialog>
+#include <QLineEdit>
 
 #define QV_MODULE_NAME "ConfigHandler"
 
@@ -485,21 +489,82 @@ namespace Qv2ray::core::handler
         CheckValidId(id, nothing);
         if (!groups[id].isSubscription)
             return;
-        NetworkRequestHelper::AsyncHttpGet(groups[id].subscriptionOption.address, [=](const QByteArray &d) {
-            p_CHUpdateSubscription(id, d);
+        NetworkRequestHelper::AsyncHttpGetResponse(groups[id].subscriptionOption.address, [this, id](const HttpResponse &response) {
+            p_CHUpdateSubscription(id, response.body, response.subscriptionEncrypted);
             emit OnSubscriptionAsyncUpdateFinished(id);
         });
     }
 
     bool QvConfigHandler::UpdateSubscription(const GroupId &id)
     {
+        CheckValidId(id, false);
         if (!groups[id].isSubscription)
             return false;
-        const auto data = NetworkRequestHelper::HttpGet(groups[id].subscriptionOption.address);
-        return p_CHUpdateSubscription(id, data);
+        const auto response = NetworkRequestHelper::HttpGetResponse(groups[id].subscriptionOption.address);
+        return p_CHUpdateSubscription(id, response.body, response.subscriptionEncrypted);
     }
 
-    bool QvConfigHandler::p_CHUpdateSubscription(const GroupId &id, const QByteArray &data)
+    bool QvConfigHandler::p_CHDecryptSubscription(const GroupId &id, const QByteArray &encryptedData, QByteArray &plaintext)
+    {
+        auto &savedKey = groups[id].subscriptionOption.decryptionKey;
+        QString prompt = tr("The subscription \"%1\" is encrypted.\nEnter its decryption key. "
+                            "The key will be saved locally and used for future updates.")
+                             .arg(GetDisplayName(id));
+
+        if (!savedKey.isEmpty())
+        {
+            auto result = Qv2ray::common::crypto::DecryptSubscription(encryptedData, savedKey);
+            if (result.success)
+            {
+                plaintext = std::move(result.plaintext);
+                return true;
+            }
+
+            LOG("Subscription decryption with the saved key failed: " + result.error);
+            prompt = tr("The saved decryption key for \"%1\" could not decrypt the subscription. The key may have changed.\n"
+                        "Enter the new decryption key. It will be saved locally and used for future updates.")
+                         .arg(GetDisplayName(id));
+        }
+
+        while (true)
+        {
+            bool accepted = false;
+            const QString candidate = QInputDialog::getText(nullptr, tr("Encrypted Subscription"), prompt, QLineEdit::Password, QString(),
+                                                               &accepted);
+            if (!accepted)
+            {
+                LOG("Subscription decryption was cancelled by the user.");
+                return false;
+            }
+            if (candidate.isEmpty())
+            {
+                QvMessageBoxWarn(nullptr, tr("Decryption Key Required"), tr("The decryption key cannot be empty."));
+                continue;
+            }
+
+            auto result = Qv2ray::common::crypto::DecryptSubscription(encryptedData, candidate);
+            if (result.success)
+            {
+                plaintext = std::move(result.plaintext);
+                if (savedKey != candidate)
+                {
+                    savedKey = candidate;
+                    SaveConnectionConfig();
+                    LOG("Saved the subscription decryption key locally.");
+                }
+                return true;
+            }
+
+            LOG("Subscription decryption failed: " + result.error);
+            QvMessageBoxWarn(nullptr, tr("Unable to Decrypt Subscription"),
+                             tr("The decryption key could not decrypt the subscription. Check the key and try again."));
+            prompt = tr("The subscription \"%1\" is encrypted.\nEnter its decryption key. "
+                        "The key will be saved locally and used for future updates.")
+                         .arg(GetDisplayName(id));
+        }
+    }
+
+    bool QvConfigHandler::p_CHUpdateSubscription(const GroupId &id, const QByteArray &data, bool subscriptionEncrypted)
     {
         CheckValidId(id, false);
         //
@@ -531,7 +596,17 @@ namespace Qv2ray::core::handler
         }
 
         const auto groupName = groups[id].displayName;
-        const auto result = decoder->DecodeData(data);
+        QByteArray resolvedData;
+        if (subscriptionEncrypted)
+        {
+            if (!p_CHDecryptSubscription(id, data, resolvedData))
+                return false;
+        }
+        else
+        {
+            resolvedData = data;
+        }
+        const auto result = decoder->DecodeData(resolvedData);
         QList<std::pair<QString, CONFIGROOT>> _newConnections;
 
         for (const auto &[name, json] : result.connections)
@@ -709,6 +784,8 @@ namespace Qv2ray::core::handler
 
         // Update the time
         groups[id].lastUpdatedDate = system_clock::to_time_t(system_clock::now());
+        // Persist the key together with the complete group and connection metadata.
+        SaveConnectionConfig();
         return hasErrorOccured;
     }
 

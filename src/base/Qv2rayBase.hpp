@@ -61,8 +61,13 @@ using namespace Qv2ray::base::objects::transfer;
 #define QV2RAY_GENERATED_DIR (QV2RAY_CONFIG_DIR + "generated/")
 
 #if !defined(QV2RAY_DEFAULT_VCORE_PATH) && !defined(QV2RAY_DEFAULT_VASSETS_PATH)
+#ifdef Q_OS_WIN
+#define QV2RAY_DEFAULT_VASSETS_PATH (QCoreApplication::applicationDirPath() + "/core/xray/")
+#define QV2RAY_DEFAULT_VCORE_PATH (QCoreApplication::applicationDirPath() + "/core/xray/xray" QV2RAY_EXECUTABLE_SUFFIX)
+#else
 #define QV2RAY_DEFAULT_VASSETS_PATH (QV2RAY_CONFIG_DIR + "vcore/")
 #define QV2RAY_DEFAULT_VCORE_PATH (QV2RAY_CONFIG_DIR + "vcore/xray" QV2RAY_EXECUTABLE_SUFFIX)
+#endif
 #elif defined(QV2RAY_DEFAULT_VCORE_PATH) && defined(QV2RAY_DEFAULT_VASSETS_PATH)
 // ---- Using user-specified VCore and VAssets path
 #else

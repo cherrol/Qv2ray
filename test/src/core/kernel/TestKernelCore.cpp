@@ -42,6 +42,15 @@ namespace
 #endif
         return kernel;
     }
+
+    QString ExpectedDefaultCorePathSuffix()
+    {
+#ifdef Q_OS_WIN
+        return QStringLiteral("core/xray/xray") + QV2RAY_EXECUTABLE_SUFFIX;
+#else
+        return QStringLiteral("vcore/xray") + QV2RAY_EXECUTABLE_SUFFIX;
+#endif
+    }
 } // namespace
 
 TEST_CASE("Xray-core is the default core", "[KernelCore][Defaults]")
@@ -57,8 +66,8 @@ TEST_CASE("Xray-core is the default core", "[KernelCore][Defaults]")
         const auto defaultPath = QString(QV2RAY_DEFAULT_VCORE_PATH);
         REQUIRE(DefaultCoreType() == ExpectedDefaultCoreType());
 #if !defined(QV2RAY_TEST_DEFAULT_CORE_PATH_OVERRIDDEN) && !defined(QV2RAY_TEST_DEFAULT_CORE_TYPE)
-        REQUIRE(defaultPath.endsWith("vcore/xray" QV2RAY_EXECUTABLE_SUFFIX));
-        REQUIRE_FALSE(defaultPath.endsWith("vcore/v2ray" QV2RAY_EXECUTABLE_SUFFIX));
+        REQUIRE(defaultPath.endsWith(ExpectedDefaultCorePathSuffix()));
+        REQUIRE_FALSE(defaultPath.endsWith("v2ray" QV2RAY_EXECUTABLE_SUFFIX));
         REQUIRE(DetectCoreTypeFromExecutable(defaultPath) == CORE_XRAY);
         REQUIRE(DefaultCoreType() == CORE_XRAY);
 #endif
@@ -275,7 +284,7 @@ TEST_CASE("Configuration startup selects and persists the core implementation", 
         }
     } restorer{ previousConfigPath };
 
-    SECTION("a fresh config uses Xray-core and the vcore/xray default executable")
+    SECTION("a fresh config uses Xray-core and the platform default executable")
     {
         REQUIRE(Qv2ray::core::config::LocateConfiguration());
         REQUIRE(GlobalConfig.kernelConfig.coreType == ExpectedDefaultCoreType());
@@ -293,7 +302,7 @@ TEST_CASE("Configuration startup selects and persists the core implementation", 
         REQUIRE(persisted["kernelConfig"].toObject()["v2CorePath_win"].toString() == QString(QV2RAY_DEFAULT_VCORE_PATH));
 #endif
 #if !defined(QV2RAY_TEST_DEFAULT_CORE_PATH_OVERRIDDEN) && !defined(QV2RAY_TEST_DEFAULT_CORE_TYPE)
-        REQUIRE(GlobalConfig.kernelConfig.KernelPath().endsWith("vcore/xray" QV2RAY_EXECUTABLE_SUFFIX));
+        REQUIRE(GlobalConfig.kernelConfig.KernelPath().endsWith(ExpectedDefaultCorePathSuffix()));
         REQUIRE(ExpectedDefaultCoreType() == CORE_XRAY);
 #endif
     }

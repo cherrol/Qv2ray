@@ -78,8 +78,8 @@ if(WIN32)
         set(QV2RAY_PLATFORM_LIBS_NO_DEBUG_SUBDIR ON)
     else()
         add_compile_options("/utf-8")
-        add_compile_options("/std:c++17")
-        add_definitions(-D_WIN32_WINNT=0x600 -D_SCL_SECURE_NO_WARNINGS -D_CRT_SECURE_NO_WARNINGS)
+        add_compile_options("$<$<COMPILE_LANGUAGE:CXX>:/std:c++17>")
+        add_definitions(-D_WIN32_WINNT=0x0A00 -D_SCL_SECURE_NO_WARNINGS -D_CRT_SECURE_NO_WARNINGS)
         if(CMAKE_CL_64)
             set(QV2RAY_PLATFORM_LIBS_PREFIX ${CMAKE_SOURCE_DIR}/libs/x64-windows/)
         else()
@@ -328,12 +328,15 @@ add_library(qv2ray_baselib STATIC
     ${API_PROTO_SRCS}
     )
 
+find_package(OpenSSL REQUIRED)
+
 target_link_libraries(qv2ray_baselib
     ${QV2RAY_QT_LIBS}
     ${QV2RAY_BACKEND_LIBRARY}
     ${LibUV_LIBRARIES}
     ${CURL_LIBRARIES}
     ${SINGLEAPPLICATION_LIBRARY}
+    OpenSSL::Crypto
     Threads::Threads
     )
 

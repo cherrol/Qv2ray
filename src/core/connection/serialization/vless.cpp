@@ -159,6 +159,30 @@ namespace Qv2ray::core::connection
                     QJsonIO::SetValue(stream, multiMode, { "grpcSettings", "multiMode" });
                 }
             }
+            else if (type == "xhttp")
+            {
+                // XHTTP servers route requests by path. Without xhttpSettings
+                // Xray falls back to "/" and the subscription server answers 404.
+                const auto hasPath = query.hasQueryItem("path");
+                auto path = hasPath ? QUrl::fromPercentEncoding(query.queryItemValue("path").toUtf8()) : "/";
+                if (!path.startsWith('/'))
+                    path.prepend('/');
+                QJsonIO::SetValue(stream, path, { "xhttpSettings", "path" });
+
+                const auto hasHost = query.hasQueryItem("host");
+                if (hasHost)
+                {
+                    const auto host = QUrl::fromPercentEncoding(query.queryItemValue("host").toUtf8());
+                    if (!host.isEmpty())
+                        QJsonIO::SetValue(stream, host, { "xhttpSettings", "host" });
+                }
+
+                const auto hasMode = query.hasQueryItem("mode");
+                const auto mode =
+                    hasMode ? QUrl::fromPercentEncoding(query.queryItemValue("mode").toUtf8()) : QStringLiteral("auto");
+                if (!mode.isEmpty())
+                    QJsonIO::SetValue(stream, mode, { "xhttpSettings", "mode" });
+            }
 
             // tls-wise settings
             const auto hasSecurity = query.hasQueryItem("security");
@@ -182,6 +206,22 @@ namespace Qv2ray::core::connection
                 const auto alpnRaw = QUrl::fromPercentEncoding(query.queryItemValue("alpn").toUtf8());
                 const auto alpnArray = QJsonArray::fromStringList(alpnRaw.split(","));
                 QJsonIO::SetValue(stream, alpnArray, { tlsKey, "alpn" });
+            }
+            // uTLS fingerprint and the legacy certificate verification flags.
+            if (security != "none")
+            {
+                const auto hasFingerprint = query.hasQueryItem("fp");
+                if (hasFingerprint)
+                {
+                    const auto fingerprint = query.queryItemValue("fp");
+                    if (!fingerprint.isEmpty())
+                        QJsonIO::SetValue(stream, fingerprint, { tlsKey, "fingerprint" });
+                }
+
+                const auto allowInsecureValue = query.hasQueryItem("allowInsecure") ? query.queryItemValue("allowInsecure")
+                                                                                     : query.queryItemValue("insecure");
+                if (allowInsecureValue == "1" || allowInsecureValue.compare("true", Qt::CaseInsensitive) == 0)
+                    QJsonIO::SetValue(stream, true, { tlsKey, "allowInsecure" });
             }
             // Flow is independent of the stream security in modern Xray
             // links (for example security=tls&flow=xtls-rprx-vision).

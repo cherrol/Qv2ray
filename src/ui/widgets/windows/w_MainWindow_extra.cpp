@@ -4,11 +4,102 @@
 #include "utils/QvHelpers.hpp"
 #include "w_MainWindow.hpp"
 
+#include <QPainter>
+
 #ifdef Q_OS_MAC
 #include <ApplicationServices/ApplicationServices.h>
 #endif
 
 #define QV_MODULE_NAME "MainWindowExtra"
+
+namespace
+{
+    constexpr auto TRAY_CONNECTION_ID_PROPERTY = "trayConnectionId";
+    constexpr auto TRAY_BASE_TEXT_PROPERTY = "trayBaseText";
+}
+
+QIcon MainWindow::TrayStatusDotIcon()
+{
+    static const QIcon icon = []() {
+        QIcon result;
+        for (const int size : { 16, 20, 24, 32, 48, 64 })
+        {
+            QPixmap pixmap(size, size);
+            pixmap.fill(Qt::transparent);
+            QPainter painter(&pixmap);
+            painter.setRenderHint(QPainter::Antialiasing, true);
+            painter.setPen(Qt::NoPen);
+            painter.setBrush(QColor(0x2f, 0x8f, 0xff));
+            const qreal radius = size * 0.25;
+            painter.drawEllipse(QPointF(size / 2.0, size / 2.0), radius, radius);
+            painter.end();
+            result.addPixmap(pixmap);
+        }
+        return result;
+    }();
+    return icon;
+}
+
+void MainWindow::UpdateTrayStatusIcons()
+{
+    const auto activeDot = TrayStatusDotIcon();
+    tray_action_BypassCN->setIcon(GlobalConfig.defaultRouteConfig.connectionConfig.bypassCN ? activeDot : QIcon());
+    tray_action_SystemProxy->setIcon(tray_SystemProxyEnabled ? activeDot : QIcon());
+}
+
+void MainWindow::OnTrayRootMenuReadyToShow()
+{
+    UpdateTrayStatusIcons();
+}
+
+void MainWindow::ToggleBypassCN()
+{
+    GlobalConfig.defaultRouteConfig.connectionConfig.bypassCN = !GlobalConfig.defaultRouteConfig.connectionConfig.bypassCN;
+    SaveGlobalSettings();
+    UpdateTrayStatusIcons();
+    if (!KernelInstance->CurrentConnection().isEmpty())
+    {
+        qApp->processEvents();
+        ConnectionManager->RestartConnection();
+    }
+}
+
+void MainWindow::ToggleSystemProxy()
+{
+    if (tray_SystemProxyEnabled)
+        MWClearSystemProxy();
+    else
+        MWSetSystemProxy();
+}
+
+QString MainWindow::FormatRecentConnectionLatency(const ConnectionId &id) const
+{
+    // Reuse the labels already translated for the connection list.
+    if (tray_TestingConnectionIds.contains(id.toString()))
+        return QCoreApplication::translate("ConnectionItemWidget", "Testing...");
+    const auto latency = GetConnectionLatency(id);
+    if (latency == static_cast<int64_t>(LATENCY_TEST_VALUE_NODATA))
+        return QCoreApplication::translate("ConnectionItemWidget", "Not Tested");
+    if (latency == static_cast<int64_t>(LATENCY_TEST_VALUE_ERROR))
+        return QCoreApplication::translate("ConnectionItemWidget", "Error");
+    return QString::number(latency) + " ms";
+}
+
+void MainWindow::UpdateRecentConnectionLatency(const ConnectionId &id)
+{
+    bool found = false;
+    for (auto *action : tray_RecentConnectionsMenu->actions())
+    {
+        if (action->property(TRAY_CONNECTION_ID_PROPERTY).toString() != id.toString())
+            continue;
+        action->setText(action->property(TRAY_BASE_TEXT_PROPERTY).toString() + "\t" + FormatRecentConnectionLatency(id));
+        found = true;
+    }
+    if (!found)
+        return;
+    if (tray_RecentConnectionsMenu->isVisible())
+        tray_RecentConnectionsMenu->adjustSize();
+}
 
 void MainWindow::MWToggleVisibilitySetText()
 {
@@ -102,6 +193,8 @@ void MainWindow::MWSetSystemProxy()
         LOG("HTTP Port: " + QSTRN(httpPort));
         LOG("SOCKS Port: " + QSTRN(socksPort));
         SetSystemProxy(proxyAddress, httpPort, socksPort);
+        tray_SystemProxyEnabled = true;
+        UpdateTrayStatusIcons();
         qvAppTrayIcon->setIcon(Q_TRAYICON("tray-systemproxy"));
         if (!GlobalConfig.uiConfig.quietMode)
         {
@@ -118,6 +211,8 @@ void MainWindow::MWSetSystemProxy()
 void MainWindow::MWClearSystemProxy()
 {
     ClearSystemProxy();
+    tray_SystemProxyEnabled = false;
+    UpdateTrayStatusIcons();
     qvAppTrayIcon->setIcon(KernelInstance->CurrentConnection().isEmpty() ? Q_TRAYICON("tray") : Q_TRAYICON("tray-connected"));
     if (!GlobalConfig.uiConfig.quietMode)
     {
@@ -228,8 +323,6 @@ void MainWindow::updateColorScheme()
 
 void MainWindow::UpdateActionTranslations()
 {
-    tray_BypassCNMenu->setTitle(tr("Bypass CN Mainland"));
-    tray_SystemProxyMenu->setTitle(tr("System Proxy"));
     tray_RecentConnectionsMenu->setTitle(tr("Recent Connections"));
     tray_ClearRecentConnectionsAction->setText(tr("Clear Recent Connections"));
     //
@@ -239,10 +332,8 @@ void MainWindow::UpdateActionTranslations()
     tray_action_Start->setText(tr("Connect"));
     tray_action_Restart->setText(tr("Reconnect"));
     tray_action_Stop->setText(tr("Disconnect"));
-    tray_action_SetBypassCN->setText(tr("Enable Bypassing CN Mainland"));
-    tray_action_ClearBypassCN->setText(tr("Disable Bypassing CN Mainland"));
-    tray_action_SetSystemProxy->setText(tr("Enable System Proxy"));
-    tray_action_ClearSystemProxy->setText(tr("Disable System Proxy"));
+    tray_action_BypassCN->setText(tr("Bypass CN Mainland"));
+    tray_action_SystemProxy->setText(tr("System Proxy"));
     //
     action_RCM_Start->setText(tr("Connect to this"));
     action_RCM_SetAutoConnection->setText(tr("Set as automatically connected"));

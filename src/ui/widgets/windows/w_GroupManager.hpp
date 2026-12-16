@@ -63,6 +63,7 @@ class GroupManager
   private:
     void updateColorScheme() override;
     void reloadConnectionsList(const GroupId &group);
+    QList<ConnectionId> selectedConnectionIds() const;
     void onRCMActionTriggered_Move();
     void onRCMActionTriggered_Copy();
     void onRCMActionTriggered_Link();
