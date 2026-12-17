@@ -19,7 +19,7 @@ jobs:
     outputs:
       commit_message: ${{ steps.get_message.outputs.message }}
     name: Check if the workflow has been disabled.
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - name: Get commit message
@@ -46,6 +46,7 @@ jobs:
     needs: check_commit_msg
     if: ${{ !contains( needs.check_commit_msg.outputs.commit_message, '!NSIS') }}
     strategy:
+      fail-fast: false
       matrix:
         qt_version: [6.12.1]
         platform: [windows-latest]
@@ -54,18 +55,18 @@ jobs:
           - platform: windows-latest
             arch: x64
             qtarch: win64_msvc2022_64
-      fail-fast: false
 
     runs-on: ${{ matrix.platform }}
     env:
       _QV2RAY_BUILD_INFO_: "Qv2ray built from Github Action"
       _QV2RAY_BUILD_EXTRA_INFO_: "qt${{ matrix.qt_version }}-${{ github.sha }}-ci.${{ matrix.platform }}"
+      VCPKG_DEFAULT_BINARY_CACHE: ${{ github.workspace }}/vcpkg-cache
 
     steps:
       - name: Get the version
         id: get_version
         shell: bash
-        run: echo "VERSION=$(echo $GITHUB_REF | cut -d / -f 3)" >> "$GITHUB_OUTPUT"
+        run: echo "VERSION=$(echo $GITHUB_REF | sed -E 's#^refs/(tags|heads)/##; s#^v##')" >> "$GITHUB_OUTPUT"
       - name: Checking out sources
         uses: actions/checkout@v4
         with:
@@ -75,6 +76,10 @@ jobs:
         with:
           python-version: "3.12"
           architecture: ${{ matrix.arch }}
+      - name: Set up Node for the portable packager
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
       - name: Pin CMake and Ninja
         run: python -m pip install --disable-pip-version-check "cmake==4.5.1" "ninja==1.13.2"
       # =========================================================================================================
@@ -96,38 +101,102 @@ jobs:
           path: vcpkg-cache
           key: vcpkg-${{ runner.os }}-x64-v143-${{ hashFiles('vcpkg.json', 'vcpkg-configuration.json', 'packaging/vcpkg-triplets/**', 'packaging/vcpkg-overlay/**') }}
       # ========================================================================================================= Generate MakeFile and Build
-      - name: Win-${{ matrix.arch }} - ${{ matrix.qt_version }} - Generate Dependencies and Build
+      - name: Win-${{ matrix.arch }} - ${{ matrix.qt_version }} - Configure, build and test
         shell: bash
         env:
           CC: cl.exe
           CXX: cl.exe
-          VCPKG_DEFAULT_BINARY_CACHE: ${{ github.workspace }}/vcpkg-cache
         run: |
           set -eo pipefail
-          mkdir -p "$VCPKG_DEFAULT_BINARY_CACHE"
-          mkdir build
+          mkdir -p "$VCPKG_DEFAULT_BINARY_CACHE" build
           cd build
           cmake .. -GNinja \
             -DCMAKE_TOOLCHAIN_FILE="$VCPKG_INSTALLATION_ROOT/scripts/buildsystems/vcpkg.cmake" \
             -DQV2RAY_QT6=ON \
-            -DCMAKE_BUILD_TYPE=Release -DBUILD_NSIS=ON
-          cmake --build . --target package --parallel $(nproc)
-      - name: Windows - Get package name
+            -DBUILD_TESTING=ON \
+            -DBUILD_NSIS=ON \
+            -DCMAKE_INSTALL_PREFIX=./deployment \
+            -DCMAKE_BUILD_TYPE=Release 2>&1 | tee configure.log
+          cmake --build . --parallel $(nproc) 2>&1 | tee build.log
+          export PATH="$(cygpath -u "$VCPKG_INSTALLATION_ROOT")/installed/x64-windows/bin:$PATH"
+          ctest --test-dir . --output-on-failure
+          cmake --install .
+      - name: Win-${{ matrix.arch }} - ${{ matrix.qt_version }} - Stage verified cores and build portable archive
         shell: bash
-        id: get_package
         run: |
-          echo "NAME=$(basename build/qv2ray-*.exe)" >> "$GITHUB_OUTPUT"
-      - name: Win-${{ matrix.arch }} - ${{ matrix.qt_version }} - uploading artifact
+          set -euo pipefail
+          package_version="$(cat makespec/VERSION)$(cat makespec/VERSIONSUFFIX)"
+          node packaging/windows/package-portable.mjs \
+            --version "$package_version" \
+            --deployment "$GITHUB_WORKSPACE/build/deployment" \
+            --output "$GITHUB_WORKSPACE/build/artifacts" \
+            --cache "$GITHUB_WORKSPACE/build/core-downloads" \
+            --stage "$GITHUB_WORKSPACE/build/portable-staging"
+      - name: Win-${{ matrix.arch }} - ${{ matrix.qt_version }} - Build NSIS installer from the same staged cores
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$GITHUB_WORKSPACE/build"
+          export PATH="/c/Program Files/7-Zip:$PATH"
+          core_dir="$(cygpath -m "$GITHUB_WORKSPACE/build/deployment/core")"
+          # Flat staging makes CPack embed both the Qt deployment and the
+          # verified core/ directory added through CPACK_INSTALLED_DIRECTORIES.
+          cpack --config CPackConfig.cmake -G NSIS -B "$GITHUB_WORKSPACE/build/nsis-artifacts" \
+            -D "CPACK_INSTALLED_DIRECTORIES=${core_dir};core" \
+            -D "CPACK_COMPONENTS_ALL="
+          installer="$(find "$GITHUB_WORKSPACE/build/nsis-artifacts" -maxdepth 1 -type f -name 'qv2ray-*.exe' -print -quit)"
+          if [ -z "$installer" ]; then
+            echo "::error::CPack did not produce an NSIS installer"
+            exit 1
+          fi
+          listing="$(7z l "$installer")"
+          for entry in 'core\xray\xray.exe' 'core\xray\geoip.dat' 'core\xray\geosite.dat' 'core\v2ray-v5\v2ray.exe' 'core\v2ray-v5\geoip.dat' 'core\v2ray-v5\geosite.dat'; do
+            if ! grep -Fq "$entry" <<< "$listing"; then
+              echo "::error::Installer is missing verified payload: $entry"
+              exit 1
+            fi
+          done
+          if grep -Fq 'core\v2ray-v4\' <<< "$listing"; then
+            echo "::error::Installer contains the retired V2Ray v4 payload"
+            exit 1
+          fi
+          mkdir -p "$GITHUB_WORKSPACE/build/release-assets"
+          package_version="$(cat "$GITHUB_WORKSPACE/makespec/VERSION")$(cat "$GITHUB_WORKSPACE/makespec/VERSIONSUFFIX")"
+          asset="$GITHUB_WORKSPACE/build/release-assets/Qv2ray-${package_version}-Windows-x64-Setup.exe"
+          cp "$installer" "$asset"
+          (cd "$GITHUB_WORKSPACE/build/release-assets" && sha256sum "$(basename "$asset")" > "$(basename "$asset").sha256")
+      - name: Windows - Report build failure
+        if: failure()
+        shell: bash
+        run: |
+          for log in build/configure.log build/build.log; do
+            [ -f "$log" ] || continue
+            tail -n 30 "$log" | while IFS= read -r line; do
+              echo "::error::$line"
+            done
+          done
+      - name: Win-${{ matrix.arch }} - ${{ matrix.qt_version }} - Uploading installer artifacts
         uses: actions/upload-artifact@v4
         with:
           name: Qv2ray-${{ github.sha }}.Windows-${{ matrix.arch }}.qt${{ matrix.qt_version }}.exe
-          path: build/${{ steps.get_package.outputs.NAME }}
-      - name: Win-${{ matrix.arch }} - ${{ matrix.qt_version }} - Upload binaries to release
+          path: |
+            build/release-assets/Qv2ray-*-Windows-x64-Setup.exe
+            build/release-assets/Qv2ray-*-Windows-x64-Setup.exe.sha256
+      - name: Win-${{ matrix.arch }} - ${{ matrix.qt_version }} - Upload installer to release
         uses: svenstaro/upload-release-action@v2
         if: github.event_name == 'release'
         with:
           repo_token: ${{ secrets.GITHUB_TOKEN }}
-          file: build/${{ steps.get_package.outputs.NAME }}
-          asset_name: Qv2ray-${{ steps.get_version.outputs.VERSION }}-Windows-Installer.exe
+          file: build/release-assets/Qv2ray-${{ steps.get_version.outputs.VERSION }}-Windows-x64-Setup.exe
+          asset_name: Qv2ray-${{ steps.get_version.outputs.VERSION }}-Windows-x64-Setup.exe
+          tag: ${{ github.ref }}
+          overwrite: true
+      - name: Win-${{ matrix.arch }} - ${{ matrix.qt_version }} - Upload installer checksum to release
+        uses: svenstaro/upload-release-action@v2
+        if: github.event_name == 'release'
+        with:
+          repo_token: ${{ secrets.GITHUB_TOKEN }}
+          file: build/release-assets/Qv2ray-${{ steps.get_version.outputs.VERSION }}-Windows-x64-Setup.exe.sha256
+          asset_name: Qv2ray-${{ steps.get_version.outputs.VERSION }}-Windows-x64-Setup.exe.sha256
           tag: ${{ github.ref }}
           overwrite: true

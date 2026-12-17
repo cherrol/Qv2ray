@@ -44,8 +44,9 @@ Windows x64 已使用 Qt 6.12.1、VS 2022、CMake 4.5.1、Ninja 1.13.2 完成全
 移除 V2Ray-core v4 与旧 `libs/` 预构建依赖后，又在同一 Windows x64 环境完成增量构建、
 安装与测试，18 个 CTest 仍全部通过；便携包与 NSIS 安装包均已重新生成。便携包现有
 107 个归档条目（含可执行文件及 GEO 数据），只含 Xray-core 与 V2Ray-core v5。
-Linux、macOS 与打包工作流已切到 Qt 6.12.1 配置，但未在本次 Windows 验证中运行，
-不能把本文的实测结论外推到这些平台。
+Linux/macOS 构建矩阵与 Windows 便携/安装包工作流已按 Qt 6.12.1 和新版打包流程更新；
+旧发行版容器无法提供 Qt 6.12.1，因此自动 DEB 工作流已停用。Linux、macOS 与云上打包
+未在本地 Windows 验证中运行，不能把本文的实测结论外推到这些平台。
 
 Windows 原生运行时（OpenSSL、cURL、gRPC、Protobuf 及其传递依赖）由
 [`vcpkg.json`](../vcpkg.json) 与 [`vcpkg-configuration.json`](../vcpkg-configuration.json)

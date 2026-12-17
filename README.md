@@ -93,9 +93,9 @@ python tools/security/dependency_audit.py check-sbom
 
 ## CI 状态
 
-[![Qv2ray build debian package](https://github.com/Qv2ray/Qv2ray/actions/workflows/deb.yml/badge.svg)](https://github.com/Qv2ray/Qv2ray/actions/workflows/deb.yml)
 [![Qv2ray Windows Installer](https://github.com/Qv2ray/Qv2ray/actions/workflows/nsis.yml/badge.svg)](https://github.com/Qv2ray/Qv2ray/actions/workflows/nsis.yml)
 [![Qv2ray build matrix - cmake](https://github.com/Qv2ray/Qv2ray/actions/workflows/build-qv2ray-cmake.yml/badge.svg)](https://github.com/Qv2ray/Qv2ray/actions/workflows/build-qv2ray-cmake.yml)
+[![Qv2ray security - SCA and SBOM](https://github.com/Qv2ray/Qv2ray/actions/workflows/security.yml/badge.svg)](https://github.com/Qv2ray/Qv2ray/actions/workflows/security.yml)
 
 上述工作流已更新到 Qt 6.12.1；徽章反映远端 CI 状态，不代表这些平台已在本次本地验证中通过。
 

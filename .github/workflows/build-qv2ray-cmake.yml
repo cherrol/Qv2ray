@@ -19,7 +19,7 @@ jobs:
     outputs:
       commit_message: ${{ steps.get_message.outputs.message }}
     name: Check if the workflow has been disabled.
-    runs-on: ubuntu-22.04
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - name: Get commit message
@@ -41,31 +41,36 @@ jobs:
             echo "::error::Release tag ${RELEASE_TAG} does not match makespec version ${expected}"
             exit 1
           fi
+
   build:
     needs: check_commit_msg
-    if: ${{ !contains( needs.check_commit_msg.outputs.commit_message, '!QT6') }}
+    if: ${{ !contains( needs.check_commit_msg.outputs.commit_message, '!CMAKE') }}
     strategy:
+      fail-fast: false
       matrix:
-        platform: [ubuntu-22.04, macos-15-intel, windows-latest]
+        platform: [ubuntu-24.04, macos-15-intel, windows-latest]
         arch: [x64]
         build_type: [RelWithDebInfo, Release]
         qt_version: [6.12.1]
         include:
+          - platform: ubuntu-24.04
+            qtarch: linux_gcc_64
+          - platform: macos-15-intel
+            qtarch: clang_64
           - platform: windows-latest
-            arch: x64
             qtarch: win64_msvc2022_64
-      fail-fast: false
 
     runs-on: ${{ matrix.platform }}
     env:
       _QV2RAY_BUILD_INFO_: "Qv2ray built from Github Action"
       _QV2RAY_BUILD_EXTRA_INFO_: "qt${{ matrix.qt_version }}-${{ github.sha }}-ci.${{ matrix.platform }}"
+      VCPKG_DEFAULT_BINARY_CACHE: ${{ github.workspace }}/vcpkg-cache
 
     steps:
       - name: Get the version
         id: get_version
         shell: bash
-        run: echo "VERSION=$(echo $GITHUB_REF | cut -d / -f 3)" >> "$GITHUB_OUTPUT"
+        run: echo "VERSION=$(echo $GITHUB_REF | sed -E 's#^refs/(tags|heads)/##; s#^v##')" >> "$GITHUB_OUTPUT"
       - name: Checking out sources
         uses: actions/checkout@v4
         with:
@@ -73,7 +78,7 @@ jobs:
       - name: Install Python
         uses: actions/setup-python@v5
         with:
-            python-version: '3.12'
+          python-version: '3.12'
       - name: Pin CMake and Ninja
         run: python -m pip install --disable-pip-version-check "cmake==4.5.1" "ninja==1.13.2"
       # =========================================================================================================
@@ -90,18 +95,21 @@ jobs:
           modules: 'qtsvg qttools'
           cache: true
       # =========================================================================================================
-      - name: Linux - ${{ matrix.qt_version }} - Build preparation - Install Packages
-        if: matrix.platform == 'ubuntu-22.04'
+      - name: Linux - Build preparation
+        if: matrix.platform == 'ubuntu-24.04'
         run: |
-          sudo apt update
-          sudo apt install -y libgl-dev libx11-dev libxkbcommon-x11-dev libxcb-image0-dev libxcb-icccm4-dev libxcb-keysyms1 libxcb-render-util0 libxcb-xinerama0 \
-              libprotobuf-dev protobuf-compiler protobuf-c-compiler libgrpc++-dev protobuf-compiler-grpc \
-              ninja-build \
-              libcurl4-openssl-dev libssl-dev fuse
-      # --------------------------------------------------------
-      - name: macOS - ${{ matrix.qt_version }} - Build preparation - Install Packages
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            pkg-config libprotobuf-dev protobuf-compiler protobuf-compiler-grpc \
+            libgrpc++-dev libcurl4-openssl-dev libssl-dev \
+            libgl1-mesa-dev libegl1-mesa-dev libx11-xcb-dev libxkbcommon-dev \
+            libxkbcommon-x11-0 libxkbcommon-x11-dev libxcb-cursor0 libxcb-icccm4 \
+            libxcb-image0 libxcb-keysyms1 libxcb-randr0 libxcb-render-util0 \
+            libxcb-shape0 libxcb-xfixes0 libxcb-xinerama0 libxcb-xinput0 \
+            libxcb-xkb1 libdbus-1-3 libfontconfig1
+      - name: macOS - Install native dependency packages
         if: matrix.platform == 'macos-15-intel'
-        run: brew install protobuf grpc ninja pkg-config openssl xray
+        run: brew install protobuf grpc openssl pkg-config curl
       # --------------------------------------------------------
       - name: Win-${{ matrix.arch }} - Restore vcpkg binary cache
         if: matrix.platform == 'windows-latest'
@@ -110,54 +118,65 @@ jobs:
           path: vcpkg-cache
           key: vcpkg-${{ runner.os }}-x64-v143-${{ hashFiles('vcpkg.json', 'vcpkg-configuration.json', 'packaging/vcpkg-triplets/**', 'packaging/vcpkg-overlay/**') }}
       # ========================================================================================================= Generate MakeFile and Build
-      - uses: actions/setup-node@v4
+      - name: macOS - Set up DMG packager
         if: matrix.platform == 'macos-15-intel'
+        uses: actions/setup-node@v4
         with:
-          node-version: "20"
+          node-version: "22"
       - run: npm install -g appdmg
         if: matrix.platform == 'macos-15-intel'
-      - name: macOS - ${{ matrix.qt_version }} - Generate Dependencies and Build
+      - name: macOS - ${{ matrix.qt_version }} - Configure, build and test
         shell: bash
         if: matrix.platform == 'macos-15-intel'
-        env:
-          PKG_CONFIG_PATH: /usr/local/opt/openssl/lib/pkgconfig
         run: |
+          set -euo pipefail
+          deps_prefix="$(brew --prefix curl);$(brew --prefix grpc);$(brew --prefix protobuf);$(brew --prefix openssl)"
           mkdir build
           cd build
           cmake .. -GNinja \
-            -DCMAKE_INSTALL_PREFIX=installed \
+            -DCMAKE_INSTALL_PREFIX="$PWD/installed" \
             -DCMAKE_BUILD_TYPE=${{ matrix.build_type }} \
+            -DCMAKE_PREFIX_PATH="${deps_prefix}${CMAKE_PREFIX_PATH:+;$CMAKE_PREFIX_PATH}" \
             -DQV2RAY_QT6=ON \
-            -DCMAKE_OSX_DEPLOYMENT_TARGET=10.13 \
-            -DDS_STORE_SCRIPT=ON \
-            -DQV2RAY_DEFAULT_VASSETS_PATH=/usr/local/opt/xray/share/xray \
-            -DQV2RAY_DEFAULT_VCORE_PATH=/usr/local/opt/xray/bin/xray
+            -DBUILD_TESTING=ON \
+            -DDS_STORE_SCRIPT=ON
           cmake --build . --parallel $(sysctl -n hw.logicalcpu)
-          sudo cmake --install .
+          ctest --test-dir . --output-on-failure
+          cmake --install .
           appdmg ../assets/package_dmg.json ../Qv2ray.dmg
       # --------------------------------------------------------
-      - name: Windows - ${{ matrix.qt_version }} - Generate Dependencies and Build
+      - name: Windows - ${{ matrix.qt_version }} - Configure, build and test
         shell: bash
         if: matrix.platform == 'windows-latest'
         env:
           CC: cl.exe
           CXX: cl.exe
-          VCPKG_DEFAULT_BINARY_CACHE: ${{ github.workspace }}/vcpkg-cache
         run: |
           set -eo pipefail
-          mkdir -p "$VCPKG_DEFAULT_BINARY_CACHE"
-          mkdir build
+          mkdir -p "$VCPKG_DEFAULT_BINARY_CACHE" build
           cd build
           cmake .. -GNinja \
             -DCMAKE_TOOLCHAIN_FILE="$VCPKG_INSTALLATION_ROOT/scripts/buildsystems/vcpkg.cmake" \
             -DQV2RAY_QT6=ON \
+            -DBUILD_TESTING=ON \
             -DCMAKE_INSTALL_PREFIX=./deployment \
             -DCMAKE_BUILD_TYPE=${{ matrix.build_type }} 2>&1 | tee configure.log
           cmake --build . --parallel $(nproc) 2>&1 | tee build.log
+          export PATH="$(cygpath -u "$VCPKG_INSTALLATION_ROOT")/installed/x64-windows/bin:$PATH"
+          ctest --test-dir . --output-on-failure
           cmake --install .
-          cp -v ./*.pdb ./deployment || true
+      - name: Windows - ${{ matrix.qt_version }} - Package portable build with verified cores
+        shell: bash
+        if: matrix.platform == 'windows-latest'
+        run: |
+          set -euo pipefail
+          node packaging/windows/package-portable.mjs \
+            --deployment "$PWD/build/deployment" \
+            --output "$PWD/build/artifacts" \
+            --cache "$PWD/build/core-downloads" \
+            --stage "$PWD/build/portable-staging"
       - name: Windows - Report build failure
-        if: failure()
+        if: failure() && matrix.platform == 'windows-latest'
         shell: bash
         run: |
           for log in build/configure.log build/build.log; do
@@ -167,47 +186,51 @@ jobs:
             done
           done
       # --------------------------------------------------------
-      - name: Linux - ${{ matrix.qt_version }} - Generate Dependencies and Build
-        if: matrix.platform == 'ubuntu-22.04'
+      - name: Linux - ${{ matrix.qt_version }} - Configure, build and test
+        if: matrix.platform == 'ubuntu-24.04'
         shell: bash
         run: |
+          set -euo pipefail
           mkdir build
           cd build
           cmake .. -GNinja \
-            -DCMAKE_INSTALL_PREFIX=./AppDir/usr \
+            -DCMAKE_INSTALL_PREFIX="$PWD/AppDir/usr" \
             -DCMAKE_BUILD_TYPE=${{ matrix.build_type }} \
             -DQV2RAY_QT6=ON \
-            -DQV2RAY_TRANSLATION_PATH=QApplication::applicationDirPath\(\)+"/../share/qv2ray/lang"
+            -DBUILD_TESTING=ON \
+            -DQV2RAY_TRANSLATION_PATH='QApplication::applicationDirPath()+"/../share/qv2ray/lang"'
           cmake --build . --parallel $(nproc)
+          ctest --test-dir . --output-on-failure
           cmake --install .
       # ========================================================================================================= Deployments
       - name: Linux - ${{ matrix.qt_version }} - Generating AppImage
-        if: matrix.platform == 'ubuntu-22.04'
+        if: matrix.platform == 'ubuntu-24.04'
+        shell: bash
         run: |
+          set -euo pipefail
           cd build
-          cd AppDir
-          mkdir -p ./usr/lib/
-          for lib in /usr/lib/x86_64-linux-gnu/libssl.so.* /usr/lib/x86_64-linux-gnu/libcrypto.so.*; do
-            cp -fv "$lib" ./usr/lib/
-          done
-          cd ..
-          wget https://github.com/probonopd/linuxdeployqt/releases/download/continuous/linuxdeployqt-continuous-x86_64.AppImage
-          chmod +x ./linuxdeployqt-continuous-x86_64.AppImage
-          ./linuxdeployqt-continuous-x86_64.AppImage AppDir/usr/share/applications/qv2ray.desktop \
-              -appimage \
-              -no-strip \
-              -always-overwrite \
-              -extra-plugins=iconengines,imageformats,platforminputcontexts
-          mv ./Qv2ray*.AppImage ./Qv2ray.AppImage
+          mkdir -p tools
+          wget -q -O tools/linuxdeploy https://github.com/linuxdeploy/linuxdeploy/releases/download/continuous/linuxdeploy-x86_64.AppImage
+          wget -q -O tools/linuxdeploy-plugin-qt https://github.com/linuxdeploy/linuxdeploy-plugin-qt/releases/download/continuous/linuxdeploy-plugin-qt-x86_64.AppImage
+          chmod +x tools/linuxdeploy tools/linuxdeploy-plugin-qt
+          export APPIMAGE_EXTRACT_AND_RUN=1
+          export PATH="$PWD/tools:$PATH"
+          export QMAKE="$(command -v qmake6 || command -v qmake)"
+          linuxdeploy --appdir AppDir \
+            --executable AppDir/usr/bin/qv2ray \
+            --desktop-file AppDir/usr/share/applications/qv2ray.desktop \
+            --icon-file AppDir/usr/share/icons/hicolor/scalable/apps/qv2ray.svg \
+            --plugin qt --output appimage
+          mv Qv2ray*.AppImage Qv2ray.AppImage
       - name: Linux - ${{ matrix.qt_version }} - Uploading Artifact
-        if: matrix.platform == 'ubuntu-22.04'
+        if: matrix.platform == 'ubuntu-24.04'
         uses: actions/upload-artifact@v4
         with:
           name: Qv2ray-${{ github.sha }}.linux-${{ matrix.arch }}.qt${{ matrix.qt_version }}-${{ matrix.build_type }}.AppImage
           path: build/Qv2ray.AppImage
       - name: Linux - ${{ matrix.qt_version }} - Upload binaries to release
         uses: svenstaro/upload-release-action@v2
-        if: github.event_name == 'release' && matrix.platform == 'ubuntu-22.04' && matrix.qt_version == '6.12.1' && matrix.build_type == 'Release'
+        if: github.event_name == 'release' && matrix.platform == 'ubuntu-24.04' && matrix.qt_version == '6.12.1' && matrix.build_type == 'Release'
         with:
           repo_token: ${{ secrets.GITHUB_TOKEN }}
           file: build/Qv2ray.AppImage
@@ -231,24 +254,29 @@ jobs:
           tag: ${{ github.ref }}
           overwrite: true
       # --------------------------------------------------------
-      - name: Win-${{ matrix.arch }} - ${{ matrix.qt_version }} - Create 7z Release
-        if: matrix.platform == 'windows-latest'
-        uses: DuckSoft/create-7z-action@v1.0
-        with:
-          pathSource: ./build/deployment/
-          pathTarget: ./release.7z
-      - name: Win-${{ matrix.arch }} - ${{ matrix.qt_version }} - Uploading Artifact
+      - name: Win-${{ matrix.arch }} - ${{ matrix.qt_version }} - Uploading portable artifact
         if: matrix.platform == 'windows-latest'
         uses: actions/upload-artifact@v4
         with:
           name: Qv2ray-${{ github.sha }}.Windows-${{ matrix.arch }}.qt${{ matrix.qt_version }}-${{ matrix.build_type }}.7z
-          path: release.7z
-      - name: Win-${{ matrix.arch }} - ${{ matrix.qt_version }} - Upload binaries to release
+          path: |
+            build/artifacts/Qv2ray-*-Windows-x64.7z
+            build/artifacts/Qv2ray-*-Windows-x64.7z.sha256
+      - name: Win-${{ matrix.arch }} - ${{ matrix.qt_version }} - Upload portable archive to release
         uses: svenstaro/upload-release-action@v2
         if: github.event_name == 'release' && matrix.platform == 'windows-latest' && matrix.qt_version == '6.12.1' && matrix.build_type == 'Release'
         with:
           repo_token: ${{ secrets.GITHUB_TOKEN }}
-          file: release.7z
-          asset_name: Qv2ray-${{ steps.get_version.outputs.VERSION }}-Windows.7z
+          file: build/artifacts/Qv2ray-${{ steps.get_version.outputs.VERSION }}-Windows-x64.7z
+          asset_name: Qv2ray-${{ steps.get_version.outputs.VERSION }}-Windows-x64.7z
+          tag: ${{ github.ref }}
+          overwrite: true
+      - name: Win-${{ matrix.arch }} - ${{ matrix.qt_version }} - Upload portable checksum to release
+        uses: svenstaro/upload-release-action@v2
+        if: github.event_name == 'release' && matrix.platform == 'windows-latest' && matrix.qt_version == '6.12.1' && matrix.build_type == 'Release'
+        with:
+          repo_token: ${{ secrets.GITHUB_TOKEN }}
+          file: build/artifacts/Qv2ray-${{ steps.get_version.outputs.VERSION }}-Windows-x64.7z.sha256
+          asset_name: Qv2ray-${{ steps.get_version.outputs.VERSION }}-Windows-x64.7z.sha256
           tag: ${{ github.ref }}
           overwrite: true

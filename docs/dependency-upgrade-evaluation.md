@@ -124,8 +124,10 @@ prebuilt libraries were removed:
   build step recreates the old libraries.
 - Stale `v2ray-v4` copies under `build/` and old `pre.1`/`pre.2` artifacts were
   removed. The refreshed portable archive contains 107 entries and only
-  `core/xray/xray.exe` and `core/v2ray-v5/v2ray.exe` as proxy core executables;
-  the NSIS installer was rebuilt from the same refreshed deployment tree.
+  `core/xray/xray.exe` and `core/v2ray-v5/v2ray.exe` as proxy core executables.
+  The updated Windows installer workflow now adds the same verified `core`
+  directory to the CPack staging tree and checks the installer payload before
+  publishing it.
 
 ## Verification and remaining validation
 
@@ -142,9 +144,8 @@ because `QTemporaryDir` failed in the user-level temp directory.
 
 After the v4 and prebuilt-library cleanup, the Windows x64 tree was incrementally
 rebuilt, installed and tested again: all 18 CTest targets passed. The portable
-archive was regenerated and its file list inspected; the NSIS installer was
-rebuilt and its SHA-256 sidecar refreshed. The generated SBOM records both
-bundled cores and passes `dependency_audit.py check-sbom`. The archival package
+archive was regenerated and its file list inspected; the generated SBOM records
+both bundled cores and passes `dependency_audit.py check-sbom`. The archival package
 smoke launch predates this cleanup; the post-cleanup evidence is the successful
 build/install, tests and archive inspection.
 
@@ -152,9 +153,12 @@ The Qt 6 requirement is now enforced by `CMakeLists.txt`, and the build matrix,
 Windows installer, Debian/RPM metadata and security pins target Qt 6.12.1 with
 the vcpkg Windows runtime. The obsolete Azure Pipelines recipe pinned to macOS
 10.14 and Qt 5.15.1 was removed instead of leaving a second, incompatible build
-path; the CMake Qt 5 fallback branches were removed as well. Those
-Linux/macOS/package workflows were updated but
-were **not executed** as part of the local Windows verification. Producing and
-smoke-testing those packages and rerunning the OSV audit against the new pins
-remain CI/release follow-ups, not claims of this local run. See
-[`build-toolchain.md`](build-toolchain.md) for reproducible commands.
+path; the CMake Qt 5 fallback branches were removed as well. The automatic DEB
+workflow was retired because its older distribution containers cannot provide
+Qt 6.12.1; the dependency metadata and RPM sources remain for a future packaging
+environment that provides the required Qt and gRPC versions. The updated
+Linux/macOS/package workflows were **not executed** as part of the local Windows
+verification. Producing and smoke-testing those packages and rerunning the OSV
+audit against the new pins remain CI/release follow-ups, not claims of this
+local run. See [`build-toolchain.md`](build-toolchain.md) for reproducible
+commands.
