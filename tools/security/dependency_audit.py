@@ -29,6 +29,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 PINS_FILE = ROOT / "tools" / "security" / "dependency-pins.json"
+CORES_FILE = ROOT / "packaging" / "windows" / "cores.json"
 SBOM_FILE = ROOT / "sbom.cdx.json"
 OSV_ENDPOINT = "https://api.osv.dev/v1/query"
 
@@ -170,6 +171,30 @@ def windows_runtime_components(pins: dict) -> list[dict]:
     ]
 
 
+def windows_bundled_core_components() -> list[dict]:
+    """Return the proxy cores placed in the Windows portable package."""
+    manifest = json.loads(CORES_FILE.read_text(encoding="utf-8"))
+    components = []
+    for item in manifest.get("cores", []):
+        components.append(
+            {
+                "type": "application",
+                "name": item["name"],
+                "version": item["version"],
+                "bom-ref": f"windows-portable-core:{item['id']}",
+                "purl": f"pkg:generic/{item['id']}@{item['version']}",
+                "properties": [
+                    {"name": "qv2ray:scope", "value": "windows-portable-bundled-core"},
+                    {"name": "qv2ray:source-url", "value": item["url"]},
+                    {"name": "qv2ray:sha256", "value": item["sha256"]},
+                    {"name": "qv2ray:install-path", "value": f"{item['destination']}/{item['executable']}"},
+                    {"name": "qv2ray:assets", "value": ", ".join(item["assets"])},
+                ],
+            }
+        )
+    return sorted(components, key=lambda item: item["bom-ref"])
+
+
 def generate_sbom() -> dict:
     pins = load_pins()
     commit = project_commit()
@@ -179,17 +204,7 @@ def generate_sbom() -> dict:
         + build_environment_components(pins)
         + ci_toolchain_components(pins)
         + windows_runtime_components(pins)
-    )
-    components.append(
-        {
-            "type": "application",
-            "name": "V2Ray core (external runtime)",
-            "version": "user-supplied",
-            "properties": [
-                {"name": "qv2ray:scope", "value": "external-runtime"},
-                {"name": "qv2ray:note", "value": "Not shipped or pinned by this repository; installed by the user."},
-            ],
-        }
+        + windows_bundled_core_components()
     )
     components.sort(key=lambda item: (item["type"], item["name"], item.get("version", "")))
     serial = uuid.uuid5(uuid.NAMESPACE_URL, f"https://github.com/Qv2ray/Qv2ray@{commit}")
@@ -228,7 +243,7 @@ def _inventory_view(data: dict) -> dict:
     recorded project commit is necessarily the parent commit. Comparing that
     field would make ``check-sbom`` fail on every post-commit tree. The
     dependency inventory (submodule and vendored-source pins, CI toolchain,
-    build packages and external runtime note) is what the check actually
+    build packages and bundled Windows cores) is what the check actually
     needs to protect.
     """
     view = json.loads(json.dumps(data))

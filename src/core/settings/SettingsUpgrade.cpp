@@ -418,11 +418,10 @@ namespace Qv2ray
             }
             case 14:
             {
-                // v2.7 used a compile-time switch between V2Ray v4 and v5
-                // command lines and defaulted to a binary called v2ray.
-                // Xray-core is now the default for new or unspecified
-                // configs, while legacy v2ray/xray paths keep a matching CLI
-                // dialect.
+                // v2.7 used a compile-time core switch and defaulted to a
+                // binary called v2ray. Xray-core is now the default for new
+                // or unspecified configs, while v2ray/xray paths keep a
+                // matching CLI dialect.
                 auto kernelConfig = root["kernelConfig"].toObject();
                 QString configuredPath;
 #ifdef Q_OS_LINUX

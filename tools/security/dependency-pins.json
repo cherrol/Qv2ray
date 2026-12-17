@@ -100,6 +100,6 @@
     "Windows runtime components are the manifest-mode vcpkg pins resolved from the locked builtin baseline and packaging/vcpkg-overlay; the OpenSSL, gRPC and re2 overlays carry local source-compatibility patches.",
     "The bundled libuv/uvw sources are listed from the git submodule pins in the generated SBOM.",
     "Vendored components are pinned by upstream release and commit in vendored_components; local corrections are documented beside their sources.",
-    "The V2Ray/Xray core is supplied by the user at runtime and is outside this repository's dependency graph."
+    "Ordinary source builds use a user-supplied core outside this repository. The Windows portable package pins official Xray-core and V2Ray-core v5 binaries in packaging/windows/cores.json; dependency_audit.py adds those bundled cores to the SBOM. V2Ray-core v4 is neither supported nor packaged."
   ]
 }

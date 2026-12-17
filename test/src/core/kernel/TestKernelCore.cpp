@@ -22,8 +22,6 @@ namespace
         const auto configured = QString::fromLatin1(QV2RAY_TEST_DEFAULT_CORE_TYPE).trimmed().toLower();
         if (configured == "xray" || configured == "xray-core")
             return CORE_XRAY;
-        if (configured == "v2ray-v4" || configured == "v2ray4")
-            return CORE_V2RAY_V4;
         return CORE_V2RAY_V5;
 #else
         return DetectCoreTypeFromExecutable(QString(QV2RAY_DEFAULT_VCORE_PATH));
@@ -82,7 +80,6 @@ TEST_CASE("Xray-core is the default core", "[KernelCore][Defaults]")
     SECTION("explicitly persisted core types are restored")
     {
         REQUIRE(Qv2rayConfig_Kernel::fromJson(QJsonObject{ { "coreType", static_cast<int>(CORE_V2RAY_V5) } }).coreType == CORE_V2RAY_V5);
-        REQUIRE(Qv2rayConfig_Kernel::fromJson(QJsonObject{ { "coreType", static_cast<int>(CORE_V2RAY_V4) } }).coreType == CORE_V2RAY_V4);
         REQUIRE(Qv2rayConfig_Kernel::fromJson(QJsonObject{ { "coreType", static_cast<int>(CORE_XRAY) } }).coreType == CORE_XRAY);
     }
 }
@@ -114,17 +111,6 @@ TEST_CASE("Core implementations map to the expected command lines", "[KernelCore
         REQUIRE(CoreVersionOutputMatches(CORE_V2RAY_V5, "V2Ray 5.53.0 (V2Fly)"));
         REQUIRE_FALSE(CoreVersionOutputMatches(CORE_V2RAY_V5, "Xray 26.11.9"));
         REQUIRE_FALSE(CoreVersionOutputMatches(CORE_V2RAY_V5, "V2Ray 4.45.2 (V2Fly)"));
-    }
-
-    SECTION("V2Ray-core v4")
-    {
-        REQUIRE(CoreDisplayName(CORE_V2RAY_V4) == "V2Ray-core v4");
-        const auto invocation = BuildKernelInvocation(CORE_V2RAY_V4, config);
-        REQUIRE(invocation.versionArgs == QStringList{ "--version" });
-        REQUIRE(invocation.runArgs == QStringList({ "-config", config }));
-        REQUIRE(invocation.validateArgs == QStringList({ "-test", "-config", config }));
-        REQUIRE(CoreVersionOutputMatches(CORE_V2RAY_V4, "V2Ray 4.45.2 (V2Fly)"));
-        REQUIRE_FALSE(CoreVersionOutputMatches(CORE_V2RAY_V4, "V2Ray 5.53.0 (V2Fly)"));
     }
 
     SECTION("invalid persisted types consistently fall back to Xray-core")
@@ -390,5 +376,25 @@ TEST_CASE("Configuration startup selects and persists the core implementation", 
         const auto persisted = JsonFromString(StringFromFile(QV2RAY_CONFIG_FILE));
         REQUIRE(persisted["config_version"].toInt() == QV2RAY_CONFIG_VERSION);
         REQUIRE(persisted["kernelConfig"].toObject()["coreType"].toInt() == static_cast<int>(CORE_V2RAY_V5));
+    }
+
+    SECTION("a persisted removed v4 core selection migrates to Xray-core")
+    {
+        const QJsonObject root{ { "config_version", QV2RAY_CONFIG_VERSION },
+                                { "kernelConfig", QJsonObject{ { "coreType", 2 }, { "v2CorePath_linux", "/legacy/core" } } } };
+        StringToFile(JsonToString(root), configDir.filePath("Qv2ray.conf"));
+        REQUIRE(Qv2ray::core::config::LocateConfiguration());
+        REQUIRE(GlobalConfig.kernelConfig.coreType == CORE_XRAY);
+        const auto persisted = JsonFromString(StringFromFile(QV2RAY_CONFIG_FILE));
+        REQUIRE(persisted["kernelConfig"].toObject()["coreType"].toInt() == static_cast<int>(CORE_XRAY));
+    }
+
+    SECTION("unknown persisted core values also migrate to Xray-core")
+    {
+        const QJsonObject root{ { "config_version", QV2RAY_CONFIG_VERSION },
+                                { "kernelConfig", QJsonObject{ { "coreType", 99 } } } };
+        StringToFile(JsonToString(root), configDir.filePath("Qv2ray.conf"));
+        REQUIRE(Qv2ray::core::config::LocateConfiguration());
+        REQUIRE(GlobalConfig.kernelConfig.coreType == CORE_XRAY);
     }
 }

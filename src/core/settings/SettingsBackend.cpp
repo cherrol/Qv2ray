@@ -263,6 +263,11 @@ namespace Qv2ray::core::config
 
             // Let's save the config.
             GlobalConfig.loadJson(conf);
+            // Config format 15 historically persisted the removed legacy core
+            // as 2. Migrate removed or unknown values to the Xray-core default
+            // before saving or opening the UI.
+            if (GlobalConfig.kernelConfig.coreType != CORE_XRAY && GlobalConfig.kernelConfig.coreType != CORE_V2RAY_V5)
+                GlobalConfig.kernelConfig.coreType = CORE_XRAY;
             SaveGlobalSettings();
             return true;
         }

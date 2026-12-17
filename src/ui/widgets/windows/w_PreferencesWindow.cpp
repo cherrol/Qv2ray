@@ -31,9 +31,8 @@ using Qv2ray::common::validation::IsValidIPAddress;
 namespace
 {
     // Keep the implementation selector in sync when the chosen filename
-    // clearly identifies a V2Ray or Xray binary. Xray-core is the default
-    // for new configurations; a user-selected V2Ray v4 mode is preserved
-    // while editing a v2ray path.
+    // clearly identifies a V2Ray v5 or Xray binary. Xray-core is the default
+    // for new configurations.
     void SyncCoreTypeWithPath(QComboBox *comboBox, const QString &path)
     {
         if (!comboBox)
@@ -41,7 +40,7 @@ namespace
         const auto fileName = QFileInfo(path).fileName().toLower();
         if (fileName.contains("xray"))
             comboBox->setCurrentIndex(static_cast<int>(CORE_XRAY));
-        else if (fileName.contains("v2ray") && comboBox->currentIndex() != static_cast<int>(CORE_V2RAY_V4))
+        else if (fileName.contains("v2ray"))
             comboBox->setCurrentIndex(static_cast<int>(CORE_V2RAY_V5));
     }
 } // namespace
@@ -209,8 +208,8 @@ PreferencesWindow::PreferencesWindow(QWidget *parent) : QvDialog("PreferenceWind
     //
     // Kernel Settings
     {
-        coreTypeComboBox->setCurrentIndex(
-            qBound(0, static_cast<int>(CurrentConfig.kernelConfig.coreType), coreTypeComboBox->count() - 1));
+        coreTypeComboBox->setCurrentIndex(IsXrayCore(CurrentConfig.kernelConfig.coreType) ? static_cast<int>(CORE_XRAY)
+                                                                                         : static_cast<int>(CORE_V2RAY_V5));
         vCorePathTxt->setText(CurrentConfig.kernelConfig.KernelPath());
         vCoreAssetsPathTxt->setText(CurrentConfig.kernelConfig.AssetsPath());
         enableAPI->setChecked(CurrentConfig.kernelConfig.enableAPI);
@@ -780,7 +779,7 @@ void PreferencesWindow::on_fpPortSB_valueChanged(int arg1)
 
 void PreferencesWindow::on_checkVCoreSettings_clicked()
 {
-    const auto coreType = static_cast<CoreType>(qBound(0, coreTypeComboBox->currentIndex(), coreTypeComboBox->count() - 1));
+    const auto coreType = coreTypeComboBox->currentIndex() == static_cast<int>(CORE_V2RAY_V5) ? CORE_V2RAY_V5 : CORE_XRAY;
     const auto coreName = CoreDisplayName(coreType);
     auto vcorePath = vCorePathTxt->text();
     auto vAssetsPath = vCoreAssetsPathTxt->text();

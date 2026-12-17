@@ -149,11 +149,9 @@ namespace Qv2ray::core::kernel
         if (!hasGeoSite)
             return { false, tr("No geosite.dat in assets path.") };
 
-        // Check if the core returns a version number correctly. V2Ray v4
-        // treats a bare "version" argument as the start of a server (it has no
-        // version subcommand), so probe "--version" first: Xray and v4 accept
-        // it, while V2Ray v5 rejects it immediately and is then queried with
-        // its "version" subcommand.
+        // Check if the core returns a version number correctly. Probe
+        // "--version" first for Xray; V2Ray v5 rejects it immediately and is
+        // then queried with its "version" subcommand.
         struct VersionCommandResult
         {
             bool launched = false;

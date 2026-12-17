@@ -100,6 +100,33 @@ and local changes are recorded beside the sources and in
 `tools/security/dependency-pins.json`. The unused QCodeEditor and
 qt-android-cmake submodule references were removed.
 
+## Follow-up cleanup: V2Ray-core v4 and prebuilt libs
+
+After the Qt 6 and dependency migration, the obsolete runtime and repository-local
+prebuilt libraries were removed:
+
+- The persisted core setting now accepts only Xray-core and V2Ray-core v5.
+  Removed v4 values (including the integer `2`) and other unknown values are
+  normalized to Xray-core and saved on the next successful settings load.
+  Version validation rejects a v4 executable presented as v5 instead of launching
+  it with incompatible arguments. Configuration format version remains 15.
+- Source branches, translatable UI choices, tests, the metainfo document, Windows
+  core manifest, security inventory and SBOM generator no longer include v4.
+  `packaging/windows/cores.json` is the single source for bundled core versions;
+  the SBOM now records its pinned Xray-core and v2fly v5 entries with their
+  source URLs, SHA-256 digests and install paths instead of the former generic
+  “external runtime” note.
+- The obsolete `libs/setup-libs.sh`, `libs/deps-checksums.txt`, `libs/deps`,
+  `libs/tools`, `libs/x64-windows` and `libs/Qt` trees were deleted. The CMake
+  Windows fallback to `libs/x64-windows` and stale Android path definitions for
+  `libs/tools` were removed. Windows dependencies come only from the locked vcpkg
+  manifest/overlays or an explicitly configured dependency prefix; no download or
+  build step recreates the old libraries.
+- Stale `v2ray-v4` copies under `build/` and old `pre.1`/`pre.2` artifacts were
+  removed. The refreshed portable archive contains 107 entries and only
+  `core/xray/xray.exe` and `core/v2ray-v5/v2ray.exe` as proxy core executables;
+  the NSIS installer was rebuilt from the same refreshed deployment tree.
+
 ## Verification and remaining validation
 
 The final Windows x64 build was configured from scratch with Qt 6.12.1 (Core,
@@ -112,6 +139,14 @@ Support" and "Builtin Subscription Support" adapters and initialized the
 config/gRPC components. Windows test runs need the Qt and vcpkg DLL directories
 on `PATH`; the local run also used an isolated short `TEMP`/`TMP` directory
 because `QTemporaryDir` failed in the user-level temp directory.
+
+After the v4 and prebuilt-library cleanup, the Windows x64 tree was incrementally
+rebuilt, installed and tested again: all 18 CTest targets passed. The portable
+archive was regenerated and its file list inspected; the NSIS installer was
+rebuilt and its SHA-256 sidecar refreshed. The generated SBOM records both
+bundled cores and passes `dependency_audit.py check-sbom`. The archival package
+smoke launch predates this cleanup; the post-cleanup evidence is the successful
+build/install, tests and archive inspection.
 
 The Qt 6 requirement is now enforced by `CMakeLists.txt`, and the build matrix,
 Windows installer, Debian/RPM metadata and security pins target Qt 6.12.1 with

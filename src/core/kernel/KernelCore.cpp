@@ -13,15 +13,14 @@ namespace Qv2ray::core::kernel
 
     namespace
     {
-        // Unknown/out-of-range persisted values behave like the Xray default
-        // consistently across every helper.
+        // Removed v4 values and other unknown persisted values behave like the
+        // Xray default consistently across every helper.
         CoreType CanonicalCoreType(CoreType type)
         {
             switch (type)
             {
                 case CORE_XRAY:
-                case CORE_V2RAY_V5:
-                case CORE_V2RAY_V4: return type;
+                case CORE_V2RAY_V5: return type;
                 default: return CORE_XRAY;
             }
         }
@@ -66,7 +65,6 @@ namespace Qv2ray::core::kernel
         switch (type)
         {
             case CORE_V2RAY_V5: return QStringLiteral("V2Ray-core v5");
-            case CORE_V2RAY_V4: return QStringLiteral("V2Ray-core v4");
             case CORE_XRAY: return QStringLiteral("Xray-core");
         }
         return QStringLiteral("Xray-core");
@@ -95,8 +93,6 @@ namespace Qv2ray::core::kernel
             return CORE_XRAY;
         if (configured == "v2ray-v5" || configured == "v2ray5" || configured == "v2ray")
             return CORE_V2RAY_V5;
-        if (configured == "v2ray-v4" || configured == "v2ray4")
-            return CORE_V2RAY_V4;
 #endif
         if (QvCoreApplication)
             return DetectCoreTypeFromExecutable(QString(QV2RAY_DEFAULT_VCORE_PATH));
@@ -112,10 +108,6 @@ namespace Qv2ray::core::kernel
                 return { { QStringLiteral("version") },
                          { QStringLiteral("run"), QStringLiteral("-c"), configPath },
                          { QStringLiteral("test"), QStringLiteral("-c"), configPath } };
-            case CORE_V2RAY_V4:
-                return { { QStringLiteral("--version") },
-                         { QStringLiteral("-config"), configPath },
-                         { QStringLiteral("-test"), QStringLiteral("-config"), configPath } };
             case CORE_XRAY:
                 return { { QStringLiteral("--version") },
                          { QStringLiteral("run"), QStringLiteral("-c"), configPath },
@@ -211,14 +203,10 @@ namespace Qv2ray::core::kernel
         if (!lower.contains(QStringLiteral("v2ray")))
             return false;
 
-        const bool reportsV4 = lower.contains(QStringLiteral("v2ray 4")) || lower.contains(QStringLiteral("v2ray4")) ||
-                               lower.contains(QStringLiteral("v2ray v4"));
-        const bool reportsV5 = lower.contains(QStringLiteral("v2ray 5")) || lower.contains(QStringLiteral("v2ray5")) ||
-                               lower.contains(QStringLiteral("v2ray v5"));
-        if (type == CORE_V2RAY_V4)
-            return !reportsV5;
+        const bool reportsLegacyV4 = lower.contains(QStringLiteral("v2ray 4")) || lower.contains(QStringLiteral("v2ray4")) ||
+                                     lower.contains(QStringLiteral("v2ray v4"));
         if (type == CORE_V2RAY_V5)
-            return !reportsV4;
+            return !reportsLegacyV4;
         return false;
     }
 } // namespace Qv2ray::core::kernel

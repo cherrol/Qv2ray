@@ -1,14 +1,14 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.5",
-  "serialNumber": "urn:uuid:d0eda0b7-3469-5693-9b0c-25dff2ac8348",
+  "serialNumber": "urn:uuid:951642ab-c627-595d-867b-7f805b56fc30",
   "version": 1,
   "metadata": {
     "component": {
       "type": "application",
       "name": "Qv2ray",
       "version": "3.0.0",
-      "purl": "pkg:github/Qv2ray/Qv2ray@cef61ebe624012a0a6f68a4ea54a85bf855d79f4",
+      "purl": "pkg:github/Qv2ray/Qv2ray@7282ed0835d0cc6d869919fcfaadae06fa0b7b5d",
       "licenses": [
         {
           "license": {
@@ -27,7 +27,7 @@
     "properties": [
       {
         "name": "qv2ray:git-commit",
-        "value": "cef61ebe624012a0a6f68a4ea54a85bf855d79f4"
+        "value": "7282ed0835d0cc6d869919fcfaadae06fa0b7b5d"
       },
       {
         "name": "qv2ray:sbom-generated-by",
@@ -38,16 +38,59 @@
   "components": [
     {
       "type": "application",
-      "name": "V2Ray core (external runtime)",
-      "version": "user-supplied",
+      "name": "V2Ray-core v5 (v2fly)",
+      "version": "v5.53.0",
+      "bom-ref": "windows-portable-core:v2ray-v5",
+      "purl": "pkg:generic/v2ray-v5@v5.53.0",
       "properties": [
         {
           "name": "qv2ray:scope",
-          "value": "external-runtime"
+          "value": "windows-portable-bundled-core"
         },
         {
-          "name": "qv2ray:note",
-          "value": "Not shipped or pinned by this repository; installed by the user."
+          "name": "qv2ray:source-url",
+          "value": "https://github.com/v2fly/v2ray-core/releases/download/v5.53.0/v2ray-windows-64.zip"
+        },
+        {
+          "name": "qv2ray:sha256",
+          "value": "46ee170d031ea3be79cc583e61e6335a612e4c87925deed2a7179b0a5fb79f60"
+        },
+        {
+          "name": "qv2ray:install-path",
+          "value": "core/v2ray-v5/v2ray.exe"
+        },
+        {
+          "name": "qv2ray:assets",
+          "value": "geoip.dat, geosite.dat"
+        }
+      ]
+    },
+    {
+      "type": "application",
+      "name": "Xray-core",
+      "version": "v26.11.9",
+      "bom-ref": "windows-portable-core:xray",
+      "purl": "pkg:generic/xray@v26.11.9",
+      "properties": [
+        {
+          "name": "qv2ray:scope",
+          "value": "windows-portable-bundled-core"
+        },
+        {
+          "name": "qv2ray:source-url",
+          "value": "https://github.com/XTLS/Xray-core/releases/download/v26.11.9/Xray-windows-64.zip"
+        },
+        {
+          "name": "qv2ray:sha256",
+          "value": "1262522266337b824f07beb8e1375786b437683b3890105469088f8e17e0a69d"
+        },
+        {
+          "name": "qv2ray:install-path",
+          "value": "core/xray/xray.exe"
+        },
+        {
+          "name": "qv2ray:assets",
+          "value": "geoip.dat, geosite.dat"
         }
       ]
     },

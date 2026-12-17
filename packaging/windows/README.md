@@ -23,7 +23,6 @@ The script:
 |---|---|---|
 | Xray-core (default) | `core/xray/xray.exe` | `core/xray` |
 | V2Ray-core v5 (v2fly) | `core/v2ray-v5/v2ray.exe` | `core/v2ray-v5` |
-| V2Ray-core v4 | `core/v2ray-v4/v2ray.exe` | `core/v2ray-v4` |
 
 Each core has its own matching `geoip.dat` and `geosite.dat`; the official
 release files are kept together with their executables. The generated archive
@@ -36,17 +35,15 @@ the archive.
 ## Selecting a bundled core
 
 On Windows, new installations default to Xray-core at `core/xray/xray.exe`
-relative to the Qv2ray executable, with assets in `core/xray`. To use either
-V2Ray implementation, open
+relative to the Qv2ray executable, with assets in `core/xray`. To use
+V2Ray-core v5, open
 **Preferences → Kernel Settings**, choose the matching **Core Implementation**,
 set **Core Executable Path** to the executable in the table above and
 **Core Assets Directory** to that core's directory, then press **Check Core
 Settings**.
 
-V2Ray v4 and v5 both use the executable name `v2ray.exe`. V2Ray v4 is only
-compatible with the legacy command-line syntax, so select **V2Ray-core v4**
-explicitly before checking or starting it; choosing v4 while a v5 executable
-is configured is reported as a version mismatch by Qv2ray.
+The bundled V2Ray executable is v2fly v5. Legacy v2fly v4 binaries are not
+supported; selecting one as v5 is reported as a version mismatch by Qv2ray.
 
 ## Updating bundled core versions
 

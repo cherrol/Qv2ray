@@ -102,7 +102,7 @@ exit 0
         QString assetsPath;
         QString xrayPath;
         QString v2rayPath;
-        QString v2ray4Path;
+        QString legacyV4Path;
 
         FakeCoreEnvironment()
         {
@@ -113,10 +113,10 @@ exit 0
             WriteFile(QDir(assetsPath).filePath("geosite.dat"), "geosite");
             xrayPath = dir.filePath("xray");
             v2rayPath = dir.filePath("v2ray");
-            v2ray4Path = dir.filePath("v2ray4");
+            legacyV4Path = dir.filePath("v2ray4");
             WriteExecutable(xrayPath);
             WriteExecutable(v2rayPath);
-            WriteExecutable(v2ray4Path);
+            WriteExecutable(legacyV4Path);
         }
     };
 
@@ -151,15 +151,6 @@ TEST_CASE("Kernel validation runs the selected core's version command", "[Kernel
         REQUIRE(ReadArguments(env.v2rayPath) == QStringList{ "version" });
     }
 
-    SECTION("V2Ray-core v4")
-    {
-        const auto result = V2RayKernelInstance::ValidateKernel(CORE_V2RAY_V4, env.v2ray4Path, env.assetsPath);
-        REQUIRE(result.first);
-        REQUIRE(result.second.has_value());
-        REQUIRE(result.second->startsWith("V2Ray 4.45.2"));
-        REQUIRE(ReadArguments(env.v2ray4Path) == QStringList{ "--version" });
-    }
-
     SECTION("a mismatched implementation is rejected")
     {
         const auto result = V2RayKernelInstance::ValidateKernel(CORE_V2RAY_V5, env.xrayPath, env.assetsPath);
@@ -170,12 +161,12 @@ TEST_CASE("Kernel validation runs the selected core's version command", "[Kernel
 
     SECTION("a v4 binary selected as v5 is rejected without running the hanging version subcommand")
     {
-        const auto result = V2RayKernelInstance::ValidateKernel(CORE_V2RAY_V5, env.v2ray4Path, env.assetsPath);
+        const auto result = V2RayKernelInstance::ValidateKernel(CORE_V2RAY_V5, env.legacyV4Path, env.assetsPath);
         REQUIRE_FALSE(result.first);
         REQUIRE(result.second.has_value());
         REQUIRE(result.second->contains("does not look like V2Ray-core v5"));
         REQUIRE(result.second->contains("V2Ray 4.45.2"));
-        REQUIRE(ReadArguments(env.v2ray4Path) == QStringList{ "--version" });
+        REQUIRE(ReadArguments(env.legacyV4Path) == QStringList{ "--version" });
     }
 
     SECTION("a v5 binary selected as Xray is rejected with a clear mismatch")
@@ -215,12 +206,6 @@ TEST_CASE("Configuration validation uses the selected core's validation command"
         REQUIRE(ReadArguments(env.v2rayPath) == QStringList({ "test", "-c", validConfig }));
     }
 
-    SECTION("V2Ray-core v4 validates with -test -config")
-    {
-        UseCore(env, CORE_V2RAY_V4, env.v2ray4Path);
-        REQUIRE_FALSE(V2RayKernelInstance::ValidateConfig(validConfig).has_value());
-        REQUIRE(ReadArguments(env.v2ray4Path) == QStringList({ "-test", "-config", validConfig }));
-    }
 }
 
 TEST_CASE("Optional real Xray-core validation", "[KernelValidation][Integration]")

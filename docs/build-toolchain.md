@@ -41,6 +41,9 @@ Qt 安装必须包含 Core、Gui、Network、Widgets、Svg 及 Linguist/Tools；
 缺少 Qt6Linguist 时配置会在 `cmake/translations.cmake` 的 `find_package` 失败。
 Windows x64 已使用 Qt 6.12.1、VS 2022、CMake 4.5.1、Ninja 1.13.2 完成全新配置、
 构建与安装；18 个 CTest 全部通过，并实际启动 GUI 验证两个内置 v5 插件已加载。
+移除 V2Ray-core v4 与旧 `libs/` 预构建依赖后，又在同一 Windows x64 环境完成增量构建、
+安装与测试，18 个 CTest 仍全部通过；便携包与 NSIS 安装包均已重新生成。便携包现有
+107 个归档条目（含可执行文件及 GEO 数据），只含 Xray-core 与 V2Ray-core v5。
 Linux、macOS 与打包工作流已切到 Qt 6.12.1 配置，但未在本次 Windows 验证中运行，
 不能把本文的实测结论外推到这些平台。
 
@@ -66,7 +69,9 @@ vcpkg 的共享库复制到目标可执行文件旁，安装后的包不依赖�
 已有独立安装树时可设置 `-DVCPKG_INSTALLED_DIR=...` 和
 `-DVCPKG_MANIFEST_INSTALL=OFF` 复用；升级依赖时应更新清单/overlay、重新生成
 `sbom.cdx.json` 并在干净目录重建。Linux、macOS 仍使用各自系统包管理器，不需要
-vcpkg toolchain。
+vcpkg toolchain。仓库不再包含 `libs/deps`、`libs/tools`、`libs/x64-windows`、
+`libs/Qt` 等预构建目录，也不提供旧的依赖下载脚本或回退分支。Android 配置中引用
+旧 `libs/tools` 的路径同样已删除；该平台未纳入本次验证。
 
 Windows 测试如果在用户级临时目录下出现 `QTemporaryDir::isValid()` 失败，请把
 `TEMP` 和 `TMP` 指向一个足够短且可写的目录，再把 Qt 与 vcpkg 的 `bin` 目录加入
@@ -88,10 +93,14 @@ ctest --preset release --output-on-failure
 | 源码快照 | `3rdparty/*/UPSTREAM.md`、`tools/security/dependency-pins.json` | 记录上游 URL、版本、提交及许可证 |
 | Qt 6 扩展与兼容补丁 | `3rdparty/QJsonStruct`（`dev` d9970466）、`src/plugin-interface`（`interface-v5` f576dcd7） | 随父仓库 vendored（并登记于 `tools/security/dependency-pins.json`）；QJsonStruct 兼容层、v5 宿主/内置插件及本地 ABI 适配随树保存，不能当作纯上游版本 |
 | Windows 原生运行时 | `vcpkg.json`、`vcpkg-configuration.json`、`packaging/vcpkg-overlay/` | manifest 基线 + overlay；版本写入依赖 pins 与 SBOM |
+| Windows 便携包核心 | `packaging/windows/cores.json` | 锁定 Xray-core / V2Ray-core v5 的版本、下载 URL、SHA-256 与归档内路径；脚本据此生成 SBOM |
 | SBOM / 漏洞报告 | `sbom.cdx.json`、`.cache/security/osv-report.json` | 由脚本生成，不手工改版本事实 |
 
 迁移依赖时先更新锁定的版本/提交及来源记录，再更新源码或用系统包替换，最后
 重建并重新生成 SBOM：
+
+Windows 核心版本更新请使用 `packaging/windows/README.md` 的流程；SBOM 生成器直接读取
+`packaging/windows/cores.json`，普通源码构建仍由用户提供核心，不下载或捆绑核心。
 
 ```sh
 python tools/security/dependency_audit.py sbom

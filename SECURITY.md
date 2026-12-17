@@ -1,9 +1,10 @@
 # Security policy and dependency management
 
-Qv2ray is archived since 2021-08-17 (`README.md`). There are no regular releases and
-no guaranteed response time. The dependency, SCA and SBOM machinery below is
-provided so a fork/maintainer can keep the tree auditable without redesigning the
-project. Security reports are still welcome, but fixes are best-effort.
+The original upstream Qv2ray project was archived on 2021-08-17. This maintained
+tree carries the 2026 Qt 6 and dependency migration; there is still no guaranteed
+response time or long-term support commitment. The dependency, SCA and SBOM
+machinery below is provided so maintainers can keep the tree auditable. Security
+reports are welcome, but fixes are best-effort.
 
 ## Dependency policy
 
@@ -17,7 +18,9 @@ project. Security reports are still welcome, but fixes are best-effort.
 - Windows x64 dependencies are built from the locked [vcpkg manifest](vcpkg.json)
   and [configuration](vcpkg-configuration.json), with reviewed overlays in
   `packaging/vcpkg-overlay/`. The earlier prebuilt `Qv2ray-deps@release` bundle and
-  `libs/setup-libs.sh` flow are historical and are no longer called by CI.
+  the former prebuilt downloader under `libs/` have been removed. Windows
+  dependencies come only from the manifest/overlays or an explicitly
+  configured system dependency prefix; unsupported platforms fail configure.
 - The verified build environment for the current migration is Windows x64 with
   VS 2022, Qt 6.12.1 and the manifest dependencies recorded in
   `tools/security/dependency-pins.json`. The Ubuntu 22.04 package list in that
@@ -39,6 +42,7 @@ project. Security reports are still welcome, but fixes are best-effort.
 | Active CI Qt | `6.12.1` (base, Svg, Tools/Linguist) |
 | Windows runtime | [vcpkg manifest](vcpkg.json), baseline `128b6e2fda15c95abecae4d5185bdb97510e2903`, overlay `packaging/vcpkg-overlay/` |
 | Verified build environment | Windows x64, VS 2022 v143, CMake 4.5.1, Ninja 1.13.2, Qt 6.12.1, vcpkg `x64-windows` |
+| Windows portable bundled cores | [packaging/windows/cores.json](packaging/windows/cores.json): Xray-core `v26.11.9`, V2Ray-core v5 (v2fly) `v5.53.0`; each includes `geoip.dat` and `geosite.dat` |
 | Historical security-audit baseline | Ubuntu 22.04 packages in `tools/security/dependency-pins.json`; retained for advisory comparison only |
 
 Vendored source snapshots are tracked as ordinary files and independently listed in
@@ -61,8 +65,13 @@ See the `UPSTREAM.md` beside the first three snapshots for provenance details.
 The unused QCodeEditor and qt-android-cmake submodules are no longer part of the build
 or dependency inventory.
 
-The V2Ray/Xray core is **not** bundled or pinned by this repository; the user
-installs it at runtime and it is outside this SBOM.
+Qv2ray itself does not embed a proxy core, and ordinary source builds leave the
+runtime to the user. The Windows x64 portable package is different: it bundles the
+two official cores listed in `packaging/windows/cores.json`, and their version,
+source URL, SHA-256 and install path are included in the SBOM. The removed
+`v2ray-v4` entry is neither supported nor packaged. Bundled executables and GEO
+data are redistributed under their upstream terms; consult the corresponding
+Xray-core and v2fly release notes for those terms and runtime advisories.
 
 The 2026-12 dependency evaluation, including the original uvw 3.x deferral and the
 QJsonStruct/QvPlugin-Interface compatibility constraints, is recorded as historical
@@ -76,8 +85,9 @@ and the SBOM are authoritative for the current tree.
 ## SBOM
 
 `sbom.cdx.json` is a deterministic CycloneDX 1.5 document generated from the
-project commit, the submodule pins and `tools/security/dependency-pins.json`
-(toolchain, build packages, and vendored upstream pins).
+project commit, the submodule pins, `tools/security/dependency-pins.json`
+(toolchain, vcpkg runtime components, build packages and vendored upstream pins)
+and `packaging/windows/cores.json` (bundled Windows portable cores).
 Regenerate it after changing any pin:
 
 ```bash
@@ -96,7 +106,8 @@ commit. Run it before or after committing to confirm the pins are current.
 
 - `tools/security/dependency_audit.py osv` queries the public [OSV API](https://osv.dev/)
   for the pinned Ubuntu packages, each submodule commit, and each vendored
-  component's upstream commit. It writes an
+  component's upstream commit. Bundled core binaries are recorded in the SBOM
+  rather than queried by this local script. It writes an
   `osv-report.json` artifact (paths, versions, severity and references) and is
   read-only: no repository content is uploaded.
 - `.github/workflows/security.yml` runs the OSV audit and Trivy

@@ -81,8 +81,8 @@ namespace Qv2ray::base::config
     {
         bool enableAPI = true;
         int statsPort = 15490;
-        // Xray-core is the default core. V2Ray-core v5 (v2fly) and v4 remain
-        // selectable for users with alternative or older cores.
+        // Xray-core is the default core. V2Ray-core v5 (v2fly) is the only
+        // alternative; legacy v4 values are normalized when settings load.
         CoreType coreType = CORE_XRAY;
         //
         QString v2CorePath_linux;

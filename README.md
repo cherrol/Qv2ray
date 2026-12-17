@@ -1,120 +1,103 @@
 <p>
   <img width="210" height="210" src="https://raw.githubusercontent.com/Qv2ray/Qv2ray/master/assets/icons/qv2ray.png" alt="Qv2ray"/>
   </br>
-  <p>
-    <h1>Qv2ray - Unleash Your Xray</h1>
-    使用 Qt 框架的跨平台 Xray / V2Ray (v2fly) 客户端。支持 Windows, Linux, macOS
-    </br>
-    插件系统支持 SSR / Trojan / Trojan-Go / NaiveProxy
-  </p>
+  <h1>Qv2ray - Unleash Your Xray</h1>
+  基于 Qt 6 的跨平台 Xray / V2Ray-core v5 客户端，目标平台为 Windows、Linux 与 macOS
+  </br>
+  插件接口已迁移至 QvPlugin-Interface v5
 </p>
 
-> 构建主线现要求 **Qt 6.12 或更新版本**，Windows x64 的依赖由 vcpkg manifest 提供。
-> 配置、构建和测试命令见 [构建工具链与依赖供给](docs/build-toolchain.md)；依赖清单与
-> 升级记录见 [SECURITY.md](SECURITY.md) 和 [dependency-upgrade-evaluation.md](docs/dependency-upgrade-evaluation.md)。
+> **当前状态：** 主线要求 **Qt 6.12 或更新版本**。Windows x64 已完成 Qt 6.12.1 + vcpkg
+> 的本地构建、18 项 CTest 与 GUI 启动验证；Linux、macOS 及跨平台安装包配置已更新，
+> 但未在本次 Windows 验证中实跑。
 
 ## 核心支持
 
-Qv2ray 现在默认使用 [Xray-core](https://github.com/XTLS/xray-core) 作为核心，同时可选支持
-[v2fly/v2ray-core](https://github.com/v2fly/v2ray-core) 的 V2Ray-core v5 和 V2Ray-core v4：
+默认使用 [Xray-core](https://github.com/XTLS/xray-core)，可选使用
+[v2fly/v2ray-core](https://github.com/v2fly/v2ray-core) 的 V2Ray-core v5。
+**V2Ray-core v4 支持已移除**：旧枚举、启动与校验分支、界面选项及打包项均已删除。
 
 - 新配置默认核心路径为 `core/xray`（Windows 为 `core/xray/xray.exe`），核心实现为 **Xray-core**。
-- 在「首选项 → 内核设置 → Core Implementation」中可以在 Xray-core、V2Ray-core v5 (v2fly)
-  和 V2Ray-core v4 之间切换。
-- 旧配置升级时会根据已配置的核心文件名推断并保留对应的核心实现，不会把已有的
-  `v2ray` 配置当作 Xray-core，也不会把 `xray` 配置当作 v2fly。
+- 在「首选项 → 内核设置 → Core Implementation」中可以在 Xray-core 和 V2Ray-core v5 (v2fly)
+  之间切换。
 - 配置校验、版本探测和启动会按所选核心自动使用正确的命令行参数。
   Xray-core 使用 `--version`、`run -c <config>` 和 `run -test -c <config>`；
-  v2fly v5 使用 `version`、`run -c <config>` 和 `test -c <config>`；旧版 v4 仍使用
-  `--version`、`-config <config>` 和 `-test -config <config>`。
+  v2fly v5 使用 `version`、`run -c <config>` 和 `test -c <config>`。
+- 旧配置升级时会根据已配置的核心文件名推断并保留 Xray 或 v2fly v5，不会把已有的
+  `v2ray` 配置当作 Xray，也不会把 `xray` 配置当作 v2fly。
+- 配置中遗留的 v4 选择值会迁移为 Xray-core 并写回；误把 v4 可执行文件当作 v5
+  选择时，校验会报告版本不匹配并拒绝启动。配置格式仍为版本 15，详见
+  [核心支持与配置迁移](docs/core-support.md)。
 
-核心和 `geoip.dat`/`geosite.dat` 资源需要用户自行下载并放入核心目录，详见
-[docs/core-support.md](docs/core-support.md)。
+### 核心与 GEO 资源从哪里来
 
-[![GitHub Releases](https://img.shields.io/github/downloads/Qv2ray/Qv2ray/latest/total?style=flat-square&logo=github)](https://github.com/Qv2ray/Qv2ray/releases)
-[![GitHub All Releases](https://img.shields.io/github/downloads/Qv2ray/Qv2ray/total?label=downloads-total&logo=github&style=flat-square)](https://github.com/Qv2ray/Qv2ray/releases)
+| 获取方式 | Xray-core | V2Ray-core v5 |
+| --- | --- | --- |
+| Windows 便携包 | 内置 `v26.11.9`，位于 `core/xray/xray.exe` | 内置 `v5.53.0`，位于 `core/v2ray-v5/v2ray.exe` |
+| 普通源码构建及其他平台 | 用户自行提供 Xray 可执行文件及 GEO 数据 | 用户自行提供 v5 可执行文件及 GEO 数据 |
+
+Windows 便携包中的两个核心均由 [cores.json](packaging/windows/cores.json) 锁定版本、下载地址与
+SHA-256，并各自带有匹配的 `geoip.dat`、`geosite.dat`；打包说明见
+[Windows 便携包](packaging/windows/README.md)。普通构建不会下载或捆绑核心，默认在配置目录的
+`vcore/` 下查找；具体布局、自定义路径和校验规则见 [docs/core-support.md](docs/core-support.md)。
+
+## 依赖与构建
+
+| 层次 | 当前基线 |
+| --- | --- |
+| UI 与构建 | Qt 6.12.1（最低 6.12）、CMake 4.5.1、Ninja 1.13.2、Python 3.12；Qt 5 分支已删除 |
+| Windows 原生运行时 | vcpkg manifest：OpenSSL 4.1.1、cURL 8.24.0、gRPC 1.86.1、Protobuf 7.37.0 等 |
+| 随源码保存的组件 | libuv 1.53.0、uvw 3.4.0、semver-utils 2.0.0、libqrencode 4.1.1、SingleApplication 3.5.6 |
+| 插件接口 | QvPlugin-Interface v5；宿主与内置协议/订阅插件已适配，旧 v3 二进制插件须重新编译 |
+
+旧的依赖下载脚本、`libs/deps`、`libs/tools`、`libs/x64-windows`、`libs/Qt` 预构建目录及
+`v2ray-v4` 打包项均已删除。Windows 依赖只由 manifest/overlay 或显式配置的依赖前缀提供，
+不再回退到仓库中的预编译库。完整版本、提交、许可证和验证环境以
+[SECURITY.md](SECURITY.md)、[依赖升级评估](docs/dependency-upgrade-evaluation.md) 和
+[CycloneDX SBOM](sbom.cdx.json) 为准。
+
+在已加载 Visual Studio 2022 环境的 PowerShell 中，配置、构建、测试和安装的入口为：
+
+```powershell
+cmake --preset release `
+  -DCMAKE_TOOLCHAIN_FILE="$env:VCPKG_ROOT/scripts/buildsystems/vcpkg.cmake" `
+  -DVCPKG_TARGET_TRIPLET=x64-windows `
+  -DCMAKE_PREFIX_PATH=C:/Qt/6.12.1/msvc2022_64
+cmake --build --preset release --parallel
+ctest --preset release --output-on-failure
+cmake --install --preset release
+```
+
+工具会读取 [vcpkg.json](vcpkg.json)、[vcpkg-configuration.json](vcpkg-configuration.json)、
+[CMakePresets.json](CMakePresets.json) 和 [packaging/](packaging) 中的 overlay/triplet。
+Windows 测试需把 Qt 与 vcpkg 的 `bin` 加入 `PATH`，并建议设置短路径 `TEMP`/`TMP`；
+完整步骤、依赖版本来源、SBOM 生成和故障说明见 [构建工具链与依赖供给](docs/build-toolchain.md)。
+
+Windows 便携包由 `node packaging/windows/package-portable.mjs` 生成；安装包使用 CMake/CPack
+与 NSIS 构建。SBOM 可用标准库脚本重新生成并校验：
+
+```powershell
+python tools/security/dependency_audit.py sbom
+python tools/security/dependency_audit.py check-sbom
+```
+
+## 文档
+
+- [核心支持与配置迁移](docs/core-support.md)：Xray / v2fly v5 的差异、核心校验和旧配置行为。
+- [构建工具链与依赖供给](docs/build-toolchain.md)：Qt 6、vcpkg、固定工具链、测试与 SBOM。
+- [依赖升级评估](docs/dependency-upgrade-evaluation.md)：Qt 6、uvw/libuv、QJsonStruct 与插件接口迁移记录。
+- [安全与依赖清单](SECURITY.md)：当前锁定版本、来源、历史审计基线和更新流程。
+- [Windows 便携包](packaging/windows/README.md)：核心捆绑路径、更新方式及打包流程。
 
 ---
 
-## Availability & CI/CD Status
+## CI 状态
 
-[![Snap Status](https://img.shields.io/travis/com/Qv2ray/Qv2ray?label=snapcraft-travis&logo=github)](https://travis-ci.com/Qv2ray/Qv2ray)
 [![Qv2ray build debian package](https://github.com/Qv2ray/Qv2ray/actions/workflows/deb.yml/badge.svg)](https://github.com/Qv2ray/Qv2ray/actions/workflows/deb.yml)
 [![Qv2ray Windows Installer](https://github.com/Qv2ray/Qv2ray/actions/workflows/nsis.yml/badge.svg)](https://github.com/Qv2ray/Qv2ray/actions/workflows/nsis.yml)
 [![Qv2ray build matrix - cmake](https://github.com/Qv2ray/Qv2ray/actions/workflows/build-qv2ray-cmake.yml/badge.svg)](https://github.com/Qv2ray/Qv2ray/actions/workflows/build-qv2ray-cmake.yml)
 
-<table>
- <tr>
-  <td>ArchLinuxCN</td>
-  <td>
-   <a href="https://build.archlinuxcn.org/packages/#/qv2ray">
-    <img alt="ArchlinuxCN Stable" src="https://img.shields.io/badge/dynamic/json?label=archlinuxcn-stable&query=%24.latest.pkgver&url=https%3A%2F%2Fbuild.archlinuxcn.org%2Fapi%2Fpackages%2Fqv2ray" />
-   </a><br />
-
-   <a href="https://build.archlinuxcn.org/packages/#/qv2ray-dev-git">
-    <img alt="ArchlinuxCN Development" src="https://img.shields.io/badge/dynamic/json?label=archlinuxcn-dev-git&query=%24.latest.pkgver&url=https%3A%2F%2Fbuild.archlinuxcn.org%2Fapi%2Fpackages%2Fqv2ray-dev-git" />
-   </a>
-  </td>
- </tr>
-
- <tr>
- <td>AUR</td>
- <td>
-   <a href="https://aur.archlinux.org/packages/qv2ray">
-    <img alt="AUR Stable" src="https://img.shields.io/aur/version/qv2ray?label=aur-stable" />
-   </a><br/>
-
-   <a href="https://aur.archlinux.org/packages/qv2ray-dev-git">
-    <img alt="AUR Development" src="https://img.shields.io/aur/version/qv2ray-dev-git?label=aur-development" /></a>
- </td>
- </tr>
-
- <tr>
-  <td>Fedora</td>
-  <td>
-   <a href="https://build.opensuse.org/package/show/home:zzndb:Qv2ray/Qv2ray">
-    <img alt="OBS Stable" src="https://img.shields.io/badge/dynamic/xml?color=3c6eb4&label=OBS%20stable&query=substring-before%28substring-after%28%2F%2F%40filename%5Bcontains%28.%2C%20%27src.rpm%27%29%5D%2C%20%27Qv2ray-%27%29%2C%20%27-%27%29&url=https%3A%2F%2Fapi.opensuse.org%2Fpublic%2Fbuild%2Fhome%3Azzndb%3AQv2ray%2FFedora_Rawhide%2Fx86_64%2FQv2ray" />
-   </a><br/>
-   <a href="https://build.opensuse.org/package/show/home:zzndb:Qv2ray/Qv2ray-preview">
-    <img alt="OBS Preview" src="https://img.shields.io/badge/dynamic/xml?color=3c6eb4&label=OBS%20preview&query=substring-before%28substring-after%28%2F%2F%40filename%5Bcontains%28.%2C%20%27src.rpm%27%29%5D%2C%20%27Qv2ray-preview-%27%29%2C%20%27-%27%29&url=https%3A%2F%2Fapi.opensuse.org%2Fpublic%2Fbuild%2Fhome%3Azzndb%3AQv2ray%2FFedora_Rawhide%2Fx86_64%2FQv2ray-preview" />
-   </a>
-  </td>
- </tr>
-
- <tr>
-  <td>Flathub</td>
-  <td><a href="https://flathub.org/apps/details/com.github.Qv2ray"><img alt="flathub" src="https://img.shields.io/badge/flathub-available-success" /></a></td>
- </tr>
-
- <tr>
-  <td>Scoop</td>
-  <td><a href="https://github.com/lukesampson/scoop-extras/blob/master/bucket/qv2ray.json"><img alt="scoop" src="https://img.shields.io/badge/scoop--extras-available-blue" /></a></td>
- </tr>
-
- <tr>
- <td>Chocolatey</td>
- <td><a href="https://chocolatey.org/packages/qv2ray"><img alt="Chocolatey Version" src="https://img.shields.io/chocolatey/v/qv2ray"></a></td>
- </tr>
-
- <tr>
-  <td>Snapcraft</td>
-  <td>
-   <a href="https://snapcraft.io/qv2ray/"><img alt="snap" src="https://snapcraft.io/qv2ray/badge.svg" /></a>
-  </td>
- </tr>
-
- <tr>
-  <td>openSUSE</td>
-  <td>
-   <a href="https://build.opensuse.org/package/show/home:zzndb:Qv2ray/Qv2ray">
-    <img alt="OBS Stable" src="https://img.shields.io/badge/dynamic/xml?color=73ba25&label=OBS%20stable&query=substring-before%28substring-after%28%2F%2F%40filename%5Bcontains%28.%2C%20%27src.rpm%27%29%5D%2C%20%27Qv2ray-%27%29%2C%20%27-%27%29&url=https%3A%2F%2Fapi.opensuse.org%2Fpublic%2Fbuild%2Fhome%3Azzndb%3AQv2ray%2FopenSUSE_Tumbleweed%2Fx86_64%2FQv2ray" />
-   </a><br/>
-   <a href="https://build.opensuse.org/package/show/home:zzndb:Qv2ray/Qv2ray-preview">
-    <img alt="OBS Stable" src="https://img.shields.io/badge/dynamic/xml?color=73ba25&label=OBS%20preview&query=substring-before%28substring-after%28%2F%2F%40filename%5Bcontains%28.%2C%20%27src.rpm%27%29%5D%2C%20%27Qv2ray-preview-%27%29%2C%20%27-%27%29&url=https%3A%2F%2Fapi.opensuse.org%2Fpublic%2Fbuild%2Fhome%3Azzndb%3AQv2ray%2FopenSUSE_Tumbleweed%2Fx86_64%2FQv2ray-preview" />
-   </a>
-  </td>
- </tr>
-</table>
+上述工作流已更新到 Qt 6.12.1；徽章反映远端 CI 状态，不代表这些平台已在本次本地验证中通过。
 
 Translation Platform: **[Crowdin](https://crowdin.com/project/qv2ray)**
 
@@ -135,7 +118,7 @@ See: [assets/credit.html](assets/credit.html)
 Qv2ray is licenced under [![License: GPL v3](https://img.shields.io/badge/License-GPL%20v3-blue.svg)](https://www.gnu.org/licenses/gpl-3.0)
 
 ```
-    Qv2ray, A Qt frontend for V2Ray. Written in C++
+    Qv2ray, a Qt frontend for V2Ray and Xray. Written in C++
 
     This program is free software: you can redistribute it and/or modify
     it under the terms of the GNU General Public License as published by

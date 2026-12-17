@@ -1,10 +1,34 @@
 # Core support
 
-Qv2ray ships no proxy core. The core executable and its geo data are supplied by
-the user. **Xray-core is the default core**; V2Ray-core v5 (v2fly) and
-V2Ray-core v4 are selectable alternatives.
+The Qv2ray executable does not embed a proxy core, and an ordinary source build
+does not download or bundle one. **Xray-core is the default core**;
+V2Ray-core v5 (v2fly) is the only selectable alternative. Legacy V2Ray-core v4
+support has been removed from the source, settings migration, validation and
+packaging.
+
+## Bundled Windows portable cores
+
+The Windows x64 portable archive is the exception to the user-supplied rule. It
+is built by [`packaging/windows/package-portable.mjs`](../packaging/windows/package-portable.mjs)
+from the pinned [`packaging/windows/cores.json`](../packaging/windows/cores.json)
+manifest and contains:
+
+| Implementation | Pinned release | Executable in the archive |
+|---|---|---|
+| Xray-core (default) | `v26.11.9` | `core/xray/xray.exe` |
+| V2Ray-core v5 (v2fly) | `v5.53.0` | `core/v2ray-v5/v2ray.exe` |
+
+Each directory also contains the matching `geoip.dat` and `geosite.dat`. The
+archives are checksum-verified during packaging, and the Windows `.7z` and NSIS
+installer both come from the same installed runtime tree. There is no
+`core/v2ray-v4` directory and no legacy v4 entry in `cores.json`. See
+[`packaging/windows/README.md`](../packaging/windows/README.md) for the selection
+steps and update procedure. Other platforms and ordinary source builds still
+need a core supplied by the user or packager.
 
 ## Defaults
+
+For a source build or installation without bundled cores, the defaults are:
 
 | Setting | Default |
 |---|---|
@@ -12,7 +36,7 @@ V2Ray-core v4 are selectable alternatives.
 | Core executable | `<configdir>/vcore/xray` (`xray.exe` on Windows) |
 | Core assets | `<configdir>/vcore/` |
 
-New installations therefore expect:
+New configurations using the user-managed default location expect:
 
 ```text
 <configdir>/vcore/xray
@@ -46,9 +70,8 @@ also require clearing the quarantine attribute for downloaded archives.
 |---|---|---|---|
 | Xray-core (default) | `--version` (`version` is also accepted) | `run -c <config>` | `run -test -c <config>` |
 | V2Ray-core v5 (v2fly) | `version` | `run -c <config>` | `test -c <config>` |
-| V2Ray-core v4 | `--version` | `-config <config>` | `-test -config <config>` |
 
-The v5 command line differs from both the v4 and Xray dialects: v5 uses the
+The v5 command line differs from the Xray dialect: v5 uses the
 `version`, `run` and `test` subcommands, so Qv2ray no longer relies on the old
 compile-time `QV2RAY_USE_V5_CORE` switch. The implementation is selected at
 runtime in **Preferences → Kernel Settings → Core Implementation**.
@@ -63,17 +86,16 @@ implementation. If the selected implementation and executable do not match,
 **Check Core Settings** and connection startup report the mismatch instead of
 launching the core with incompatible arguments.
 
-Version probing is dialect-safe: V2Ray v4 treats a bare `version` argument as a
-request to start the server, so Qv2ray probes `--version` first and only queries
-the `version` subcommand when `--version` is rejected. V2Ray v5 rejects
-`--version` immediately, while v4 and Xray accept it. This means selecting v4
-for a v5 executable, or v5 for a v4 executable, produces a mismatch error
-instead of starting the wrong command. The version banner of a custom or forked
-core must still contain `Xray` or `V2Ray` to pass validation.
+Version probing is dialect-safe: Qv2ray probes `--version` first for Xray and
+only queries the v5 `version` subcommand when `--version` is rejected. This
+still distinguishes Xray from v2fly v5. Legacy v4 binaries are rejected with a
+clear version-mismatch error and are never launched with a v5 command line.
+The version banner of a custom or forked core must still contain `Xray` or
+`V2Ray` to pass validation.
 
 For builds that ship an executable whose filename does not contain `xray` or
-`v2ray`, packagers can set `-DQV2RAY_DEFAULT_CORE_TYPE=xray`, `v2ray-v5`, or
-`v2ray-v4` together with `QV2RAY_DEFAULT_VCORE_PATH`. The default `auto`
+`v2ray`, packagers can set `-DQV2RAY_DEFAULT_CORE_TYPE=xray` or `v2ray-v5`
+together with `QV2RAY_DEFAULT_VCORE_PATH`. The default `auto`
 infers the implementation from the default executable name.
 
 ## Upgrading from an older Qv2ray configuration
@@ -85,11 +107,12 @@ kernel paths are preserved:
 - a path whose executable name contains `v2ray` keeps using V2Ray-core v5;
 - a missing or unrecognised path uses the new Xray-core default.
 
-Existing V2Ray-core v4 installations should select **V2Ray-core v4** explicitly
-after upgrading. Config format 14 was in use for both the v4 and v5 eras, so
-migration cannot tell them apart by filename and maps a `v2ray` executable to
-V2Ray-core v5; if a v4 binary is presented as v5, validation reports the version
-mismatch immediately and you can switch implementations.
+Config format 14 was in use for both legacy v4 and v5 eras, so migration maps
+a `v2ray` executable to V2Ray-core v5. A v4 binary presented as v5 is rejected
+by validation. Config format 15 could also persist the removed v4 selection as
+the integer `2`; current builds normalize that value (and any other unknown
+core value) to Xray-core and save it back on startup. Persisted values `0`
+(Xray-core) and `1` (V2Ray-core v5) are unchanged.
 
 To use Xray-core on an existing installation, install the Xray binary and select
 **Core Implementation → Xray-core (default)** and the new executable path in
