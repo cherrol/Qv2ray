@@ -99,7 +99,10 @@ int ImportConfigWindow::PerformImportConnection()
         {
             auto connName = groupObject.key(connConf);
 
-            auto [protocol, host, port] = GetConnectionInfo(connConf);
+            const auto connectionInfo = GetConnectionInfo(connConf);
+            const auto &protocol = connectionInfo.protocol;
+            const auto &host = connectionInfo.address;
+            const int port = connectionInfo.port;
             if (connName.isEmpty())
             {
                 connName = protocol + "/" + host + ":" + QSTRN(port) + "-" + GenerateRandomString(5);
@@ -114,7 +117,10 @@ int ImportConfigWindow::PerformImportConnection()
         for (const auto &connConf : groupObject)
         {
             auto connName = groupObject.key(connConf);
-            auto [protocol, host, port] = GetConnectionInfo(connConf);
+            const auto connectionInfo = GetConnectionInfo(connConf);
+            const auto &protocol = connectionInfo.protocol;
+            const auto &host = connectionInfo.address;
+            const int port = connectionInfo.port;
             if (connName.isEmpty())
             {
                 connName = protocol + "/" + host + ":" + QSTRN(port) + "-" + GenerateRandomString(5);

@@ -89,6 +89,9 @@ namespace Qv2ray::base
 
     constexpr unsigned int LATENCY_TEST_VALUE_ERROR = 99999;
     constexpr unsigned int LATENCY_TEST_VALUE_NODATA = LATENCY_TEST_VALUE_ERROR - 1;
+    // The endpoint uses a transport such as UDP/QUIC that a direct TCP or ICMP
+    // latency probe cannot reach. This is not a connection failure.
+    constexpr unsigned int LATENCY_TEST_VALUE_UNSUPPORTED = LATENCY_TEST_VALUE_ERROR - 2;
     using namespace std::chrono;
 
     struct __Qv2rayConfigObjectBase

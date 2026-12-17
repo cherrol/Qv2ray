@@ -12,7 +12,7 @@
 
 // UI Options
 #define QVFEATURE_ui_has_import_qrcode          -1
-#define QVFEATURE_ui_has_store_state            -1
+#define QVFEATURE_ui_has_store_state            1
 
 // Utilities
 #define QVFEATURE_util_has_ntp                  1

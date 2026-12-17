@@ -842,6 +842,26 @@
              <string notr="true">grpc</string>
             </property>
            </item>
+           <item>
+            <property name="text">
+             <string notr="true">raw</string>
+            </property>
+           </item>
+           <item>
+            <property name="text">
+             <string notr="true">xhttp</string>
+            </property>
+           </item>
+           <item>
+            <property name="text">
+             <string notr="true">httpupgrade</string>
+            </property>
+           </item>
+           <item>
+            <property name="text">
+             <string notr="true">hysteria</string>
+            </property>
+           </item>
           </widget>
          </item>
         </layout>
@@ -872,11 +892,16 @@
            <string notr="true">TLS</string>
           </property>
          </item>
-         <item>
-          <property name="text">
-           <string notr="true">XTLS</string>
-          </property>
-         </item>
+           <item>
+            <property name="text">
+             <string notr="true">XTLS</string>
+            </property>
+           </item>
+           <item>
+            <property name="text">
+             <string notr="true">REALITY</string>
+            </property>
+           </item>
         </widget>
        </item>
        <item row="1" column="0" colspan="2">

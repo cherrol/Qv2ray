@@ -32,7 +32,15 @@ namespace Qv2ray::core::connection::serialization
     namespace vless
     {
         CONFIGROOT Deserialize(const QString &vless, QString *alias, QString *errMessage);
+        const QString Serialize(const StreamSettingsObject &transfer, const protocol::VLESSServerObject &server, const QString &alias);
+        const QString Serialize(const StreamSettingsObject &transfer, const QJsonObject &settings, const QString &alias);
     } // namespace vless
+
+    namespace hysteria
+    {
+        CONFIGROOT Deserialize(const QString &uri, QString *alias, QString *errMessage);
+        const QString Serialize(const StreamSettingsObject &transfer, const QJsonObject &settings, const QString &alias);
+    } // namespace hysteria
 
     namespace ss
     {

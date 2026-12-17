@@ -4,9 +4,21 @@
 #include "ui/widgets/common/WidgetUIBase.hpp"
 #include "utils/QvHelpers.hpp"
 
+#include <QCoreApplication>
+#include <QMouseEvent>
 #include <QStyleFactory>
 
 #define QV_MODULE_NAME "ConnectionItemWidget"
+
+namespace
+{
+    QString UnsupportedLatencyTooltip()
+    {
+        return QCoreApplication::translate("ConnectionItemWidget",
+                                           "Hysteria uses UDP/QUIC, so a direct TCP or ICMP latency test cannot reach it. Connect this profile "
+                                           "first, then run Real Latency Test.");
+    }
+} // namespace
 
 ConnectionItemWidget::ConnectionItemWidget(QWidget *parent) : QWidget(parent), connectionId(NullConnectionId), groupId(NullGroupId)
 {
@@ -27,11 +39,23 @@ ConnectionItemWidget::ConnectionItemWidget(const ConnectionGroupPair &id, QWidge
     indentSpacer->changeSize(10, indentSpacer->sizeHint().height());
     //
     auto latency = GetConnectionLatency(id.connectionId);
-    latencyLabel->setText(latency == LATENCY_TEST_VALUE_NODATA ?     //
-                              tr("Not Tested") :                     //
-                              (latency == LATENCY_TEST_VALUE_ERROR ? //
-                                   tr("Error") :                     //
-                                   (QSTRN(latency) + " ms")));       //
+    if (latency == LATENCY_TEST_VALUE_NODATA)
+    {
+        latencyLabel->setText(tr("Not Tested"));
+    }
+    else if (latency == LATENCY_TEST_VALUE_ERROR)
+    {
+        latencyLabel->setText(tr("Error"));
+    }
+    else if (latency == LATENCY_TEST_VALUE_UNSUPPORTED)
+    {
+        latencyLabel->setText(tr("Unsupported"));
+        latencyLabel->setToolTip(UnsupportedLatencyTooltip());
+    }
+    else
+    {
+        latencyLabel->setText(QSTRN(latency) + " ms");
+    }
     //
     connTypeLabel->setText(GetConnectionProtocolString(id.connectionId).toUpper());
     auto [uplink, downlink] = GetConnectionUsageAmount(connectionId);
@@ -77,6 +101,12 @@ ConnectionItemWidget::ConnectionItemWidget(const GroupId &id, QWidget *parent) :
     connect(ConnectionManager, &QvConfigHandler::OnConnectionRemovedFromGroup, this, &ConnectionItemWidget::RecalculateConnectionsCount);
     //
     connect(ConnectionManager, &QvConfigHandler::OnGroupRenamed, this, &ConnectionItemWidget::OnGroupItemRenamed);
+    // The whole group title is a click target. Let the title widget receive
+    // clicks even when the pointer is over one of its labels.
+    stackedWidget->setAttribute(Qt::WA_TransparentForMouseEvents, true);
+    groupStateLabel->setAttribute(Qt::WA_TransparentForMouseEvents, true);
+    setCursor(Qt::PointingHandCursor);
+    SetGroupExpanded(true);
 }
 
 void ConnectionItemWidget::BeginConnection()
@@ -94,7 +124,7 @@ void ConnectionItemWidget::BeginConnection()
 bool ConnectionItemWidget::NameMatched(const QString &arg) const
 {
     auto searchString = arg.toLower();
-    auto isGroupNameMatched = GetDisplayName(groupId).toLower().contains(arg);
+    auto isGroupNameMatched = GetDisplayName(groupId).toLower().contains(searchString);
 
     if (IsConnection())
     {
@@ -104,6 +134,56 @@ bool ConnectionItemWidget::NameMatched(const QString &arg) const
     {
         return isGroupNameMatched;
     }
+}
+
+void ConnectionItemWidget::SetGroupExpanded(bool expanded)
+{
+    if (IsConnection())
+        return;
+    groupExpanded = expanded;
+    RefreshGroupStateIcon();
+}
+
+void ConnectionItemWidget::RefreshGroupStateIcon()
+{
+    if (IsConnection())
+        return;
+    const auto iconName = groupExpanded ? QStringLiteral("arrow-down") : QStringLiteral("arrow-right");
+    groupStateLabel->setPixmap(QIcon(QV2RAY_COLORSCHEME_FILE(iconName)).pixmap(16, 16));
+    groupStateLabel->setToolTip(groupExpanded ? tr("Collapse group") : tr("Expand group"));
+    groupStateLabel->setVisible(true);
+}
+
+void ConnectionItemWidget::mousePressEvent(QMouseEvent *event)
+{
+    if (IsGroup() && event->button() == Qt::LeftButton)
+    {
+        event->accept();
+        emit ToggleGroupRequested(groupId);
+        return;
+    }
+    QWidget::mousePressEvent(event);
+}
+
+void ConnectionItemWidget::mouseReleaseEvent(QMouseEvent *event)
+{
+    if (IsGroup() && event->button() == Qt::LeftButton)
+    {
+        event->accept();
+        return;
+    }
+    QWidget::mouseReleaseEvent(event);
+}
+
+void ConnectionItemWidget::mouseDoubleClickEvent(QMouseEvent *event)
+{
+    if (IsGroup() && event->button() == Qt::LeftButton)
+    {
+        // The first press already toggled the group; do not toggle back.
+        event->accept();
+        return;
+    }
+    QWidget::mouseDoubleClickEvent(event);
 }
 
 void ConnectionItemWidget::RecalculateConnectionsCount()
@@ -150,13 +230,23 @@ void ConnectionItemWidget::OnLatencyTestStart(const ConnectionId &id)
     if (id == connectionId)
     {
         latencyLabel->setText(tr("Testing..."));
+        latencyLabel->setToolTip({});
     }
 }
 void ConnectionItemWidget::OnLatencyTestFinished(const ConnectionId &id, const int average)
 {
     if (id == connectionId)
     {
-        latencyLabel->setText(average == LATENCY_TEST_VALUE_ERROR ? tr("Error") : QSTRN(average) + tr("ms"));
+        if (average == LATENCY_TEST_VALUE_UNSUPPORTED)
+        {
+            latencyLabel->setText(tr("Unsupported"));
+            latencyLabel->setToolTip(UnsupportedLatencyTooltip());
+        }
+        else
+        {
+            latencyLabel->setText(average == LATENCY_TEST_VALUE_ERROR ? tr("Error") : QSTRN(average) + tr("ms"));
+            latencyLabel->setToolTip({});
+        }
     }
 }
 

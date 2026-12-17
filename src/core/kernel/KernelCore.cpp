@@ -25,6 +25,39 @@ namespace Qv2ray::core::kernel
                 default: return CORE_XRAY;
             }
         }
+
+        QString CompactSha256Fingerprint(const QString &value)
+        {
+            QString compact = value.trimmed().toLower();
+            compact.remove(':');
+            if (compact.size() != 64)
+                return {};
+            for (const auto ch : compact)
+            {
+                const auto code = ch.unicode();
+                if (!((code >= '0' && code <= '9') || (code >= 'a' && code <= 'f')))
+                    return {};
+            }
+            return compact;
+        }
+
+        QString OutboundServerAddress(const QJsonObject &outbound)
+        {
+            const auto settings = outbound["settings"].toObject();
+            const auto direct = settings["address"].toString().trimmed();
+            if (!direct.isEmpty())
+                return direct;
+            for (const auto &listKey : { QStringLiteral("vnext"), QStringLiteral("servers") })
+            {
+                const auto entries = settings[listKey].toArray();
+                if (entries.isEmpty())
+                    continue;
+                const auto address = entries.first().toObject()["address"].toString().trimmed();
+                if (!address.isEmpty())
+                    return address;
+            }
+            return {};
+        }
     } // namespace
 
     QString CoreDisplayName(CoreType type)
@@ -108,9 +141,10 @@ namespace Qv2ray::core::kernel
             auto stream = outbound["streamSettings"].toObject();
             bool outboundChanged = false;
 
-            // Xray 26 removed tlsSettings.allowInsecure. Forcing it off keeps
-            // generated configs valid and fails closed (certificate
-            // verification stays enabled).
+            // Xray 26 removed tlsSettings.allowInsecure. Old subscriptions
+            // often paired it with a fronted SNI or a Hysteria certificate
+            // pin. Keep certificate verification enabled, and translate the
+            // legacy intent into Xray's supported TLS verification fields.
             for (const auto &settingsKey : { QStringLiteral("tlsSettings"), QStringLiteral("xtlsSettings") })
             {
                 if (!stream.contains(settingsKey))
@@ -119,9 +153,24 @@ namespace Qv2ray::core::kernel
                 if (settings["allowInsecure"].toBool(false))
                 {
                     settings["allowInsecure"] = false;
+                    const auto hysteriaSettings = stream["hysteriaSettings"].toObject();
+                    const auto fingerprint = CompactSha256Fingerprint(hysteriaSettings["pinSHA256"].toString());
+                    if (outbound["protocol"].toString().compare(QStringLiteral("hysteria"), Qt::CaseInsensitive) == 0 &&
+                        !fingerprint.isEmpty() && !settings.contains(QStringLiteral("pinnedPeerCertSha256")))
+                    {
+                        settings["pinnedPeerCertSha256"] = fingerprint;
+                    }
+                    if (!settings.contains(QStringLiteral("pinnedPeerCertSha256")) &&
+                        !settings.contains(QStringLiteral("verifyPeerCertByName")))
+                    {
+                        const auto address = OutboundServerAddress(outbound);
+                        const auto serverName = settings["serverName"].toString().trimmed();
+                        if (!address.isEmpty() && !serverName.isEmpty() && serverName.compare(address, Qt::CaseInsensitive) != 0)
+                            settings["verifyPeerCertByName"] = address;
+                    }
                     stream[settingsKey] = settings;
                     outboundChanged = true;
-                    LOG("Xray-core removed allowInsecure; disabled it for this connection.");
+                    LOG("Xray-core removed allowInsecure; migrated this connection to certificate verification.");
                 }
             }
 

@@ -18,11 +18,43 @@
 
 #include <QClipboard>
 #include <QInputDialog>
+#include <QMoveEvent>
+#include <QResizeEvent>
 #include <QScrollBar>
+#include <QSignalBlocker>
 
 #define QV_MODULE_NAME "MainWindow"
 #define TRAY_TOOLTIP_PREFIX "Qv2ray " QV2RAY_VERSION_STRING
 constexpr int TRAY_RECENT_NAME_MAX_WIDTH = 280;
+constexpr int UI_STATE_SAVE_DELAY_MS = 350;
+
+namespace
+{
+    using Qv2ray::base::view_state::ConnectionFilterMode;
+    using Qv2ray::base::view_state::ConnectionSortField;
+
+    ConnectionInfoRole SortFieldToRole(ConnectionSortField field)
+    {
+        switch (field)
+        {
+            case ConnectionSortField::Latency: return ROLE_LATENCY;
+            case ConnectionSortField::Data: return ROLE_DATA_USAGE;
+            case ConnectionSortField::Name: break;
+        }
+        return ROLE_DISPLAYNAME;
+    }
+
+    ConnectionSortField RoleToSortField(ConnectionInfoRole role)
+    {
+        switch (role)
+        {
+            case ROLE_LATENCY: return ConnectionSortField::Latency;
+            case ROLE_DATA_USAGE: return ConnectionSortField::Data;
+            default: break;
+        }
+        return ConnectionSortField::Name;
+    }
+} // namespace
 
 #define CheckCurrentWidget                                                                                                                           \
     auto widget = GetIndexWidget(connectionTreeView->currentIndex());                                                                                \
@@ -52,8 +84,136 @@ QvMessageBusSlotImpl(MainWindow)
 
 void MainWindow::SortConnectionList(ConnectionInfoRole byCol, bool asending)
 {
-    modelHelper->Sort(byCol, asending ? Qt::AscendingOrder : Qt::DescendingOrder);
+    SortConnectionList(RoleToSortField(byCol), asending);
+}
+
+void MainWindow::SortConnectionList(ConnectionSortField field, bool ascending)
+{
+    currentSortField = field;
+    currentSortAscending = ascending;
+    modelHelper->Sort(SortFieldToRole(field), ascending ? Qt::AscendingOrder : Qt::DescendingOrder);
+    UpdateConnectionViewActionIcons();
+    if (!restoringUiState)
+        ScheduleUiStateSave();
     on_locateBtn_clicked();
+}
+
+void MainWindow::SetConnectionFilterMode(ConnectionFilterMode mode)
+{
+    currentFilterMode = mode;
+    modelHelper->SetFilterMode(mode);
+    UpdateConnectionViewActionIcons();
+    if (!restoringUiState)
+        ScheduleUiStateSave();
+}
+
+void MainWindow::OnFilterTextChanged(const QString &text)
+{
+    if (!modelHelper)
+        return;
+    modelHelper->Filter(text);
+    if (!restoringUiState)
+        ScheduleUiStateSave();
+}
+
+void MainWindow::UpdateConnectionViewActionIcons()
+{
+    const auto activeDot = TrayStatusDotIcon();
+    const auto updateSortIcon = [this, &activeDot](QAction *action, ConnectionSortField field, bool ascending) {
+        action->setIcon(currentSortField == field && currentSortAscending == ascending ? activeDot : QIcon());
+    };
+    updateSortIcon(sortAction_SortByName_Asc, ConnectionSortField::Name, true);
+    updateSortIcon(sortAction_SortByName_Dsc, ConnectionSortField::Name, false);
+    updateSortIcon(sortAction_SortByData_Asc, ConnectionSortField::Data, true);
+    updateSortIcon(sortAction_SortByData_Dsc, ConnectionSortField::Data, false);
+    updateSortIcon(sortAction_SortByPing_Asc, ConnectionSortField::Latency, true);
+    updateSortIcon(sortAction_SortByPing_Dsc, ConnectionSortField::Latency, false);
+
+    const auto updateFilterIcon = [this, &activeDot](QAction *action, ConnectionFilterMode mode) {
+        action->setIcon(currentFilterMode == mode ? activeDot : QIcon());
+    };
+    updateFilterIcon(filterAction_ShowAll, ConnectionFilterMode::All);
+    updateFilterIcon(filterAction_ShowConnected, ConnectionFilterMode::Connected);
+    updateFilterIcon(filterAction_ShowDisconnected, ConnectionFilterMode::Disconnected);
+    switch (currentFilterMode)
+    {
+        case ConnectionFilterMode::Connected: filterBtn->setToolTip(tr("Filter: Connected")); break;
+        case ConnectionFilterMode::Disconnected: filterBtn->setToolTip(tr("Filter: Disconnected")); break;
+        case ConnectionFilterMode::All: filterBtn->setToolTip(tr("Filter: All")); break;
+    }
+}
+
+void MainWindow::UpdateCollapseGroupsButton()
+{
+    const bool hasExpandedGroups = modelHelper && modelHelper->HasExpandedGroups();
+    const QString iconName = hasExpandedGroups ? "arrow-up" : "arrow-down";
+    collapseGroupsBtn->setIcon(QIcon(QV2RAY_COLORSCHEME_FILE(iconName)));
+    collapseGroupsBtn->setToolTip(hasExpandedGroups ? tr("Collapse all groups") : tr("Expand all groups"));
+}
+
+Qv2ray::base::view_state::ConnectionViewState MainWindow::CaptureViewState() const
+{
+    Qv2ray::base::view_state::ConnectionViewState state;
+    state.searchText = connectionFilterTxt->text();
+    state.sortField = currentSortField;
+    state.sortAscending = currentSortAscending;
+    state.filterMode = currentFilterMode;
+    if (modelHelper)
+        state.collapsedGroups = modelHelper->CollapsedGroupIds();
+    const auto sizes = splitter->sizes();
+    if (sizes.size() == 2)
+        state.splitterSizes = { sizes.at(0), sizes.at(1) };
+    state.chartVisible = !speedChartHolderWidget->isHidden();
+    state.logVisible = !masterLogBrowser->isHidden();
+    return state;
+}
+
+void MainWindow::RestoreViewState(const QJsonObject &object)
+{
+    if (!modelHelper)
+        return;
+    const bool wasRestoring = restoringUiState;
+    restoringUiState = true;
+    const auto state = Qv2ray::base::view_state::ConnectionViewStateFromJson(object);
+    {
+        const QSignalBlocker blocker(connectionFilterTxt);
+        connectionFilterTxt->setText(state.searchText);
+    }
+    currentSortField = state.sortField;
+    currentSortAscending = state.sortAscending;
+    currentFilterMode = state.filterMode;
+    modelHelper->SetFilterMode(state.filterMode);
+    modelHelper->SetCollapsedGroups(state.collapsedGroups);
+    modelHelper->Sort(SortFieldToRole(state.sortField), state.sortAscending ? Qt::AscendingOrder : Qt::DescendingOrder);
+    modelHelper->Filter(state.searchText);
+    if (state.splitterSizes.size() == 2)
+        splitter->setSizes(state.splitterSizes);
+    speedChartHolderWidget->setVisible(state.chartVisible);
+    masterLogBrowser->setVisible(state.logVisible);
+    UpdateConnectionViewActionIcons();
+    UpdateCollapseGroupsButton();
+    restoringUiState = wasRestoring;
+}
+
+void MainWindow::ScheduleUiStateSave()
+{
+#if QV2RAY_FEATURE(ui_has_store_state)
+    if (restoringUiState || !uiStateSaveTimer)
+        return;
+    SaveState();
+    uiStateSaveTimer->start();
+#endif
+}
+
+void MainWindow::FlushUiStateSave()
+{
+#if QV2RAY_FEATURE(ui_has_store_state)
+    if (uiStateSaveTimer)
+        uiStateSaveTimer->stop();
+    SaveState();
+    if (auto *widgetApplication = qobject_cast<Qv2rayWidgetApplication *>(qApp))
+        widgetApplication->PersistUIStates();
+#endif
 }
 
 void MainWindow::ReloadRecentConnectionList()
@@ -94,24 +254,21 @@ void MainWindow::OnRecentConnectionsMenuReadyToShow()
 MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), QvStateObject("MainWindow")
 {
     setupUi(this);
+    uiStateSaveTimer = new QTimer(this);
+    uiStateSaveTimer->setSingleShot(true);
+    uiStateSaveTimer->setInterval(UI_STATE_SAVE_DELAY_MS);
+    connect(uiStateSaveTimer, &QTimer::timeout, this, &MainWindow::FlushUiStateSave);
+
     addStateOptions("width", { [&] { return width(); }, [&](QJsonValue val) { resize(val.toInt(), size().height()); } });
     addStateOptions("height", { [&] { return height(); }, [&](QJsonValue val) { resize(size().width(), val.toInt()); } });
     addStateOptions("x", { [&] { return x(); }, [&](QJsonValue val) { move(val.toInt(), y()); } });
     addStateOptions("y", { [&] { return y(); }, [&](QJsonValue val) { move(x(), val.toInt()); } });
+    addStateOptions("viewState", { [this] { return Qv2ray::base::view_state::ConnectionViewStateToJson(CaptureViewState()); },
+                                   [this](QJsonValue val) { RestoreViewState(val.toObject()); } });
 
-#if 0
-    const auto setSplitterSize = [&](QJsonValue val) { splitter->setSizes({ val.toArray()[0].toInt(), val.toArray()[1].toInt() }); };
-    addStateOptions("splitterSizes", { [&] { return QJsonArray{ splitter->sizes()[0], splitter->sizes()[1] }; }, setSplitterSize });
-
-    const auto setSpeedWidgetVisibility = [&](QJsonValue val) { speedChartHolderWidget->setVisible(val.toBool()); };
-    const auto setLogWidgetVisibility = [&](QJsonValue val) { masterLogBrowser->setVisible(val.toBool()); };
-    addStateOptions("speedchart.visibility", { [&] { return speedChartHolderWidget->isVisible(); }, setSpeedWidgetVisibility });
-    addStateOptions("log.visibility", { [&] { return masterLogBrowser->isVisible(); }, setLogWidgetVisibility });
-#else
     constexpr auto sizeRatioA = 0.382;
     constexpr auto sizeRatioB = 1 - sizeRatioA;
     splitter->setSizes({ (int) (width() * sizeRatioA), (int) (width() * sizeRatioB) });
-#endif
 
     QvMessageBusConnect(MainWindow);
     //
@@ -125,6 +282,16 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), QvStateObject("Ma
     speedChart->addWidget(speedChartWidget);
     //
     modelHelper = new ConnectionListHelper(connectionTreeView);
+    connect(modelHelper, &ConnectionListHelper::GroupStateChanged, this, [this] {
+        UpdateCollapseGroupsButton();
+        if (!restoringUiState)
+            ScheduleUiStateSave();
+    });
+    connect(connectionFilterTxt, &QLineEdit::textChanged, this, &MainWindow::OnFilterTextChanged);
+    connect(splitter, &QSplitter::splitterMoved, this, [this](int, int) {
+        if (!restoringUiState)
+            ScheduleUiStateSave();
+    });
     //
     this->setWindowIcon(QIcon(":/assets/icons/qv2ray.png"));
     updateColorScheme();
@@ -276,6 +443,22 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), QvStateObject("Ma
     connect(action_RCM_UpdateSubscription, &QAction::triggered, this, &MainWindow::Action_UpdateSubscription);
     connect(action_RCM_DeleteConnection, &QAction::triggered, this, &MainWindow::Action_DeleteConnections);
     //
+    // Filter Menu
+    //
+    filterMenu->addAction(filterAction_ShowAll);
+    filterMenu->addAction(filterAction_ShowConnected);
+    filterMenu->addAction(filterAction_ShowDisconnected);
+    connect(filterAction_ShowAll, &QAction::triggered, this, [this] {
+        SetConnectionFilterMode(Qv2ray::base::view_state::ConnectionFilterMode::All);
+    });
+    connect(filterAction_ShowConnected, &QAction::triggered, this, [this] {
+        SetConnectionFilterMode(Qv2ray::base::view_state::ConnectionFilterMode::Connected);
+    });
+    connect(filterAction_ShowDisconnected, &QAction::triggered, this, [this] {
+        SetConnectionFilterMode(Qv2ray::base::view_state::ConnectionFilterMode::Disconnected);
+    });
+    filterBtn->setMenu(filterMenu);
+    //
     // Sort Menu
     //
     sortMenu->addAction(sortAction_SortByName_Asc);
@@ -295,6 +478,9 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), QvStateObject("Ma
     connect(sortAction_SortByPing_Dsc, &QAction::triggered, [this] { SortConnectionList(ROLE_LATENCY, false); });
     //
     sortBtn->setMenu(sortMenu);
+    // Apply the default view state on a first run. Saved state is restored by
+    // QvStateObject::RestoreState when the main window is shown.
+    RestoreViewState(QJsonObject{});
     //
     graphWidgetMenu->addAction(action_RCM_CopyGraph);
     connect(action_RCM_CopyGraph, &QAction::triggered, this, &MainWindow::Action_CopyGraphAsImage);
@@ -421,7 +607,7 @@ void MainWindow::keyPressEvent(QKeyEvent *e)
             }
             else
             {
-                connectionTreeView->expand(connectionTreeView->currentIndex());
+                modelHelper->ToggleGroup(widget->Identifier().groupId);
             }
         }
         else if (e->key() == Qt::Key_F2)
@@ -482,6 +668,21 @@ void MainWindow::changeEvent(QEvent *e)
     {
         MWToggleVisibilitySetText();
     }
+    QMainWindow::changeEvent(e);
+}
+
+void MainWindow::moveEvent(QMoveEvent *e)
+{
+    QMainWindow::moveEvent(e);
+    if (!restoringUiState)
+        ScheduleUiStateSave();
+}
+
+void MainWindow::resizeEvent(QResizeEvent *e)
+{
+    QMainWindow::resizeEvent(e);
+    if (!restoringUiState)
+        ScheduleUiStateSave();
 }
 
 void MainWindow::Action_Start()
@@ -495,9 +696,7 @@ void MainWindow::Action_Start()
 
 MainWindow::~MainWindow()
 {
-#if QV2RAY_FEATURE(ui_has_store_state)
-    SaveState();
-#endif
+    FlushUiStateSave();
     delete modelHelper;
     for (auto &widget : pluginWidgets)
         widget->accept();
@@ -702,11 +901,6 @@ void MainWindow::OnConnected(const ConnectionGroupPair &id)
     }
 }
 
-void MainWindow::on_connectionFilterTxt_textEdited(const QString &arg1)
-{
-    modelHelper->Filter(arg1);
-}
-
 void MainWindow::OnStatsAvailable(const ConnectionGroupPair &id, const QMap<StatisticsType, QvStatsSpeedData> &data)
 {
     if (!ConnectionManager->IsConnected(id))
@@ -900,11 +1094,13 @@ void MainWindow::Action_EditJson()
 void MainWindow::on_chartVisibilityBtn_clicked()
 {
     speedChartHolderWidget->setVisible(!speedChartWidget->isVisible());
+    ScheduleUiStateSave();
 }
 
 void MainWindow::on_logVisibilityBtn_clicked()
 {
     masterLogBrowser->setVisible(!masterLogBrowser->isVisible());
+    ScheduleUiStateSave();
 }
 
 void MainWindow::on_clearChartBtn_clicked()
@@ -1054,7 +1250,11 @@ void MainWindow::on_newComplexConnectionBtn_clicked()
 
 void MainWindow::on_collapseGroupsBtn_clicked()
 {
-    connectionTreeView->collapseAll();
+    if (modelHelper->HasExpandedGroups())
+        modelHelper->CollapseAllGroups();
+    else
+        modelHelper->ExpandAllGroups();
+    UpdateCollapseGroupsButton();
 }
 
 void MainWindow::Action_CopyRecentLogs()

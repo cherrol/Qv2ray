@@ -1,6 +1,7 @@
 #pragma once
 
 #include "components/latency/LatencyTest.hpp"
+#include "components/latency/ProxyLatencyTester.hpp"
 #include "core/CoreUtils.hpp"
 #include "core/connection/ConnectionIO.hpp"
 #include "core/handler/KernelInstanceHandler.hpp"
@@ -155,12 +156,16 @@ namespace Qv2ray::core::handler
       private slots:
         void p_OnKernelCrashed(const ConnectionGroupPair &id, const QString &errMessage);
         void p_OnLatencyDataArrived(const ConnectionId &id, const LatencyTestResult &data);
+        void p_OnProxyLatencyResult(const QString &id, int latency);
         void p_OnStatsDataArrived(const ConnectionGroupPair &id, const QMap<StatisticsType, QvStatsSpeed> &data);
 
       protected:
         void timerEvent(QTimerEvent *event) override;
 
       private:
+        bool p_IsDirectLatencyTestSupported(const ConnectionId &id) const;
+        bool p_TryQueueProxyLatencyTest(const ConnectionId &id);
+        void p_ReportUnsupportedLatency(const ConnectionId &id);
         bool p_CHUpdateSubscription(const GroupId &id, const QByteArray &data, bool subscriptionEncrypted);
         bool p_CHDecryptSubscription(const GroupId &id, const QByteArray &encryptedData, QByteArray &plaintext);
 
@@ -174,6 +179,7 @@ namespace Qv2ray::core::handler
 
       private:
         LatencyTestHost *pingHelper;
+        QList<Qv2ray::components::latency::ProxyLatencyTester *> proxyLatencyTesters;
         KernelInstanceHandler *kernelHandler;
     };
 

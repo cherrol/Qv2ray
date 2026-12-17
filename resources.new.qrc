@@ -14,6 +14,7 @@
         <file>assets/icons/ui_dark/data-view.svg</file>
         <file>assets/icons/ui_dark/edit.svg</file>
         <file>assets/icons/ui_dark/export.svg</file>
+        <file>assets/icons/ui_dark/filter.svg</file>
         <file>assets/icons/ui_dark/file-open.svg</file>
         <file>assets/icons/ui_dark/link.svg</file>
         <file>assets/icons/ui_dark/map.svg</file>
@@ -35,6 +36,7 @@
         <file>assets/icons/ui_light/data-view.svg</file>
         <file>assets/icons/ui_light/edit.svg</file>
         <file>assets/icons/ui_light/export.svg</file>
+        <file>assets/icons/ui_light/filter.svg</file>
         <file>assets/icons/ui_light/file-open.svg</file>
         <file>assets/icons/ui_light/link.svg</file>
         <file>assets/icons/ui_light/map.svg</file>

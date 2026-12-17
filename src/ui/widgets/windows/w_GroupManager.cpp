@@ -182,8 +182,8 @@ void GroupManager::reloadConnectionsList(const GroupId &group)
         displayNameItem->setData(Qt::UserRole, conn.toString());
         auto typeItem = new QTableWidgetItem(GetConnectionProtocolString(conn));
         //
-        const auto [type, host, port] = GetConnectionInfo(conn);
-        auto hostPortItem = new QTableWidgetItem(host + ":" + QSTRN(port));
+        const auto connectionInfo = GetConnectionInfo(conn);
+        auto hostPortItem = new QTableWidgetItem(connectionInfo.address + ":" + QSTRN(connectionInfo.port));
         //
         QStringList groupsNamesString;
         for (const auto &group : ConnectionManager->GetConnectionContainedIn(conn))

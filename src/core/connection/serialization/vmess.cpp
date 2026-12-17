@@ -20,7 +20,9 @@ namespace Qv2ray::core::connection
             vmessUriRoot["add"] = server.address;
             vmessUriRoot["port"] = server.port;
             vmessUriRoot["id"] = server.users.front().id;
-            vmessUriRoot["aid"] = server.users.front().alterId;
+            // VMess AEAD was standardised with alterId = 0. The legacy MD5
+            // authentication header (alterId > 0) has been removed from
+            // modern V2Ray/Xray cores, so never emit `aid` in exported links.
             const auto scy = server.users.front().security;
             vmessUriRoot["scy"] = (scy == "aes-128-gcm" || scy == "chacha20-poly1305" || scy == "none" || scy == "zero") ? scy : "auto";
             vmessUriRoot["net"] = transfer.network == "http" ? "h2" : transfer.network;
@@ -183,9 +185,14 @@ namespace Qv2ray::core::connection
             //
             // Get Alias (AKA ps) from address and port.
             {
-                // Some idiot vmess:// links are using alterId...
-                aid = vmessConf.contains("aid") ? vmessConf.value("aid").toInt(VMESS_USER_ALTERID_DEFAULT) :
-                                                  vmessConf.value("alterId").toInt(VMESS_USER_ALTERID_DEFAULT);
+                // Legacy links may still carry aid/alterId. VMess AEAD only
+                // supports alterId = 0, so old links are imported with the
+                // deprecated field normalised to the AEAD value.
+                const auto legacyAlterId = vmessConf.contains("aid") ? vmessConf.value("aid").toInt(VMESS_USER_ALTERID_DEFAULT) :
+                                                                      vmessConf.value("alterId").toInt(VMESS_USER_ALTERID_DEFAULT);
+                if (legacyAlterId != VMESS_USER_ALTERID_DEFAULT)
+                    LOG("VMess link uses deprecated alterId " + QString::number(legacyAlterId) + ", normalising to 0 (VMess AEAD).");
+                aid = VMESS_USER_ALTERID_DEFAULT;
                 //
                 //
                 __vmess_checker__func(ps, << vmessConf["add"].toVariant().toString() + ":" + vmessConf["port"].toVariant().toString()); //
@@ -229,7 +236,8 @@ namespace Qv2ray::core::connection
             }
 
             port = vmessConf["port"].toVariant().toInt();
-            aid = vmessConf["aid"].toVariant().toInt();
+            // Never trust a legacy aid/alterId field from the link.
+            aid = VMESS_USER_ALTERID_DEFAULT;
             //
             // Apply the settings.
             // User

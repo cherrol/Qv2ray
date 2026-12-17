@@ -23,7 +23,10 @@ namespace Qv2ray::components::latency
         if (isStop)
             return;
         std::unique_lock<std::mutex> lockGuard{ m };
-        const auto &[protocol, host, port] = GetConnectionInfo(id);
+        const auto connectionInfo = GetConnectionInfo(id);
+        const QString &protocol = connectionInfo.protocol;
+        const QString &host = connectionInfo.address;
+        const int port = connectionInfo.port;
         requests.emplace_back(LatencyTestRequest{ id, host, port, totalTestCount, method });
     }
 
@@ -98,7 +101,10 @@ namespace Qv2ray::components::latency
         std::unique_lock<std::mutex> lockGuard{ m };
         for (const auto &id : ids)
         {
-            const auto &[protocol, host, port] = GetConnectionInfo(id);
+            const auto connectionInfo = GetConnectionInfo(id);
+            const QString &protocol = connectionInfo.protocol;
+            const QString &host = connectionInfo.address;
+            const int port = connectionInfo.port;
             requests.emplace_back(LatencyTestRequest{ id, host, port, totalTestCount, method });
         }
     }

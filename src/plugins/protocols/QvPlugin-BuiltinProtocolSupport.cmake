@@ -53,6 +53,8 @@ add_library(${PROTOCOL_PLUGIN_TARGET} MODULE
 target_include_directories(${PROTOCOL_PLUGIN_TARGET} PRIVATE ${QVPLUGIN_INTERFACE_INCLUDE_DIR})
 target_include_directories(${PROTOCOL_PLUGIN_TARGET} PRIVATE ${CMAKE_CURRENT_LIST_DIR})
 target_include_directories(${PROTOCOL_PLUGIN_TARGET} PRIVATE ${CMAKE_CURRENT_LIST_DIR}/../common)
+# Protocol editors reuse the shared VLESS Encryption and Shadowsocks 2022 helpers.
+target_include_directories(${PROTOCOL_PLUGIN_TARGET} PRIVATE ${CMAKE_SOURCE_DIR}/src)
 
 if(UNIX AND NOT APPLE AND NOT WIN32 AND NOT ANDROID)
     install(TARGETS ${PROTOCOL_PLUGIN_TARGET} LIBRARY DESTINATION share/qv2ray/plugins)
@@ -78,4 +80,5 @@ endif()
 target_link_libraries(${PROTOCOL_PLUGIN_TARGET}
     ${QV_QT_LIBNAME}::Core
     ${QV_QT_LIBNAME}::Gui
-    ${QV_QT_LIBNAME}::Widgets)
+    ${QV_QT_LIBNAME}::Widgets
+    OpenSSL::Crypto)

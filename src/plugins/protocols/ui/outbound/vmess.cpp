@@ -1,7 +1,5 @@
 #include "vmess.hpp"
 
-#include "BuiltinProtocolPlugin.hpp"
-
 VmessOutboundEditor::VmessOutboundEditor(QWidget *parent) : Qv2rayPlugin::QvPluginEditor(parent)
 {
     setupUi(this);
@@ -28,18 +26,13 @@ void VmessOutboundEditor::SetContent(const QJsonObject &content)
         vmess = VMessServerObject::fromJson(content["vnext"].toArray().first().toObject());
         if (vmess.users.empty())
             vmess.users.push_back({});
-        const auto &user = vmess.users.front();
+        auto &user = vmess.users.front();
+        // VMess AEAD is the only supported wire format: legacy alterId values are
+        // accepted for config compatibility but normalized to zero.
+        user.alterId = VMESS_USER_ALTERID_DEFAULT;
         idLineEdit->setText(user.id);
-        alterLineEdit->setValue(user.alterId);
-
         securityCombo->setCurrentText(user.security);
     })
-
-    if (alterLineEdit->value() > 0)
-    {
-        const auto msg = tr("VMess MD5 with Non-zero AlterID has been deprecated, please use VMessAEAD.");
-        InternalProtocolSupportPluginInstance->PluginErrorMessageBox(tr("Non AEAD VMess detected"), msg);
-    }
 }
 
 void VmessOutboundEditor::on_idLineEdit_textEdited(const QString &arg1)
@@ -64,11 +57,4 @@ void VmessOutboundEditor::on_securityCombo_currentTextChanged(const QString &arg
     if (vmess.users.isEmpty())
         vmess.users << VMessServerObject::UserObject{};
     vmess.users.front().security = arg1;
-}
-
-void VmessOutboundEditor::on_alterLineEdit_valueChanged(int arg1)
-{
-    if (vmess.users.isEmpty())
-        vmess.users << VMessServerObject::UserObject{};
-    vmess.users.front().alterId = arg1;
 }

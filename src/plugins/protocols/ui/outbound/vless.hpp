@@ -2,7 +2,10 @@
 
 #include "CommonTypes.hpp"
 #include "QvGUIPluginInterface.hpp"
+#include "base/models/VlessEncryption.hpp"
 #include "ui_vless.h"
+
+class QPushButton;
 
 class VlessOutboundEditor
     : public Qv2rayPlugin::QvPluginEditor
@@ -32,10 +35,13 @@ class VlessOutboundEditor
             vless = VLESSServerObject::fromJson(content["vnext"].toArray().first().toObject());
             if (vless.users.isEmpty())
                 vless.users.push_back({});
-            const auto &user = vless.users.front();
+            auto &user = vless.users.front();
             vLessIDTxt->setText(user.id);
-            vLessSecurityCombo->setCurrentText(user.encryption);
+            vLessSecurityCombo->setCurrentText(user.encryption.isEmpty() ? QStringLiteral("none") : user.encryption);
+            const auto normalizedFlow = Qv2ray::base::vless_encryption::NormalizeFlow(user.flow.trimmed());
+            user.flow = Qv2ray::base::vless_encryption::IsSupportedFlow(normalizedFlow) ? normalizedFlow : QString();
             flowCombo->setCurrentText(user.flow);
+            updateEncryptionState();
         })
     }
 
@@ -53,9 +59,12 @@ class VlessOutboundEditor
 
   private:
     VLESSServerObject vless;
+    QPushButton *generateEncryptionButton = nullptr;
+    void updateEncryptionState();
 
   private slots:
     void on_flowCombo_currentTextChanged(const QString &arg1);
     void on_vLessIDTxt_textEdited(const QString &arg1);
     void on_vLessSecurityCombo_currentTextChanged(const QString &arg1);
+    void generateEncryptionKeypair();
 };

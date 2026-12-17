@@ -10,6 +10,7 @@
 #include <QApplication>
 #include <QDesktopServices>
 #include <QMessageBox>
+#include <QSaveFile>
 #include <QUrl>
 #include <QUrlQuery>
 
@@ -35,7 +36,30 @@ void Qv2rayWidgetApplication::terminateUIInternal()
     delete mainWindow;
     delete hTray;
     delete StyleManager;
-    StringToFile(JsonToString(UIStates), QV2RAY_CONFIG_DIR + QV2RAY_WIDGETUI_STATE_FILENAME);
+    PersistUIStates();
+}
+
+bool Qv2rayWidgetApplication::PersistUIStates()
+{
+    QSaveFile file(QV2RAY_CONFIG_DIR + QV2RAY_WIDGETUI_STATE_FILENAME);
+    if (!file.open(QIODevice::WriteOnly))
+    {
+        LOG("WARNING: Failed to open the UI state file for writing: " + file.errorString());
+        return false;
+    }
+    const auto data = JsonToString(UIStates).toUtf8();
+    if (file.write(data) != data.size())
+    {
+        LOG("WARNING: Failed to write the UI state file: " + file.errorString());
+        file.cancelWriting();
+        return false;
+    }
+    if (!file.commit())
+    {
+        LOG("WARNING: Failed to save the UI state file: " + file.errorString());
+        return false;
+    }
+    return true;
 }
 
 #ifndef QV2RAY_NO_SINGLEAPPLICATON

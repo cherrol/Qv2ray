@@ -32,8 +32,23 @@ class ConnectionItemWidget
     {
         return connectionId != NullConnectionId;
     }
+    inline bool IsGroup() const
+    {
+        return !IsConnection() && groupId != NullGroupId;
+    }
+    bool IsGroupExpanded() const
+    {
+        return groupExpanded;
+    }
+    void SetGroupExpanded(bool expanded);
+    void RefreshGroupStateIcon();
   signals:
     void RequestWidgetFocus(const ConnectionItemWidget *me);
+    void ToggleGroupRequested(const GroupId &groupId);
+  protected:
+    void mousePressEvent(QMouseEvent *event) override;
+    void mouseReleaseEvent(QMouseEvent *event) override;
+    void mouseDoubleClickEvent(QMouseEvent *event) override;
   private slots:
     void OnConnected(const ConnectionGroupPair &id);
     void OnDisConnected(const ConnectionGroupPair &id);
@@ -51,4 +66,5 @@ class ConnectionItemWidget
     QString originalItemName;
     ConnectionId connectionId;
     GroupId groupId;
+    bool groupExpanded = true;
 };

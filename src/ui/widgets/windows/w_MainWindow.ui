@@ -116,6 +116,23 @@
            </widget>
           </item>
           <item>
+           <widget class="QToolButton" name="filterBtn">
+            <property name="toolTip">
+             <string>Filter</string>
+            </property>
+            <property name="text">
+             <string/>
+            </property>
+            <property name="icon">
+             <iconset resource="../../../../resources.new.qrc">
+              <normaloff>:/assets/icons/ui_light/filter.svg</normaloff>:/assets/icons/ui_light/filter.svg</iconset>
+            </property>
+            <property name="popupMode">
+             <enum>QToolButton::InstantPopup</enum>
+            </property>
+           </widget>
+          </item>
+          <item>
            <widget class="QToolButton" name="sortBtn">
             <property name="toolTip">
              <string>Sort</string>

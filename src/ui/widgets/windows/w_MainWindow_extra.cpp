@@ -80,6 +80,8 @@ QString MainWindow::FormatRecentConnectionLatency(const ConnectionId &id) const
     const auto latency = GetConnectionLatency(id);
     if (latency == static_cast<int64_t>(LATENCY_TEST_VALUE_NODATA))
         return QCoreApplication::translate("ConnectionItemWidget", "Not Tested");
+    if (latency == static_cast<int64_t>(LATENCY_TEST_VALUE_UNSUPPORTED))
+        return QCoreApplication::translate("ConnectionItemWidget", "Unsupported");
     if (latency == static_cast<int64_t>(LATENCY_TEST_VALUE_ERROR))
         return QCoreApplication::translate("ConnectionItemWidget", "Error");
     return QString::number(latency) + " ms";
@@ -120,7 +122,10 @@ void MainWindow::MWToggleVisibility()
 void MainWindow::MWShowWindow()
 {
 #if QV2RAY_FEATURE(ui_has_store_state)
+    const bool wasRestoring = restoringUiState;
+    restoringUiState = true;
     RestoreState();
+    restoringUiState = wasRestoring;
 #endif
     this->show();
 #ifdef Q_OS_WIN
@@ -143,7 +148,7 @@ void MainWindow::MWHideWindow()
     TransformProcessType(&psn, kProcessTransformToUIElementApplication);
 #endif
 #if QV2RAY_FEATURE(ui_has_store_state)
-    SaveState();
+    FlushUiStateSave();
 #endif
     this->hide();
     MWToggleVisibilitySetText();
@@ -318,7 +323,11 @@ void MainWindow::updateColorScheme()
     //
     locateBtn->setIcon(QIcon(QV2RAY_COLORSCHEME_FILE("map")));
     sortBtn->setIcon(QIcon(QV2RAY_COLORSCHEME_FILE("arrow-down-filling")));
-    collapseGroupsBtn->setIcon(QIcon(QV2RAY_COLORSCHEME_FILE("arrow-up")));
+    filterBtn->setIcon(QIcon(QV2RAY_COLORSCHEME_FILE("filter")));
+    UpdateConnectionViewActionIcons();
+    UpdateCollapseGroupsButton();
+    if (modelHelper)
+        modelHelper->RefreshGroupAppearances();
 }
 
 void MainWindow::UpdateActionTranslations()
@@ -355,6 +364,13 @@ void MainWindow::UpdateActionTranslations()
     sortAction_SortByPing_Dsc->setText(tr("By latency, Descending"));
     sortAction_SortByData_Asc->setText(tr("By data, Ascending"));
     sortAction_SortByData_Dsc->setText(tr("By data, Descending"));
+    //
+    filterMenu->setTitle(tr("Filter connections"));
+    filterAction_ShowAll->setText(tr("All"));
+    filterAction_ShowConnected->setText(tr("Connected"));
+    filterAction_ShowDisconnected->setText(tr("Disconnected"));
+    UpdateConnectionViewActionIcons();
+    UpdateCollapseGroupsButton();
     //
     action_RCM_SwitchCoreLog->setText(tr("Switch to Core log"));
     action_RCM_SwitchQv2rayLog->setText(tr("Switch to Qv2ray log"));

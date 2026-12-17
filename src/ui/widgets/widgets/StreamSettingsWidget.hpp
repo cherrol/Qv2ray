@@ -82,6 +82,14 @@ class StreamSettingsWidget
     void on_pinnedPeerCertificateChainSha256Btn_clicked();
 
   private:
+    void UpdateRealityFieldsVisibility();
+
     QvMessageBusSlotDecl;
     StreamSettingsObject stream;
+    QLineEdit *realityPublicKeyTxt = nullptr;
+    QLineEdit *realityShortIdTxt = nullptr;
+    QLineEdit *realitySpiderXTxt = nullptr;
+    QLineEdit *realityFingerprintTxt = nullptr;
+    QLineEdit *realityMldsa65VerifyTxt = nullptr;
+    QList<QWidget *> realityFormWidgets;
 };

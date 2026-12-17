@@ -27,6 +27,11 @@ namespace Qv2ray::components::latency
         Qv2rayLatencyTestingMethod method;
     };
 
+    // Whether a direct (non-proxied) latency probe can reach this outbound.
+    // Hysteria and Hysteria2 use QUIC over UDP, so a TCP connect or ICMP echo
+    // to the server endpoint never represents their availability.
+    bool IsDirectLatencyTestSupported(const QString &protocol, const QString &transport = {});
+
     class LatencyTestHost : public QObject
     {
         Q_OBJECT

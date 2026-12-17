@@ -77,10 +77,9 @@ void ConnectionInfoWidget::ShowDetails(const ConnectionGroupPair &_identifier)
         protocolLabel->setText(GetConnectionProtocolString(connectionId));
         //
         groupLabel->setText(GetDisplayName(groupId, 175));
-        auto [protocol, host, port] = GetConnectionInfo(connectionId);
-        Q_UNUSED(protocol)
-        addressLabel->setText(host);
-        portLabel->setNum(port);
+        const auto connectionInfo = GetConnectionInfo(connectionId);
+        addressLabel->setText(connectionInfo.address);
+        portLabel->setNum(connectionInfo.port);
         //
         shareLinkTxt->setCursorPosition(0);
         auto isDarkTheme = GlobalConfig.uiConfig.useDarkTheme;

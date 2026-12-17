@@ -5,11 +5,50 @@
 #include "ui/widgets/editors/w_JsonEditor.hpp"
 #include "utils/QvHelpers.hpp"
 
+#include <QFormLayout>
+#include <QLabel>
+#include <QLineEdit>
+#include <QVBoxLayout>
+
 #define QV_MODULE_NAME "StreamSettingsWidget"
 
 StreamSettingsWidget::StreamSettingsWidget(QWidget *parent) : QWidget(parent)
 {
     setupUi(this);
+    // Modern transports without a dedicated page are preserved verbatim from
+    // the original JSON (see QJsonStruct raw-object support). Show a hint page
+    // instead of leaving the stacked widget blank.
+    auto *modernTransportPage = new QWidget(v2rayStackView);
+    auto *modernTransportLayout = new QVBoxLayout(modernTransportPage);
+    auto *modernTransportHint = new QLabel(tr("This transport is configured through its JSON settings. "
+                                              "Unrecognized or additional fields are preserved when saving."),
+                                           modernTransportPage);
+    modernTransportHint->setWordWrap(true);
+    modernTransportLayout->addWidget(modernTransportHint);
+    modernTransportLayout->addStretch();
+    v2rayStackView->addWidget(modernTransportPage);
+
+    auto addRealityRow = [this](const QString &labelText, const QString &objectName, const QString &placeholder, QLineEdit *&target) {
+        auto *label = new QLabel(labelText, this);
+        target = new QLineEdit(this);
+        target->setObjectName(objectName);
+        target->setPlaceholderText(placeholder);
+        formLayout->addRow(label, target);
+        realityFormWidgets.append(label);
+        realityFormWidgets.append(target);
+        return target;
+    };
+    connect(addRealityRow(tr("REALITY Public Key"), "realityPublicKeyTxt", "pbk (Base64url)", realityPublicKeyTxt),
+            &QLineEdit::textEdited, this, [this](const QString &text) { stream.realitySettings.publicKey = text.trimmed(); });
+    connect(addRealityRow(tr("REALITY Short ID"), "realityShortIdTxt", "sid", realityShortIdTxt), &QLineEdit::textEdited, this,
+            [this](const QString &text) { stream.realitySettings.shortId = text.trimmed(); });
+    connect(addRealityRow(tr("REALITY SpiderX"), "realitySpiderXTxt", "spx", realitySpiderXTxt), &QLineEdit::textEdited, this,
+            [this](const QString &text) { stream.realitySettings.spiderX = text.trimmed(); });
+    connect(addRealityRow(tr("REALITY Fingerprint"), "realityFingerprintTxt", "fp", realityFingerprintTxt), &QLineEdit::textEdited, this,
+            [this](const QString &text) { stream.realitySettings.fingerprint = text.trimmed(); });
+    connect(addRealityRow(tr("REALITY ML-DSA-65 Verify"), "realityMldsa65VerifyTxt", "pqv", realityMldsa65VerifyTxt), &QLineEdit::textEdited,
+            this, [this](const QString &text) { stream.realitySettings.mldsa65Verify = text.trimmed(); });
+    UpdateRealityFieldsVisibility();
     QvMessageBusConnect(StreamSettingsWidget);
 }
 
@@ -35,7 +74,7 @@ void StreamSettingsWidget::SetStreamObject(const StreamSettingsObject &sso)
     transportCombo->setCurrentText(stream.network);
     // TLS XTLS
     {
-        const static QMap<QString, int> securityIndexMap{ { "none", 0 }, { "tls", 1 }, { "xtls", 2 } };
+        const static QMap<QString, int> securityIndexMap{ { "none", 0 }, { "tls", 1 }, { "xtls", 2 }, { "reality", 3 } };
         if (securityIndexMap.contains(stream.security))
             securityTypeCB->setCurrentIndex(securityIndexMap[stream.security]);
         else
@@ -54,6 +93,16 @@ void StreamSettingsWidget::SetStreamObject(const StreamSettingsObject &sso)
 
         if (stream.security == "xtls")
             tls_xtls_process(xtls);
+        if (stream.security == "reality")
+        {
+            serverNameTxt->setText(stream.realitySettings.serverName);
+            realityPublicKeyTxt->setText(stream.realitySettings.publicKey);
+            realityShortIdTxt->setText(stream.realitySettings.shortId);
+            realitySpiderXTxt->setText(stream.realitySettings.spiderX);
+            realityFingerprintTxt->setText(stream.realitySettings.fingerprint);
+            realityMldsa65VerifyTxt->setText(stream.realitySettings.mldsa65Verify);
+        }
+        UpdateRealityFieldsVisibility();
     }
     // TCP
     {
@@ -281,13 +330,32 @@ void StreamSettingsWidget::on_tcpResponseEditBtn_clicked()
 
 void StreamSettingsWidget::on_transportCombo_currentIndexChanged(int arg1)
 {
+    if (arg1 < 0 || arg1 >= transportCombo->count())
+        return;
     stream.network = transportCombo->itemText(arg1);
-    v2rayStackView->setCurrentIndex(arg1);
+    const int legacyPageCount = 7;
+    v2rayStackView->setCurrentIndex(arg1 < legacyPageCount ? arg1 : legacyPageCount);
 }
 
 void StreamSettingsWidget::on_securityTypeCB_currentIndexChanged(int arg1)
 {
+    if (arg1 < 0)
+        return;
     stream.security = securityTypeCB->itemText(arg1).toLower();
+    if (stream.security == "reality")
+        serverNameTxt->setText(stream.realitySettings.serverName);
+    else if (stream.security == "xtls")
+        serverNameTxt->setText(stream.xtlsSettings.serverName);
+    else if (stream.security == "tls")
+        serverNameTxt->setText(stream.tlsSettings.serverName);
+    UpdateRealityFieldsVisibility();
+}
+
+void StreamSettingsWidget::UpdateRealityFieldsVisibility()
+{
+    const bool isReality = stream.security == "reality";
+    for (auto *widget : realityFormWidgets)
+        widget->setVisible(isReality);
 }
 
 //
@@ -297,6 +365,8 @@ void StreamSettingsWidget::on_serverNameTxt_textEdited(const QString &arg1)
 {
     stream.tlsSettings.serverName = arg1.trimmed();
     stream.xtlsSettings.serverName = arg1.trimmed();
+    if (stream.security == "reality")
+        stream.realitySettings.serverName = arg1.trimmed();
 }
 
 void StreamSettingsWidget::on_allowInsecureCB_stateChanged(int arg1)

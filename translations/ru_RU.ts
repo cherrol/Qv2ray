@@ -3715,6 +3715,14 @@ Maybe you have downloaded the wrong core?</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <source>Unsupported</source>
+        <translation>Не поддерживается</translation>
+    </message>
+    <message>
+        <source>Hysteria uses UDP/QUIC, so a direct TCP or ICMP latency test cannot reach it. Connect this profile first, then run Real Latency Test.</source>
+        <translation>Hysteria использует UDP/QUIC, поэтому прямое измерение задержки по TCP или ICMP недоступно. Сначала подключите профиль, затем выполните реальный тест задержки.</translation>
+    </message>
+    <message>
         <source>connection</source>
         <translation type="unfinished"></translation>
     </message>

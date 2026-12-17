@@ -40,8 +40,21 @@ SCENARIO("Test Parse VMess V2 url", "[ParseVMessV2]")
             REQUIRE(addressParsed.toStdString() == address.toStdString());
             REQUIRE(portParsed == port);
             REQUIRE(idParsed.toStdString() == uuid.toStdString());
-            REQUIRE(alterIdParsed == alterId);
+            // Legacy alterId is accepted for config compatibility but VMess AEAD
+            // is the only supported wire format, so it is normalized to zero.
+            REQUIRE(alterIdParsed == VMESS_USER_ALTERID_DEFAULT);
             REQUIRE(networkParsed.toStdString() == "");
+
+            // Re-exporting must not keep writing the deprecated legacy field.
+            auto server = VMessServerObject::fromJson(QJsonIO::GetValue(result, "outbounds", 0, "settings", "vnext", 0));
+            const auto serialized = vmess::Serialize(StreamSettingsObject::fromJson(QJsonIO::GetValue(result, "outbounds", 0, "streamSettings")),
+                                                    server, comment);
+            REQUIRE(serialized.startsWith("vmess://"));
+            const auto payload = serialized.mid(QString("vmess://").length());
+            const auto json = QJsonDocument::fromJson(QByteArray::fromBase64(payload.toLatin1())).object();
+            REQUIRE(json.contains("add"));
+            REQUIRE(!json.contains("aid"));
+            REQUIRE(!json.contains("alterId"));
         }
     }
 }
@@ -88,4 +101,31 @@ SCENARIO("Test Parse VMess V1 url", "[ParseVMessV1]")
             REQUIRE(networkParsed.toStdString() == network.toStdString());
         }
     }
+}
+
+TEST_CASE("VMess standard URI drops legacy alterId suffix", "[ParseVMessNew]")
+{
+    QvTestApplication app;
+    QString alias, error;
+    const QString uuid = "59f34e8c-f310-49b0-b240-11663e365601";
+    const auto legacy = vmess_new::Deserialize(
+        QStringLiteral("vmess://ws+tls:%1-16@example.com:443?path=%2Fws&tlsServerName=edge.example.com#OldNode").arg(uuid), &alias, &error);
+    INFO(error.toStdString());
+    REQUIRE(!legacy.isEmpty());
+    REQUIRE(alias == "OldNode");
+    const auto user = QJsonIO::GetValue(legacy, "outbounds", 0, "settings", "vnext", 0, "users", 0).toObject();
+    REQUIRE(user.value("id").toString() == uuid);
+    REQUIRE(user.value("alterId").toInt() == VMESS_USER_ALTERID_DEFAULT);
+
+    const auto server = VMessServerObject::fromJson(QJsonIO::GetValue(legacy, "outbounds", 0, "settings", "vnext", 0));
+    const auto stream = StreamSettingsObject::fromJson(QJsonIO::GetValue(legacy, "outbounds", 0, "streamSettings").toObject());
+    const auto exported = vmess_new::Serialize(stream, server, alias);
+    INFO("Exported: " << exported.toStdString());
+    REQUIRE(exported.startsWith("vmess://"));
+    REQUIRE(!exported.contains("-16@"));
+    const auto reparsed = vmess_new::Deserialize(exported, &alias, &error);
+    REQUIRE(error.isEmpty());
+    const auto reparsedUser = QJsonIO::GetValue(reparsed, "outbounds", 0, "settings", "vnext", 0, "users", 0).toObject();
+    REQUIRE(reparsedUser.value("id").toString() == uuid);
+    REQUIRE(reparsedUser.value("alterId").toInt() == VMESS_USER_ALTERID_DEFAULT);
 }

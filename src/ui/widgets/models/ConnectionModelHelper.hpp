@@ -1,6 +1,8 @@
 #pragma once
 #include "base/Qv2rayBase.hpp"
+#include "base/models/ConnectionViewState.hpp"
 
+#include <QSet>
 #include <QStandardItem>
 #include <QStandardItemModel>
 #include <QTreeView>
@@ -25,6 +27,17 @@ namespace Qv2ray::ui::widgets::models
         ~ConnectionListHelper();
         void Sort(ConnectionInfoRole, Qt::SortOrder);
         void Filter(const QString &);
+        void SetFilterMode(Qv2ray::base::view_state::ConnectionFilterMode mode);
+
+        // Group expansion state is stored by group id so it survives sorting
+        // and filtering, and can be written to the application UI state.
+        void SetCollapsedGroups(const QStringList &groupIds);
+        QStringList CollapsedGroupIds() const;
+        void CollapseAllGroups();
+        void ExpandAllGroups();
+        bool HasExpandedGroups() const;
+        void ToggleGroup(const GroupId &id);
+        void RefreshGroupAppearances();
 
         inline QModelIndex GetConnectionPairIndex(const ConnectionGroupPair &id) const
         {
@@ -36,6 +49,9 @@ namespace Qv2ray::ui::widgets::models
             return model->indexFromItem(groups[id]);
         }
 
+      signals:
+        void GroupStateChanged();
+
       private:
         QStandardItem *addConnectionItem(const ConnectionGroupPair &id);
         QStandardItem *addGroupItem(const GroupId &groupId);
@@ -44,12 +60,20 @@ namespace Qv2ray::ui::widgets::models
         void OnConnectionCreated(const ConnectionGroupPair &Id, const QString &displayName);
         void OnConnectionDeleted(const ConnectionGroupPair &Id);
         void OnConnectionLinkedWithGroup(const ConnectionGroupPair &id);
+        void ApplyFilters();
+        void SyncGroupAppearance(const GroupId &id);
 
       private:
         QTreeView *parentView;
         QStandardItemModel *model;
         //
+        QString filterText;
+        Qv2ray::base::view_state::ConnectionFilterMode filterMode = Qv2ray::base::view_state::ConnectionFilterMode::All;
+        QSet<GroupId> collapsedGroups;
+        bool adjustingExpansion = false;
+        //
         QHash<GroupId, QStandardItem *> groups;
+        QHash<QStandardItem *, GroupId> groupItems;
         QHash<ConnectionGroupPair, QStandardItem *> pairs;
         QHash<ConnectionId, QList<QStandardItem *>> connections;
     };

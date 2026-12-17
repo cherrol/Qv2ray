@@ -29,6 +29,12 @@ namespace Qv2ray::core::connection
                 TLSOptionsFilter(conf);
                 connectionConf << std::pair{ *aliasPrefix, conf };
             }
+            else if (link.startsWith("hysteria2://") || link.startsWith("hy2://") || link.startsWith("hysteria://"))
+            {
+                auto conf = hysteria::Deserialize(link, aliasPrefix, errMessage);
+                TLSOptionsFilter(conf);
+                connectionConf << std::pair{ *aliasPrefix, conf };
+            }
             else if (link.startsWith("vmess://"))
             {
                 auto conf = vmess::Deserialize(link, aliasPrefix, errMessage);
@@ -108,6 +114,16 @@ namespace Qv2ray::core::connection
             {
                 auto ssServer = ShadowSocksServerObject::fromJson(settings["servers"].toArray().first().toObject());
                 sharelink = ss::Serialize(ssServer, alias, isSip002);
+            }
+            else if (type == "vless")
+            {
+                const auto transport = StreamSettingsObject::fromJson(streamSettings);
+                sharelink = vless::Serialize(transport, settings, alias);
+            }
+            else if (type == "hysteria")
+            {
+                const auto transport = StreamSettingsObject::fromJson(streamSettings);
+                sharelink = hysteria::Serialize(transport, settings, alias);
             }
             else
             {

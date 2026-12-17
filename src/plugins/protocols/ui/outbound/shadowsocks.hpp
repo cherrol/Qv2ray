@@ -4,6 +4,8 @@
 #include "QvGUIPluginInterface.hpp"
 #include "ui_shadowsocks.h"
 
+class QPushButton;
+
 class ShadowsocksOutboundEditor
     : public Qv2rayPlugin::QvPluginEditor
     , private Ui::shadowsocksOutEditor
@@ -32,6 +34,7 @@ class ShadowsocksOutboundEditor
             shadowsocks = ShadowSocksServerObject::fromJson(content["servers"].toArray().first().toObject());
             ss_passwordTxt->setText(shadowsocks.password);
             ss_encryptionMethod->setCurrentText(shadowsocks.method);
+            updatePSKState();
         })
     }
     const QJsonObject GetContent() const override
@@ -49,7 +52,11 @@ class ShadowsocksOutboundEditor
   private slots:
     void on_ss_encryptionMethod_currentTextChanged(const QString &arg1);
     void on_ss_passwordTxt_textEdited(const QString &arg1);
+    void generatePSK();
 
   private:
+    void updatePSKState();
+
     ShadowSocksServerObject shadowsocks;
+    QPushButton *generatePSKButton = nullptr;
 };

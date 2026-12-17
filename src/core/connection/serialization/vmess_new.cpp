@@ -5,6 +5,9 @@
 
 #include <QUrl>
 #include <QUrlQuery>
+#include <QRegularExpression>
+
+#define QV_MODULE_NAME "VMessIPCImporter"
 
 namespace Qv2ray::core::connection
 {
@@ -64,9 +67,24 @@ namespace Qv2ray::core::connection
                 int aid;
                 {
                     const auto pswd = url.password();
-                    const auto index = pswd.lastIndexOf("-");
-                    uuid = pswd.mid(0, index);
-                    aid = pswd.right(pswd.length() - index - 1).toInt();
+                    // Current links only carry the UUID in the password part.
+                    // Older Qv2ray links appended "-<alterId>"; accept those for
+                    // import but normalise alterId to VMess AEAD's value (0).
+                    static const QRegularExpression legacyUuidSuffix(
+                        QStringLiteral("^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})-(\\d+)$"));
+                    const auto legacyMatch = legacyUuidSuffix.match(pswd);
+                    if (legacyMatch.hasMatch())
+                    {
+                        uuid = legacyMatch.captured(1);
+                        aid = legacyMatch.captured(2).toInt();
+                        LOG("VMess link uses deprecated alterId " + QString::number(aid) + ", normalising to 0 (VMess AEAD).");
+                    }
+                    else
+                    {
+                        uuid = pswd;
+                        aid = 0;
+                    }
+                    aid = 0;
                 }
                 server.address = host;
                 server.port = port;
@@ -204,7 +222,9 @@ namespace Qv2ray::core::connection
             }
             url.setPath("/");
             url.setScheme("vmess");
-            url.setPassword(server.users.first().id + "-" + QSTRN(server.users.first().alterId));
+            // VMess AEAD: the share link no longer carries the deprecated
+            // alterId suffix, only the user UUID.
+            url.setPassword(server.users.first().id);
             url.setHost(server.address);
             url.setPort(server.port);
             url.setUserName(protocol);

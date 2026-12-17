@@ -313,10 +313,11 @@ namespace Qv2ray::base::objects
             QList<QString> alpn;
             QList<QString> pinnedPeerCertificateChainSha256;
             QList<CertificateObject> certificates;
+            QString fingerprint;
             JSONSTRUCT_COMPARE(TLSObject, serverName, allowInsecure, enableSessionResumption, disableSystemRoot, alpn,
-                               pinnedPeerCertificateChainSha256, certificates)
+                               pinnedPeerCertificateChainSha256, certificates, fingerprint)
             JSONSTRUCT_REGISTER(TLSObject, F(serverName, allowInsecure, enableSessionResumption, disableSystemRoot, alpn,
-                                             pinnedPeerCertificateChainSha256, certificates))
+                                             pinnedPeerCertificateChainSha256, certificates, fingerprint))
         };
         //
         //
@@ -328,8 +329,78 @@ namespace Qv2ray::base::objects
             bool disableSystemRoot = false;
             QList<QString> alpn;
             QList<CertificateObject> certificates;
-            JSONSTRUCT_COMPARE(XTLSObject, serverName, allowInsecure, enableSessionResumption, disableSystemRoot, alpn, certificates)
-            JSONSTRUCT_REGISTER(XTLSObject, F(serverName, allowInsecure, enableSessionResumption, disableSystemRoot, alpn, certificates))
+            QString fingerprint;
+            JSONSTRUCT_COMPARE(XTLSObject, serverName, allowInsecure, enableSessionResumption, disableSystemRoot, alpn, certificates, fingerprint)
+            JSONSTRUCT_REGISTER(XTLSObject, F(serverName, allowInsecure, enableSessionResumption, disableSystemRoot, alpn, certificates, fingerprint))
+        };
+        //
+        // REALITY
+        struct RealityObject
+        {
+            QString serverName;
+            QString fingerprint;
+            QString publicKey;
+            QString shortId;
+            QString spiderX;
+            QString mldsa65Verify;
+            bool show = false;
+            // Server-side (inbound) REALITY fields.
+            QString dest;
+            int xver = 0;
+            QList<QString> serverNames;
+            QString privateKey;
+            QList<QString> shortIds;
+            int maxTimeDiff = 0;
+            QString minClientVer;
+            QString maxClientVer;
+            QString mldsa65Seed;
+            JSONSTRUCT_COMPARE(RealityObject, serverName, fingerprint, publicKey, shortId, spiderX, mldsa65Verify, show, dest, xver, serverNames,
+                               privateKey, shortIds, maxTimeDiff, minClientVer, maxClientVer, mldsa65Seed)
+            JSONSTRUCT_REGISTER(RealityObject, F(serverName, fingerprint, publicKey, shortId, spiderX, mldsa65Verify, show, dest, xver, serverNames,
+                                                 privateKey, shortIds, maxTimeDiff, minClientVer, maxClientVer, mldsa65Seed))
+        };
+        //
+        // XHTTP / SplitHTTP
+        struct XHTTPObject
+        {
+            QString path = "/";
+            QString host;
+            QString mode = "auto";
+            QMap<QString, QString> headers;
+            QJsonObject extra;
+            JSONSTRUCT_COMPARE(XHTTPObject, path, host, mode, headers, extra)
+            JSONSTRUCT_REGISTER(XHTTPObject, F(path, host, mode, headers, extra))
+        };
+        //
+        // HTTPUpgrade
+        struct HTTPUpgradeObject
+        {
+            QString path = "/";
+            QString host;
+            QMap<QString, QString> headers;
+            JSONSTRUCT_COMPARE(HTTPUpgradeObject, path, host, headers)
+            JSONSTRUCT_REGISTER(HTTPUpgradeObject, F(path, host, headers))
+        };
+        //
+        // Hysteria (Xray supports Hysteria 2; legacy Hysteria 1 URI fields are kept for import/export round-trips)
+        struct HysteriaObject
+        {
+            int version = 2;
+            QString auth;
+            int udpIdleTimeout = 60;
+            QJsonObject masquerade;
+            QString obfs;
+            QString obfsPassword;
+            QString pinSHA256;
+            QString mport;
+            QString protocol;
+            QString peer;
+            QString upmbps;
+            QString downmbps;
+            JSONSTRUCT_COMPARE(HysteriaObject, version, auth, udpIdleTimeout, masquerade, obfs, obfsPassword, pinSHA256, mport,
+                               protocol, peer, upmbps, downmbps)
+            JSONSTRUCT_REGISTER(HysteriaObject, F(version, auth, udpIdleTimeout, masquerade, obfs, obfsPassword, pinSHA256, mport,
+                                                  protocol, peer, upmbps, downmbps))
         };
     } // namespace transfer
     //
@@ -348,10 +419,16 @@ namespace Qv2ray::base::objects
         transfer::DomainSocketObject dsSettings;
         transfer::QuicObject quicSettings;
         transfer::gRPCObject grpcSettings;
+        transfer::RealityObject realitySettings;
+        transfer::XHTTPObject xhttpSettings;
+        transfer::HTTPUpgradeObject httpupgradeSettings;
+        transfer::HysteriaObject hysteriaSettings;
         JSONSTRUCT_COMPARE(StreamSettingsObject, network, security, sockopt, //
-                           tcpSettings, tlsSettings, xtlsSettings, kcpSettings, wsSettings, httpSettings, dsSettings, quicSettings, grpcSettings)
+                           tcpSettings, tlsSettings, xtlsSettings, kcpSettings, wsSettings, httpSettings, dsSettings, quicSettings, grpcSettings,
+                           realitySettings, xhttpSettings, httpupgradeSettings, hysteriaSettings)
         JSONSTRUCT_REGISTER(StreamSettingsObject, F(network, security, sockopt),
-                            F(tcpSettings, tlsSettings, xtlsSettings, kcpSettings, wsSettings, httpSettings, dsSettings, quicSettings, grpcSettings))
+                            F(tcpSettings, tlsSettings, xtlsSettings, kcpSettings, wsSettings, httpSettings, dsSettings, quicSettings, grpcSettings,
+                              realitySettings, xhttpSettings, httpupgradeSettings, hysteriaSettings))
     };
 
     struct FakeDNSObject
@@ -397,6 +474,25 @@ namespace Qv2ray::base::objects
             int port;
             JSONSTRUCT_COMPARE(ShadowSocksServerObject, address, method, password)
             JSONSTRUCT_REGISTER(ShadowSocksServerObject, F(address, port, method, password))
+        };
+        //
+        // VLESS Server
+        struct VLESSServerObject
+        {
+            struct UserObject
+            {
+                QString id;
+                QString encryption = "none";
+                QString flow;
+                JSONSTRUCT_COMPARE(UserObject, id, encryption, flow)
+                JSONSTRUCT_REGISTER(UserObject, F(id, encryption, flow))
+            };
+
+            QString address;
+            int port = 0;
+            QList<UserObject> users;
+            JSONSTRUCT_COMPARE(VLESSServerObject, address, port, users)
+            JSONSTRUCT_REGISTER(VLESSServerObject, F(address, port, users))
         };
     } // namespace protocol
 } // namespace Qv2ray::base::objects

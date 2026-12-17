@@ -5,6 +5,14 @@
 
 namespace Qv2ray::components::latency
 {
+    bool IsDirectLatencyTestSupported(const QString &protocol, const QString &transport)
+    {
+        const auto normalizedProtocol = protocol.trimmed().toLower();
+        const auto normalizedTransport = transport.trimmed().toLower();
+        return normalizedProtocol != "hysteria" && normalizedProtocol != "hysteria2" && normalizedProtocol != "hy2" && //
+               normalizedTransport != "hysteria" && normalizedTransport != "hysteria2" && normalizedTransport != "hy2";
+    }
+
     LatencyTestHost::LatencyTestHost(const int defaultCount, QObject *parent) : QObject(parent)
     {
         qRegisterMetaType<ConnectionId>();

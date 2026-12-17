@@ -1,4 +1,5 @@
 #pragma once
+#include "base/models/ConnectionViewState.hpp"
 #include "ui/common/LogHighlighter.hpp"
 #include "ui/common/QvMessageBus.hpp"
 #include "ui/common/speedchart/speedwidget.hpp"
@@ -12,6 +13,7 @@
 #include <QMainWindow>
 #include <QMenu>
 #include <QSet>
+#include <QTimer>
 
 namespace Qv2rayPlugin
 {
@@ -44,7 +46,6 @@ class MainWindow
     void on_importConfigButton_clicked();
     void on_subsButton_clicked();
     //
-    void on_connectionFilterTxt_textEdited(const QString &arg1);
     void on_locateBtn_clicked();
     //
     void on_chartVisibilityBtn_clicked();
@@ -91,6 +92,15 @@ class MainWindow
     void OnVCoreLogAvailable(const ConnectionGroupPair &id, const QString &log);
     //
     void SortConnectionList(ConnectionInfoRole byCol, bool asending);
+    void SortConnectionList(Qv2ray::base::view_state::ConnectionSortField field, bool ascending);
+    void SetConnectionFilterMode(Qv2ray::base::view_state::ConnectionFilterMode mode);
+    void OnFilterTextChanged(const QString &text);
+    void UpdateConnectionViewActionIcons();
+    void UpdateCollapseGroupsButton();
+    Qv2ray::base::view_state::ConnectionViewState CaptureViewState() const;
+    void RestoreViewState(const QJsonObject &object);
+    void ScheduleUiStateSave();
+    void FlushUiStateSave();
     //
     void ReloadRecentConnectionList();
     void OnRecentConnectionsMenuReadyToShow();
@@ -113,6 +123,8 @@ class MainWindow
     void keyReleaseEvent(QKeyEvent *e) override;
     void closeEvent(QCloseEvent *) override;
     void changeEvent(QEvent *e) override;
+    void moveEvent(QMoveEvent *e) override;
+    void resizeEvent(QResizeEvent *e) override;
 
   private:
     // Charts
@@ -125,6 +137,7 @@ class MainWindow
     QMenu *tray_RootMenu = new QMenu(this);
     QMenu *tray_RecentConnectionsMenu = new QMenu(this);
     QMenu *sortMenu = new QMenu(this);
+    QMenu *filterMenu = new QMenu(this);
     QMenu *logRCM_Menu = new QMenu(this);
     QMenu *connectionListRCM_Menu = new QMenu(this);
     QMenu *graphWidgetMenu = new QMenu(this);
@@ -157,6 +170,9 @@ class MainWindow
     DECL_ACTION(sortMenu, sortAction_SortByPing_Dsc);
     DECL_ACTION(sortMenu, sortAction_SortByData_Asc);
     DECL_ACTION(sortMenu, sortAction_SortByData_Dsc);
+    DECL_ACTION(filterMenu, filterAction_ShowAll);
+    DECL_ACTION(filterMenu, filterAction_ShowConnected);
+    DECL_ACTION(filterMenu, filterAction_ShowDisconnected);
     DECL_ACTION(graphWidgetMenu, action_RCM_CopyGraph);
     DECL_ACTION(logRCM_Menu, action_RCM_SwitchCoreLog);
     DECL_ACTION(logRCM_Menu, action_RCM_SwitchQv2rayLog);
@@ -171,6 +187,11 @@ class MainWindow
     bool qvLogAutoScoll = true;
     bool tray_SystemProxyEnabled = false;
     QSet<QString> tray_TestingConnectionIds;
+    Qv2ray::base::view_state::ConnectionSortField currentSortField = Qv2ray::base::view_state::ConnectionSortField::Name;
+    bool currentSortAscending = true;
+    Qv2ray::base::view_state::ConnectionFilterMode currentFilterMode = Qv2ray::base::view_state::ConnectionFilterMode::All;
+    bool restoringUiState = false;
+    QTimer *uiStateSaveTimer = nullptr;
     //
     ConnectionGroupPair lastConnected;
     void MWSetSystemProxy();

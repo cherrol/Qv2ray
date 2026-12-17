@@ -235,6 +235,76 @@ TEST_CASE("Vision configs are normalized for modern Xray", "[KernelCore][Config]
         const auto v2rayTls = v2rayRoot["outbounds"].toArray().at(0).toObject()["streamSettings"].toObject()["tlsSettings"].toObject();
         REQUIRE(v2rayTls["allowInsecure"].toBool());
     }
+
+    SECTION("legacy Hysteria allowInsecure uses the profile certificate pin")
+    {
+        auto root = JsonFromString(QString::fromUtf8(R"JSON({
+            "outbounds": [{
+                "tag": "PROXY", "protocol": "hysteria",
+                "settings": { "address": "edge.example.net", "port": 25300, "version": 2 },
+                "streamSettings": {
+                    "network": "hysteria", "security": "tls",
+                    "tlsSettings": { "serverName": "front.example.com", "allowInsecure": true },
+                    "hysteriaSettings": {
+                        "version": 2, "auth": "secret-example",
+                        "pinSHA256": "9D:DC:CD:14:BB:93:81:EA:9C:48:C8:7B:83:D2:24:5F:D5:1A:49:CF:A8:9A:7C:45:1C:42:35:0D:1D:0F:85:5E"
+                    }
+                }
+            }]
+        })JSON"));
+        REQUIRE(NormalizeConfigForCore(root, CORE_XRAY));
+        const auto stream = root["outbounds"].toArray().at(0).toObject()["streamSettings"].toObject();
+        const auto tls = stream["tlsSettings"].toObject();
+        REQUIRE_FALSE(tls["allowInsecure"].toBool());
+        REQUIRE(tls["serverName"].toString() == "front.example.com");
+        REQUIRE(tls["pinnedPeerCertSha256"].toString() == "9ddccd14bb9381ea9c48c87b83d2245fd51a49cfa89a7c451c42350d1d0f855e");
+        REQUIRE_FALSE(tls.contains("verifyPeerCertByName"));
+        REQUIRE(stream["hysteriaSettings"].toObject()["pinSHA256"].toString().size() == 95);
+    }
+
+    SECTION("allowInsecure without a pin verifies the certificate by server address")
+    {
+        auto root = JsonFromString(QString::fromUtf8(R"JSON({
+            "outbounds": [{
+                "tag": "PROXY", "protocol": "vless",
+                "settings": { "vnext": [ {
+                    "address": "edge.example.net", "port": 443,
+                    "users": [ { "id": "11111111-1111-1111-1111-111111111111", "encryption": "none" } ]
+                } ] },
+                "streamSettings": {
+                    "network": "tcp", "security": "tls",
+                    "tlsSettings": { "serverName": "front.example.com", "allowInsecure": true }
+                }
+            }]
+        })JSON"));
+        REQUIRE(NormalizeConfigForCore(root, CORE_XRAY));
+        const auto tls = root["outbounds"].toArray().at(0).toObject()["streamSettings"].toObject()["tlsSettings"].toObject();
+        REQUIRE_FALSE(tls["allowInsecure"].toBool());
+        REQUIRE(tls["serverName"].toString() == "front.example.com");
+        REQUIRE(tls["verifyPeerCertByName"].toString() == "edge.example.net");
+        REQUIRE_FALSE(tls.contains("pinnedPeerCertSha256"));
+    }
+
+    SECTION("an invalid Hysteria pin is ignored and falls back to certificate name verification")
+    {
+        auto root = JsonFromString(QString::fromUtf8(R"JSON({
+            "outbounds": [{
+                "tag": "PROXY", "protocol": "hysteria",
+                "settings": { "address": "edge.example.net", "port": 25300, "version": 2 },
+                "streamSettings": {
+                    "network": "hysteria", "security": "tls",
+                    "tlsSettings": { "serverName": "front.example.com", "allowInsecure": true },
+                    "hysteriaSettings": { "version": 2, "auth": "secret-example", "pinSHA256": "not-a-sha256" }
+                }
+            }]
+        })JSON"));
+        REQUIRE(NormalizeConfigForCore(root, CORE_XRAY));
+        const auto tls = root["outbounds"].toArray().at(0).toObject()["streamSettings"].toObject()["tlsSettings"].toObject();
+        REQUIRE_FALSE(tls["allowInsecure"].toBool());
+        REQUIRE(tls["serverName"].toString() == "front.example.com");
+        REQUIRE(tls["verifyPeerCertByName"].toString() == "edge.example.net");
+        REQUIRE_FALSE(tls.contains("pinnedPeerCertSha256"));
+    }
 }
 
 TEST_CASE("Legacy kernel settings migrate to the matching core dialect", "[KernelCore][Migration]")

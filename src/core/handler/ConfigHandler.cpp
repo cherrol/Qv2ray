@@ -58,6 +58,12 @@ namespace Qv2ray::core::handler
             {
                 const auto connectionFilePath = QV2RAY_CONNECTIONS_DIR + id.toString() + QV2RAY_CONFIG_FILE_EXTENSION;
                 connectionRootCache[id] = CONFIGROOT(JsonFromString(StringFromFile(connectionFilePath)));
+                // Older builds persisted TCP/ICMP failures for Hysteria profiles.
+                // Such probes cannot reach a UDP/QUIC endpoint, so do not keep
+                // presenting the misleading "Error" state after upgrading.
+                if (!p_IsDirectLatencyTestSupported(id) && (connections[id].latency == LATENCY_TEST_VALUE_ERROR ||
+                                                             connections[id].latency == LATENCY_TEST_VALUE_UNSUPPORTED))
+                    connections[id].latency = LATENCY_TEST_VALUE_NODATA;
                 DEBUG("Loaded connection id: " + id.toString() + " into cache.");
             }
         }
@@ -79,6 +85,20 @@ namespace Qv2ray::core::handler
         //
         pingHelper = new LatencyTestHost(5, this);
         connect(pingHelper, &LatencyTestHost::OnLatencyTestCompleted, this, &QvConfigHandler::p_OnLatencyDataArrived);
+        // A Hysteria/QUIC handshake plus a real HTTPS request can take several
+        // seconds on a high-latency relay; do not report a usable slow node as
+        // failed before the core has had time to complete the request.
+        // A few independent workers keep a whole-group test responsive while
+        // isolating each temporary Xray process from every other probe.
+        constexpr int proxyProbeWorkers = 4;
+        for (int i = 0; i < proxyProbeWorkers; i++)
+        {
+            auto *tester = new Qv2ray::components::latency::ProxyLatencyTester(8000, this);
+            connect(tester, &Qv2ray::components::latency::ProxyLatencyTester::resultReady, this,
+                    &QvConfigHandler::p_OnProxyLatencyResult);
+            tester->start();
+            proxyLatencyTesters.append(tester);
+        }
         //
         // Save per 1 hour.
         saveTimerId = startTimer(1 * 60 * 60 * 1000);
@@ -125,26 +145,96 @@ namespace Qv2ray::core::handler
 
     void QvConfigHandler::StartLatencyTest()
     {
+        QList<ConnectionId> directTestConnections;
         for (const auto &connection : connections.keys())
         {
-            emit OnLatencyTestStarted(connection);
+            if (p_IsDirectLatencyTestSupported(connection))
+            {
+                emit OnLatencyTestStarted(connection);
+                directTestConnections.append(connection);
+            }
+            else
+            {
+                if (!p_TryQueueProxyLatencyTest(connection))
+                    p_ReportUnsupportedLatency(connection);
+            }
         }
-        pingHelper->TestLatency(connections.keys(), GlobalConfig.networkConfig.latencyTestingMethod);
+        if (!directTestConnections.isEmpty())
+            pingHelper->TestLatency(directTestConnections, GlobalConfig.networkConfig.latencyTestingMethod);
     }
 
     void QvConfigHandler::StartLatencyTest(const GroupId &id)
     {
+        QList<ConnectionId> directTestConnections;
         for (const auto &connection : groups[id].connections)
         {
-            emit OnLatencyTestStarted(connection);
+            if (p_IsDirectLatencyTestSupported(connection))
+            {
+                emit OnLatencyTestStarted(connection);
+                directTestConnections.append(connection);
+            }
+            else
+            {
+                if (!p_TryQueueProxyLatencyTest(connection))
+                    p_ReportUnsupportedLatency(connection);
+            }
         }
-        pingHelper->TestLatency(groups[id].connections, GlobalConfig.networkConfig.latencyTestingMethod);
+        if (!directTestConnections.isEmpty())
+            pingHelper->TestLatency(directTestConnections, GlobalConfig.networkConfig.latencyTestingMethod);
     }
 
     void QvConfigHandler::StartLatencyTest(const ConnectionId &id, Qv2rayLatencyTestingMethod method)
     {
+        if (method != REALPING && !p_IsDirectLatencyTestSupported(id))
+        {
+            if (!p_TryQueueProxyLatencyTest(id))
+                p_ReportUnsupportedLatency(id);
+            return;
+        }
         emit OnLatencyTestStarted(id);
         pingHelper->TestLatency(id, method);
+    }
+
+    bool QvConfigHandler::p_IsDirectLatencyTestSupported(const ConnectionId &id) const
+    {
+        const auto iterator = connectionRootCache.constFind(id);
+        if (iterator == connectionRootCache.constEnd())
+            return true;
+        const auto outbounds = iterator->value(QStringLiteral("outbounds")).toArray();
+        if (outbounds.isEmpty())
+            return true;
+        const auto outbound = outbounds.first().toObject();
+        const auto transport = outbound.value(QStringLiteral("streamSettings")).toObject().value(QStringLiteral("network")).toString();
+        return Qv2ray::components::latency::IsDirectLatencyTestSupported(outbound.value(QStringLiteral("protocol")).toString(), transport);
+    }
+
+    bool QvConfigHandler::p_TryQueueProxyLatencyTest(const ConnectionId &id)
+    {
+        if (!IsValidId(id) || proxyLatencyTesters.isEmpty() || !IsXrayCore(GlobalConfig.kernelConfig.coreType))
+            return false;
+        const auto idString = id.toString();
+        for (const auto *tester : proxyLatencyTesters)
+        {
+            // Already queued or in flight on one of the workers.
+            if (tester->isPending(idString))
+                return true;
+        }
+        CONFIGROOT fullConfig = RouteManager->GenerateFinalConfig(CONFIGROOT(connectionRootCache.value(id)), NullRoutingId, false);
+        if (!proxyLatencyTesters.first()->isCandidateConfig(fullConfig))
+            return false;
+        auto *selected = *std::min_element(proxyLatencyTesters.begin(), proxyLatencyTesters.end(),
+                                           [](const auto *left, const auto *right) { return left->pendingCount() < right->pendingCount(); });
+        if (!selected->enqueue(idString, fullConfig))
+            return false;
+        emit OnLatencyTestStarted(id);
+        return true;
+    }
+
+    void QvConfigHandler::p_ReportUnsupportedLatency(const ConnectionId &id)
+    {
+        CheckValidId(id, nothing);
+        connections[id].latency = LATENCY_TEST_VALUE_UNSUPPORTED;
+        emit OnLatencyTestFinished(id, static_cast<int>(LATENCY_TEST_VALUE_UNSUPPORTED));
     }
 
     const QList<GroupId> QvConfigHandler::Subscriptions() const
@@ -351,6 +441,12 @@ namespace Qv2ray::core::handler
     QvConfigHandler::~QvConfigHandler()
     {
         LOG("Triggering save settings from destructor");
+        // Deliver the cancellation to every worker before waiting on any one
+        // of them, so shutdown does not wait for unrelated probes in sequence.
+        for (auto *tester : proxyLatencyTesters)
+            tester->stop();
+        qDeleteAll(proxyLatencyTesters);
+        proxyLatencyTesters.clear();
         delete kernelHandler;
         SaveConnectionConfig();
     }
@@ -366,6 +462,18 @@ namespace Qv2ray::core::handler
         CheckValidId(id, nothing);
         connections[id].latency = result.avg;
         emit OnLatencyTestFinished(id, result.avg);
+    }
+
+    void QvConfigHandler::p_OnProxyLatencyResult(const QString &id, int latency)
+    {
+        for (auto *tester : proxyLatencyTesters)
+            tester->forget(id);
+        const ConnectionId connectionId{ id };
+        if (!IsValidId(connectionId))
+            return;
+        connections[connectionId].latency = latency;
+        DEBUG("End-to-end latency for " + id + ": " + QString::number(latency));
+        emit OnLatencyTestFinished(connectionId, latency);
     }
 
     bool QvConfigHandler::UpdateConnection(const ConnectionId &id, const CONFIGROOT &root, bool skipRestart)
@@ -643,7 +751,10 @@ namespace Qv2ray::core::handler
             for (const auto &conn : groups[id].connections)
             {
                 nameMap.insert(GetDisplayName(conn), conn);
-                const auto &&[protocol, host, port] = GetConnectionInfo(conn);
+                const auto &connInfo = GetConnectionInfo(conn);
+                const auto &protocol = connInfo.protocol;
+                const auto &host = connInfo.address;
+                const int port = connInfo.port;
                 if (port != 0)
                 {
                     typeMap.insert({ protocol, host, port }, conn);
@@ -727,7 +838,10 @@ namespace Qv2ray::core::handler
             const auto &_alias = config.first;
             // Should not have complex connection we assume.
             bool canGetOutboundData = false;
-            const auto &&[protocol, host, port] = GetConnectionInfo(config.second, &canGetOutboundData);
+            const auto &connInfo = GetConnectionInfo(config.second, &canGetOutboundData);
+            const auto &protocol = connInfo.protocol;
+            const auto &host = connInfo.address;
+            const int port = connInfo.port;
             const auto outboundData = std::make_tuple(protocol, host, port);
             //
             // ====================================================================================== Begin guessing new ConnectionId

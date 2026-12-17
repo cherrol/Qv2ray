@@ -21,6 +21,7 @@ namespace Qv2ray
         MessageOpt MessageBoxAsk(QWidget *parent, const QString &title, const QString &text, const QList<MessageOpt> &buttons) override;
         void ShowTrayMessage(const QString &m, int msecs = 10000);
         void OpenURL(const QString &url) override;
+        bool PersistUIStates();
 
         inline QSystemTrayIcon **GetTrayIcon()
         {

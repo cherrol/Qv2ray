@@ -238,6 +238,14 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <source>Unsupported</source>
+        <translation>Unsupported</translation>
+    </message>
+    <message>
+        <source>Hysteria uses UDP/QUIC, so a direct TCP or ICMP latency test cannot reach it. Connect this profile first, then run Real Latency Test.</source>
+        <translation>Hysteria uses UDP/QUIC, so a direct TCP or ICMP latency test cannot reach it. Connect this profile first, then run Real Latency Test.</translation>
+    </message>
+    <message>
         <source>connection</source>
         <translation type="unfinished"></translation>
     </message>

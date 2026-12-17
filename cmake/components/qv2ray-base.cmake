@@ -10,6 +10,7 @@ set(QV2RAY_BASE_SOURCES
     ${CMAKE_SOURCE_DIR}/src/ui/Qv2rayPlatformApplication.hpp
     #
     ${QV2RAY_BASEDIR_BASE}/JsonHelpers.hpp
+    ${QV2RAY_BASEDIR_BASE}/models/ConnectionViewState.hpp
     ${QV2RAY_BASEDIR_BASE}/models/CoreObjectModels.hpp
     ${QV2RAY_BASEDIR_BASE}/models/QvComplexConfigModels.hpp
     ${QV2RAY_BASEDIR_BASE}/models/QvConfigIdentifier.hpp
@@ -43,6 +44,8 @@ set(QV2RAY_BASE_SOURCES
     ${QV2RAY_BASEDIR_COMPONENTS}/latency/TCPing.hpp
     ${QV2RAY_BASEDIR_COMPONENTS}/latency/RealPing.cpp
     ${QV2RAY_BASEDIR_COMPONENTS}/latency/RealPing.hpp
+    ${QV2RAY_BASEDIR_COMPONENTS}/latency/ProxyLatencyTester.cpp
+    ${QV2RAY_BASEDIR_COMPONENTS}/latency/ProxyLatencyTester.hpp
     ${QV2RAY_BASEDIR_COMPONENTS}/latency/DNSBase.hpp
     ${QV2RAY_BASEDIR_COMPONENTS}/latency/win/ICMPPing.cpp
     ${QV2RAY_BASEDIR_COMPONENTS}/latency/win/ICMPPing.hpp
@@ -83,6 +86,7 @@ set(QV2RAY_BASE_SOURCES
     ${QV2RAY_BASEDIR_CORE}/connection/serialization/vmess.cpp
     ${QV2RAY_BASEDIR_CORE}/connection/serialization/vmess_new.cpp
     ${QV2RAY_BASEDIR_CORE}/connection/serialization/vless.cpp
+    ${QV2RAY_BASEDIR_CORE}/connection/serialization/hysteria.cpp
     #
     ${QV2RAY_BASEDIR_CORE}/CoreUtils.cpp
     ${QV2RAY_BASEDIR_CORE}/CoreUtils.hpp
