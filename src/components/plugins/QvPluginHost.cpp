@@ -1,46 +1,61 @@
 #include "QvPluginHost.hpp"
 
-#include "base/Qv2rayBase.hpp"
-#include "base/Qv2rayLog.hpp"
+#include "3rdparty/QJsonStruct/QJsonIO.hpp"
+#include "core/CoreUtils.hpp"
 #include "core/settings/SettingsBackend.hpp"
 #include "utils/QvHelpers.hpp"
 
-#include <QFile>
-#include <QFileInfo>
+#include <QDir>
 #include <QPluginLoader>
 
 #define QV_MODULE_NAME "PluginHost"
+
 namespace
 {
-    // A plugin is native code: never load it from a location that other users can
-    // modify, and do not follow symlinks out of the configured plugin directory.
-    bool IsPluginLocationTrusted(const QString &pluginPath, const QString &pluginDirPath)
+    using namespace Qv2rayPlugin;
+    QJsonObject LegacyOutbound(const QString &protocol, const IOConnectionSettings &settings, const QString &tag = QStringLiteral("proxy"))
     {
-        const QFileInfo info(pluginPath);
-        if (!info.exists() || !info.isFile() || !info.isReadable())
-            return false;
+        QJsonObject out;
+        out["tag"] = tag;
+        out["protocol"] = protocol;
+        out["settings"] = settings.protocolSettings.toJson();
+        const auto stream = settings.streamSettings.toJson();
+        if (!stream.isEmpty())
+            out["streamSettings"] = stream;
+        const auto mux = settings.muxSettings.toJson();
+        if (!mux.isEmpty())
+            out["mux"] = mux;
+        return out;
+    }
 
-#ifdef Q_OS_UNIX
-        const auto permissions = info.permissions();
-        if (permissions.testFlag(QFileDevice::WriteGroup) || permissions.testFlag(QFileDevice::WriteOther))
+    IOConnectionSettings Envelope(const QString &protocol, const QJsonObject &settings, const QJsonObject &stream)
+    {
+        IOConnectionSettings result;
+        result.protocol = protocol;
+        result.protocolSettings = IOProtocolSettings(settings);
+        result.streamSettings = IOStreamSettings(stream);
+        const auto servers = QJsonIO::GetValue(settings, protocol == "vmess" || protocol == "vless" ? "vnext" : "servers").toArray();
+        if (!servers.isEmpty())
         {
-            LOG("Refusing to load a group/world-writable plugin: " + pluginPath);
-            return false;
+            result.address = QJsonIO::GetValue(servers.first().toObject(), "address").toString();
+            result.port = QJsonIO::GetValue(servers.first().toObject(), "port").toInt();
         }
-#endif
+        else
+        {
+            result.address = QJsonIO::GetValue(settings, "address").toString();
+            result.port = QJsonIO::GetValue(settings, "port").toInt();
+        }
+        return result;
+    }
 
-        const auto canonicalDir = QFileInfo(pluginDirPath).canonicalFilePath();
-        const auto canonicalFile = info.canonicalFilePath();
-        if (!canonicalDir.isEmpty() && !canonicalFile.isEmpty())
-        {
-            const auto canonicalDirPrefix = canonicalDir.endsWith('/') ? canonicalDir : canonicalDir + '/';
-            if (!canonicalFile.startsWith(canonicalDirPrefix))
-            {
-                LOG("Refusing to load a plugin that resolves outside its plugin directory: " + pluginPath);
-                return false;
-            }
-        }
-        return true;
+    std::shared_ptr<Qv2rayPlugin::Outbound::IOutboundProcessor> OutboundProcessor(const QvPluginInfo &info, const QString &protocol)
+    {
+        if (!info.isLoaded || !info.metadata.Components.contains(COMPONENT_OUTBOUND_HANDLER))
+            return {};
+        auto processor = info.pluginInterface->OutboundHandler();
+        if (!processor || !processor->SupportedProtocols().contains(protocol))
+            return {};
+        return processor;
     }
 } // namespace
 
@@ -51,9 +66,7 @@ namespace Qv2ray::components::plugins
         if (!QvCoreApplication->StartupArguments.noPlugins)
         {
             if (auto dir = QDir(QV2RAY_PLUGIN_SETTINGS_DIR); !dir.exists())
-            {
                 dir.mkpath(QV2RAY_PLUGIN_SETTINGS_DIR);
-            }
             initializePluginHost();
         }
         else
@@ -65,108 +78,73 @@ namespace Qv2ray::components::plugins
     int QvPluginHost::refreshPluginList()
     {
         clearPlugins();
-        LOG("Reloading plugin list");
+        LOG("Loading interface v5 plugins");
+        QList<QObject *> candidates = QPluginLoader::staticInstances();
         for (const auto &pluginDirPath : QvCoreApplication->GetAssetsPaths("plugins"))
         {
-            const QStringList entries = QDir(pluginDirPath).entryList(QDir::Files);
-            for (const auto &fileName : entries)
+            const QDir dir(pluginDirPath);
+            for (const auto &fileName : dir.entryList(QDir::Files))
             {
                 if (!fileName.endsWith(QV2RAY_LIBRARY_SUFFIX))
-                {
-                    DEBUG("Skipping: " + fileName + " in: " + pluginDirPath);
                     continue;
-                }
-                DEBUG("Loading plugin: " + fileName + " from: " + pluginDirPath);
-                //
-                QvPluginInfo info;
-                auto pluginFullPath = QDir(pluginDirPath).absoluteFilePath(fileName);
-                if (!IsPluginLocationTrusted(pluginFullPath, pluginDirPath))
+                auto *loader = new QPluginLoader(dir.absoluteFilePath(fileName), this);
+                if (QObject *instance = loader->instance())
+                    candidates.append(instance);
+                else
                 {
-                    LOG("Skipped an untrusted plugin file: " + pluginFullPath);
-                    continue;
+                    LOG(loader->errorString());
+                    loader->deleteLater();
                 }
-                info.libraryPath = pluginFullPath;
-                info.pluginLoader = new QPluginLoader(pluginFullPath, this);
-                // auto meta = pluginLoader.metaData();
-                // You should not call "delete" on this object, it's handled by the QPluginLoader
-                QObject *plugin = info.pluginLoader->instance();
-                if (plugin == nullptr)
-                {
-                    const auto errMessage = info.pluginLoader->errorString();
-                    LOG(errMessage);
-                    QvMessageBoxWarn(nullptr, tr("Failed to load plugin"), errMessage);
-                    continue;
-                }
-                info.pluginInterface = qobject_cast<Qv2rayInterface *>(plugin);
-                if (info.pluginInterface == nullptr)
-                {
-                    LOG("Failed to cast from QObject to Qv2rayPluginInterface");
-                    info.pluginLoader->unload();
-                    continue;
-                }
-
-                if (info.pluginInterface->QvPluginInterfaceVersion != QV2RAY_PLUGIN_INTERFACE_VERSION)
-                {
-                    // The plugin was built for a not-compactable version of Qv2ray. Don't load the plugin by default.
-                    LOG(info.libraryPath + " is built with an older Interface, ignoring");
-                    QvMessageBoxWarn(nullptr, tr("Cannot load plugin"),
-                                     tr("The plugin cannot be loaded: ") + NEWLINE + info.libraryPath + NEWLINE NEWLINE +
-                                         tr("This plugin was built against a different version of the Plugin Interface.") + NEWLINE +
-                                         tr("Please contact the plugin provider or report the issue to Qv2ray Workgroup."));
-                    info.pluginLoader->unload();
-                    continue;
-                }
-                info.metadata = info.pluginInterface->GetMetadata();
-                if (plugins.contains(info.metadata.InternalName))
-                {
-                    LOG("Found another plugin with the same internal name: " + info.metadata.InternalName + ". Skipped");
-                    continue;
-                }
-                connect(plugin, SIGNAL(PluginLog(const QString &)), this, SLOT(QvPluginLog(const QString &)));
-                connect(plugin, SIGNAL(PluginErrorMessageBox(const QString &, const QString &)), this,
-                        SLOT(QvPluginMessageBox(const QString &, const QString &)));
-                LOG("Loaded plugin: \"" + info.metadata.Name + "\" made by: \"" + info.metadata.Author + "\"");
-                plugins.insert(info.metadata.InternalName, info);
             }
+        }
+        for (QObject *object : candidates)
+        {
+            auto *interface = qobject_cast<Qv2rayInterfaceImpl *>(object);
+            if (!interface)
+                continue;
+            QvPluginInfo info;
+            info.pluginObject = object;
+            info.pluginInterface = interface;
+            info.metadata = interface->GetMetadata();
+            info.libraryPath = QStringLiteral("[STATIC]");
+            const auto internalName = info.metadata.InternalID.toString();
+            if (plugins.contains(internalName))
+                continue;
+            connect(object, SIGNAL(PluginLog(QString)), this, SLOT(QvPluginLog(QString)));
+            connect(object, SIGNAL(PluginErrorMessageBox(QString, QString)), this, SLOT(QvPluginMessageBox(QString, QString)));
+            plugins.insert(internalName, info);
+            LOG("Loaded plugin: \"" + info.metadata.Name + "\" made by: \"" + info.metadata.Author + "\"");
         }
         return plugins.count();
     }
 
     void QvPluginHost::QvPluginLog(const QString &log)
     {
-        auto _sender = sender();
-        if (auto _interface = qobject_cast<Qv2rayInterface *>(_sender); _interface)
-        {
-            LOG(_interface->GetMetadata().InternalName, log);
-        }
+        if (auto *interface = qobject_cast<Qv2rayInterfaceImpl *>(sender()))
+            LOG(interface->GetMetadata().InternalID.toString(), log);
         else
-        {
             LOG("UNKNOWN CLIENT: " + log);
-        }
     }
 
     void QvPluginHost::QvPluginMessageBox(const QString &title, const QString &message)
     {
-        const auto _sender = sender();
-        const auto _interface = qobject_cast<Qv2rayInterface *>(_sender);
-        if (_interface)
-            QvMessageBoxWarn(nullptr, _interface->GetMetadata().Name + " - " + title, message);
+        if (auto *interface = qobject_cast<Qv2rayInterfaceImpl *>(sender()))
+            QvMessageBoxWarn(nullptr, interface->GetMetadata().Name + " - " + title, message);
         else
             QvMessageBoxWarn(nullptr, "Unknown Plugin - " + title, message);
     }
 
     bool QvPluginHost::GetPluginEnabled(const QString &internalName) const
     {
-        return GlobalConfig.pluginConfig.pluginStates[internalName];
+        return GlobalConfig.pluginConfig.pluginStates.value(internalName, true);
     }
 
     void QvPluginHost::SetPluginEnabled(const QString &internalName, bool isEnabled)
     {
         LOG("Set plugin: \"" + internalName + "\" enable state: " + (isEnabled ? "true" : "false"));
         GlobalConfig.pluginConfig.pluginStates[internalName] = isEnabled;
-        if (isEnabled && !plugins[internalName].isLoaded)
+        if (isEnabled && plugins.contains(internalName) && !plugins[internalName].isLoaded)
         {
-            // Load plugin if it haven't been loaded.
             initializePlugin(internalName);
             QvMessageBoxInfo(nullptr, tr("Enabling a plugin"), tr("The plugin will become fully functional after restarting Qv2ray."));
         }
@@ -175,58 +153,48 @@ namespace Qv2ray::components::plugins
     void QvPluginHost::initializePluginHost()
     {
         refreshPluginList();
-        for (auto &plugin : plugins.keys())
-        {
-            initializePlugin(plugin);
-        }
+        for (const auto &name : plugins.keys())
+            initializePlugin(name);
     }
 
     void QvPluginHost::clearPlugins()
     {
-        for (auto &&plugin : plugins)
-        {
-            DEBUG("Unloading: \"" + plugin.metadata.Name + "\"");
-            plugin.pluginLoader->unload();
-            plugin.pluginLoader->deleteLater();
-        }
         plugins.clear();
     }
+
     bool QvPluginHost::initializePlugin(const QString &internalName)
     {
-        const auto &plugin = plugins[internalName];
-        if (plugin.isLoaded)
-        {
-            LOG("The plugin: \"" + internalName + "\" has already been loaded.");
-            return true;
-        }
-        if (!GlobalConfig.pluginConfig.pluginStates.contains(internalName))
-        {
-            // If not contained, default to enabled.
-            GlobalConfig.pluginConfig.pluginStates[internalName] = true;
-        }
-        // If the plugin is disabled
-        if (!GlobalConfig.pluginConfig.pluginStates[internalName])
-        {
-            LOG("Cannot load a plugin that's been disabled.");
+        if (!plugins.contains(internalName))
             return false;
-        }
+        auto &info = plugins[internalName];
+        if (info.isLoaded)
+            return true;
+        if (!GlobalConfig.pluginConfig.pluginStates.contains(internalName))
+            GlobalConfig.pluginConfig.pluginStates[internalName] = true;
+        if (!GlobalConfig.pluginConfig.pluginStates[internalName])
+            return false;
+        info.isLoaded = info.pluginInterface->InitializePlugin();
+        return info.isLoaded;
+    }
 
-        auto conf = JsonFromString(StringFromFile(QV2RAY_PLUGIN_SETTINGS_DIR + internalName + ".conf"));
-        plugins[internalName].pluginInterface->InitializePlugin(QV2RAY_PLUGIN_SETTINGS_DIR + internalName + "/", conf);
-        plugins[internalName].isLoaded = true;
-        return true;
+    bool QvPluginHost::UpdatePluginSettings(const QString &internalName, const QJsonObject &settings, bool notify) const
+    {
+        if (!plugins.contains(internalName) || !plugins.value(internalName).isLoaded)
+            return false;
+        auto *object = plugins.value(internalName).pluginObject;
+        bool ok = QMetaObject::invokeMethod(object, "UpdatePluginSettings", Qt::DirectConnection, Q_ARG(QJsonObject, settings));
+        if (ok && notify)
+            ok = QMetaObject::invokeMethod(object, "SettingsUpdated", Qt::DirectConnection);
+        return ok;
     }
 
     void QvPluginHost::SavePluginSettings() const
     {
         for (const auto &name : plugins.keys())
         {
-            if (plugins[name].isLoaded)
-            {
-                LOG("Saving plugin settings for: \"" + name + "\"");
-                auto &conf = plugins[name].pluginInterface->GetSettngs();
-                StringToFileSensitive(JsonToString(conf), QV2RAY_PLUGIN_SETTINGS_DIR + name + ".conf");
-            }
+            if (!plugins[name].isLoaded)
+                continue;
+            StringToFileSensitive(JsonToString(plugins[name].pluginInterface->GetSettings()), QV2RAY_PLUGIN_SETTINGS_DIR + name + ".conf");
         }
     }
 
@@ -236,95 +204,77 @@ namespace Qv2ray::components::plugins
         clearPlugins();
     }
 
-    // ================== BEGIN SEND EVENTS ==================
-    void QvPluginHost::SendEvent(const Events::ConnectionStats::EventObject &object)
-    {
-        for (const auto &plugin : plugins)
-        {
-            if (plugin.isLoaded && plugin.metadata.Components.contains(COMPONENT_EVENT_HANDLER))
-                plugin.pluginInterface->GetEventHandler()->ProcessEvent_ConnectionStats(object);
-        }
-    }
-    void QvPluginHost::SendEvent(const Events::Connectivity::EventObject &object)
-    {
-        for (const auto &plugin : plugins)
-        {
-            if (plugin.isLoaded && plugin.metadata.Components.contains(COMPONENT_EVENT_HANDLER))
-                plugin.pluginInterface->GetEventHandler()->ProcessEvent_Connectivity(object);
-        }
-    }
-    void QvPluginHost::SendEvent(const Events::ConnectionEntry::EventObject &object)
-    {
-        for (const auto &plugin : plugins)
-        {
-            if (plugin.isLoaded && plugin.metadata.Components.contains(COMPONENT_EVENT_HANDLER))
-                plugin.pluginInterface->GetEventHandler()->ProcessEvent_ConnectionEntry(object);
-        }
-    }
-    void QvPluginHost::SendEvent(const Events::SystemProxy::EventObject &object)
-    {
-        for (const auto &plugin : plugins)
-        {
-            if (plugin.isLoaded && plugin.metadata.Components.contains(COMPONENT_EVENT_HANDLER))
-                plugin.pluginInterface->GetEventHandler()->ProcessEvent_SystemProxy(object);
-        }
-    }
-
-    const QList<std::tuple<QString, QString, QJsonObject>> QvPluginHost::TryDeserializeShareLink(const QString &sharelink, //
-                                                                                                 QString *aliasPrefix,     //
-                                                                                                 QString *errMessage,      //
-                                                                                                 QString *newGroupName,    //
-                                                                                                 bool &ok) const
+    QList<std::tuple<QString, QString, QJsonObject>> QvPluginHost::TryDeserializeShareLink(const QString &sharelink, QString *aliasPrefix,
+                                                                                           QString *errMessage, QString *newGroupName,
+                                                                                           bool &status) const
     {
         Q_UNUSED(newGroupName)
         QList<std::tuple<QString, QString, QJsonObject>> data;
-        ok = false;
-        for (const auto &plugin : plugins)
+        status = false;
+        for (const auto &info : plugins)
         {
-            if (plugin.isLoaded && plugin.metadata.Components.contains(COMPONENT_OUTBOUND_HANDLER))
-            {
-                auto serializer = plugin.pluginInterface->GetOutboundHandler();
-                bool thisPluginCanHandle = false;
-                for (const auto &prefix : serializer->SupportedLinkPrefixes())
-                {
-                    thisPluginCanHandle = thisPluginCanHandle || sharelink.startsWith(prefix);
-                }
-                if (thisPluginCanHandle)
-                {
-                    // Populate Plugin Options
-                    {
-                        auto opt = plugin.pluginLoader->instance()->property(QV2RAY_PLUGIN_INTERNAL_PROPERTY_KEY).value<Qv2rayPluginOption>();
-                        opt[OPTION_SET_TLS_DISABLE_SYSTEM_CERTS] = GlobalConfig.advancedConfig.disableSystemRoot;
-                        plugin.pluginLoader->instance()->setProperty(QV2RAY_PLUGIN_INTERNAL_PROPERTY_KEY, QVariant::fromValue(opt));
-                    }
-                    const auto &[protocol, outboundSettings] = serializer->DeserializeOutbound(sharelink, aliasPrefix, errMessage);
-                    if (errMessage->isEmpty())
-                    {
-                        data << std::tuple{ *aliasPrefix, protocol, outboundSettings };
-                        ok = true;
-                    }
-                    break;
-                }
-            }
+            if (!info.isLoaded || !info.metadata.Components.contains(COMPONENT_OUTBOUND_HANDLER))
+                continue;
+            const auto processor = info.pluginInterface->OutboundHandler();
+            if (!processor)
+                continue;
+            bool matches = false;
+            for (const auto &prefix : processor->SupportedLinkPrefixes())
+                matches = matches || sharelink.startsWith(prefix);
+            if (!matches)
+                continue;
+            const auto decoded = processor->Deserialize(sharelink);
+            if (!decoded)
+                continue;
+            const auto &[protocol, settings] = *decoded;
+            status = true;
+            errMessage->clear();
+            auto alias = aliasPrefix ? *aliasPrefix : QString();
+            if (alias.isEmpty())
+                alias = protocol;
+            data << std::tuple{ alias, protocol, LegacyOutbound(protocol, settings) };
+            break;
         }
         return data;
     }
 
-    const OutboundInfoObject QvPluginHost::GetOutboundInfo(const QString &protocol, const QJsonObject &o, bool &status) const
+    QString QvPluginHost::SerializeOutbound(const QString &protocol, const QJsonObject &out, const QJsonObject &streamSettings,
+                                            const QString &name, const QString &, bool *ok) const
+    {
+        *ok = false;
+        for (const auto &info : plugins)
+        {
+            const auto processor = OutboundProcessor(info, protocol);
+            if (!processor)
+                continue;
+            const auto result = processor->Serialize(name, Envelope(protocol, out, streamSettings));
+            if (result)
+            {
+                *ok = true;
+                return *result;
+            }
+        }
+        return {};
+    }
+
+    OutboundInfoObject QvPluginHost::GetOutboundInfo(const QString &protocol, const QJsonObject &o, bool &status) const
     {
         status = false;
-        for (const auto &plugin : plugins)
+        for (const auto &info : plugins)
         {
-            if (plugin.isLoaded && plugin.metadata.Components.contains(COMPONENT_OUTBOUND_HANDLER))
-            {
-                auto serializer = plugin.pluginInterface->GetOutboundHandler();
-                if (serializer && serializer->SupportedProtocols().contains(protocol))
-                {
-                    auto info = serializer->GetOutboundInfo(protocol, o);
-                    status = true;
-                    return info;
-                }
-            }
+            const auto processor = OutboundProcessor(info, protocol);
+            if (!processor)
+                continue;
+            auto envelope = Envelope(protocol, o, {});
+            const auto v5Info = processor->GetOutboundInfo(envelope);
+            if (!v5Info)
+                return {};
+            status = true;
+            OutboundInfoObject legacy;
+            legacy[INFO_PROTOCOL] = protocol;
+            legacy[INFO_SERVER] = envelope.address;
+            legacy[INFO_PORT] = envelope.port.from;
+            return legacy;
         }
         return {};
     }
@@ -333,77 +283,66 @@ namespace Qv2ray::components::plugins
     {
         for (const auto &plugin : plugins)
         {
-            if (plugin.isLoaded && plugin.metadata.Components.contains(COMPONENT_OUTBOUND_HANDLER))
+            const auto processor = OutboundProcessor(plugin, protocol);
+            if (!processor)
+                continue;
+            if ((QStringList{ "http", "socks", "shadowsocks", "trojan" }).contains(protocol))
             {
-                auto serializer = plugin.pluginInterface->GetOutboundHandler();
-                if (serializer && serializer->SupportedProtocols().contains(protocol))
-                {
-                    serializer->SetOutboundInfo(protocol, info, o);
-                }
+                QJsonIO::SetValue(o, info[INFO_SERVER].toString(), "servers", 0, "address");
+                QJsonIO::SetValue(o, info[INFO_PORT].toInt(), "servers", 0, "port");
             }
+            else if ((QStringList{ "vless", "vmess" }).contains(protocol))
+            {
+                QJsonIO::SetValue(o, info[INFO_SERVER].toString(), "vnext", 0, "address");
+                QJsonIO::SetValue(o, info[INFO_PORT].toInt(), "vnext", 0, "port");
+            }
+            else if (protocol == "hysteria")
+            {
+                o["address"] = info[INFO_SERVER].toString();
+                o["port"] = info[INFO_PORT].toInt();
+            }
+            return;
         }
     }
 
-    const QString QvPluginHost::SerializeOutbound(const QString &protocol,           //
-                                                  const QJsonObject &out,            //
-                                                  const QJsonObject &streamSettings, //
-                                                  const QString &name,               //
-                                                  const QString &group,              //
-                                                  bool *ok) const
+    QStringList GetPluginComponentsString(const QList<Qv2rayPlugin::PLUGIN_GUI_COMPONENT_TYPE> &types)
     {
-        *ok = false;
-        for (const auto &plugin : plugins)
-        {
-            if (plugin.isLoaded && plugin.metadata.Components.contains(COMPONENT_OUTBOUND_HANDLER))
-            {
-                auto serializer = plugin.pluginInterface->GetOutboundHandler();
-                if (serializer && serializer->SupportedProtocols().contains(protocol))
-                {
-                    auto link = serializer->SerializeOutbound(protocol, name, group, out, streamSettings);
-                    *ok = true;
-                    return link;
-                }
-            }
-        }
-        return "";
-    }
-
-    const QStringList GetPluginComponentsString(const QList<PluginGuiComponentType> &types)
-    {
-        QStringList typesList;
+        QStringList result;
         if (types.isEmpty())
-            typesList << QObject::tr("None");
-        for (auto type : types)
+            result << QObject::tr("None");
+        for (const auto type : types)
         {
             switch (type)
             {
-                case GUI_COMPONENT_SETTINGS: typesList << QObject::tr("Settings Widget"); break;
-                case GUI_COMPONENT_INBOUND_EDITOR: typesList << QObject::tr("Inbound Editor"); break;
-                case GUI_COMPONENT_OUTBOUND_EDITOR: typesList << QObject::tr("Outbound Editor"); break;
-                case GUI_COMPONENT_MAINWINDOW_WIDGET: typesList << QObject::tr("MainWindow Widget"); break;
-                default: typesList << QObject::tr("Unknown type."); break;
+                case GUI_COMPONENT_SETTINGS: result << QObject::tr("Settings Widget"); break;
+                case GUI_COMPONENT_INBOUND_EDITOR: result << QObject::tr("Inbound Editor"); break;
+                case GUI_COMPONENT_OUTBOUND_EDITOR: result << QObject::tr("Outbound Editor"); break;
+                case GUI_COMPONENT_MAIN_WINDOW_ACTIONS: result << QObject::tr("MainWindow Actions"); break;
+                case GUI_COMPONENT_TRAY_MENUS: result << QObject::tr("Tray Menus"); break;
+                default: result << QObject::tr("Unknown type."); break;
             }
         }
-        return typesList;
+        return result;
     }
 
-    const QStringList GetPluginComponentsString(const QList<PluginComponentType> &types)
+    QStringList GetPluginComponentsString(const QList<Qv2rayPlugin::PLUGIN_COMPONENT_TYPE> &types)
     {
-        QStringList typesList;
+        QStringList result;
         if (types.isEmpty())
-            typesList << QObject::tr("None");
-        for (auto type : types)
+            result << QObject::tr("None");
+        for (const auto type : types)
         {
             switch (type)
             {
-                case COMPONENT_KERNEL: typesList << QObject::tr("Kernel"); break;
-                case COMPONENT_OUTBOUND_HANDLER: typesList << QObject::tr("Outbound Handler/Parser"); break;
-                case COMPONENT_SUBSCRIPTION_ADAPTER: typesList << QObject::tr("Subscription Adapter"); break;
-                case COMPONENT_EVENT_HANDLER: typesList << QObject::tr("Event Handler"); break;
-                case COMPONENT_GUI: typesList << QObject::tr("GUI Components"); break;
-                default: typesList << QObject::tr("Unknown type."); break;
+                case COMPONENT_OUTBOUND_HANDLER: result << QObject::tr("Outbound Handler"); break;
+                case COMPONENT_SUBSCRIPTION_ADAPTER: result << QObject::tr("Subscription Adapter"); break;
+                case COMPONENT_GUI: result << QObject::tr("GUI"); break;
+                case COMPONENT_EVENT_HANDLER: result << QObject::tr("Event Handler"); break;
+                case COMPONENT_KERNEL: result << QObject::tr("Kernel"); break;
+                case COMPONENT_PROFILE_PREPROCESSOR: result << QObject::tr("Profile Preprocessor"); break;
+                default: result << QObject::tr("Unknown type."); break;
             }
         }
-        return typesList;
+        return result;
     }
 } // namespace Qv2ray::components::plugins

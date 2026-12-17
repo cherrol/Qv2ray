@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2016-2017 Enrico M. Crisostomo
+ * Copyright (c) 2016-2024 Enrico M. Crisostomo
  *
  * This program is free software; you can redistribute it and/or modify it under
  * the terms of the GNU General Public License as published by the Free Software
@@ -63,287 +63,359 @@
 /**
  * @page history History
  *
- * @section v600 1:0:0
+ * @section libv100 1:0:0
  *
  *   - Initial release.
+ * 
+ * @section libv200 2:0:0
+ * 
+ *   - Added support for C bindings.
+ *   - Added support for CMake build system.
+ * 
+ * @section libv300 3:0:0
+ * 
+ *   - Changed interface to represent version components as std::string instead
+ *     of unsigned int.
+ *   - Added tests to the C++ API using the semver binary with full coverage
+ *     of the cases specified in the Semantic Versioning 2.0.0 specification at
+ *     http://semver.org/.
  */
-#include "version.hpp"
-
 #include <algorithm>
-#include <iostream>
 #include <iterator> // back_inserter
 #include <regex>
+#include <iostream>
+#include "gettext_defs.h"
+#include "version.hpp"
+
+#pragma clang diagnostic push
+#pragma ide diagnostic ignored "OCUnusedGlobalDeclarationInspection"
 
 namespace semver
 {
-    static std::vector<unsigned int> parse_version(const std::string &v);
-    static void match_prerelease(const std::string &s);
-    static void match_metadata(const std::string &s);
-    static void check_identifier(const std::string &s);
-    static const std::string PRERELEASE_PATTERN("([0-9A-Za-z-]+(\\.[0-9A-Za-z-]+)*)");
-    static const std::string METADATA_PATTERN("([0-9A-Za-z-]+(\\.[0-9A-Za-z-]+)*)");
+  static void match_prerelease(const std::string& s);
+  static void match_metadata(const std::string& s);
+  static void check_identifier(const std::string& s);
+  static const std::string PRERELEASE_PATTERN(
+    "([0-9A-Za-z-]+(\\.[0-9A-Za-z-]+)*)");
+  static const std::string METADATA_PATTERN(
+    "([0-9A-Za-z-]+(\\.[0-9A-Za-z-]+)*)");
 
-    prerelease_component::prerelease_component(std::string s) : identifier(std::move(s))
+  prerelease_component::prerelease_component(std::string s) :
+    identifier(std::move(s))
+  {
+    is_number = !identifier.empty()
+                && std::all_of(identifier.begin(), identifier.end(), ::isdigit);
+  }
+
+  bool prerelease_component::operator==(const prerelease_component& v) const
+  {
+    return identifier == v.identifier;
+  }
+
+  bool prerelease_component::operator<(const prerelease_component& rh) const
+  {
+    if (is_number && rh.is_number)
     {
-        is_number = !identifier.empty() &&
-                    std::find_if(identifier.begin(), identifier.end(), [](char c) { return !std::isdigit(c); }) == identifier.end();
-        value_as_number = is_number ? std::stoul(identifier) : 0;
+      // Pad the numeric strings with leading zeros to ensure they have the same length
+      size_t max_length = std::max(identifier.size(), rh.identifier.size());
+      std::string this_padded = std::string(max_length - identifier.size(), '0') + identifier;
+      std::string rh_padded = std::string(max_length - rh.identifier.size(), '0') + rh.identifier;
+      return this_padded < rh_padded;
+    }
+    if (!is_number && !rh.is_number) return identifier < rh.identifier;
+    return is_number;
+  }
+
+  bool prerelease_component::operator>(const prerelease_component& rh) const
+  {
+    return (rh < *this);
+  }
+
+  version version::from_string(std::string v)
+  {
+    // Moving the input parameter in order not to change the API interface
+    // and be efficient.  Be careful _not_ to use the input parameter after
+    // this point.
+    const std::string version = std::move(v);
+    // Using the ECMAScript regular expression grammar to match the version
+    // as specified in https://semver.org/#is-there-a-suggested-regular-expression-regex-to-check-a-semver-string
+    const std::string semver_ecma = "^(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)(?:-((?:0|[1-9]\\d*|\\d*[a-zA-Z-][0-9a-zA-Z-]*)(?:\\.(?:0|[1-9]\\d*|\\d*[a-zA-Z-][0-9a-zA-Z-]*))*))?(?:\\+([0-9a-zA-Z-]+(?:\\.[0-9a-zA-Z-]+)*))?$";
+    std::regex semver_ecma_regexp(semver_ecma, std::regex_constants::ECMAScript);
+    std::smatch ecma_fragments;
+    if (!std::regex_match(version, ecma_fragments, semver_ecma_regexp))
+      throw std::invalid_argument(_("Invalid version: ") + version);
+
+    return semver::version(
+            ecma_fragments[1],
+            ecma_fragments[2],
+            ecma_fragments[3],
+            ecma_fragments[4],
+            ecma_fragments[5]);
+  }
+
+  version::version(std::vector<std::string> versions,
+                   std::string prerelease,
+                   std::string metadata) :
+    versions(std::move(versions)),
+    prerelease(std::move(prerelease)),
+    metadata(std::move(metadata))
+  {
+    if (this->versions.size() < 2)
+      throw std::invalid_argument("Version must contain at least two numbers.");
+
+    if (!this->prerelease.empty())
+    {
+      match_prerelease(this->prerelease);
+      parse_prerelease();
     }
 
-    bool prerelease_component::operator==(const prerelease_component &v) const
+    if (!this->metadata.empty())
     {
-        return identifier == v.identifier;
+      match_metadata(this->metadata);
+    }
+  }
+
+  version::version(std::string major,
+                   std::string minor,
+                   std::string patch,
+                   std::string prerelease,
+                   std::string metadata) :
+    // Qv2ray: validate and parse through the vector constructor. The upstream
+    // 2.0.0 five-string constructor only stored the strings, leaving
+    // prerelease_comp empty, so every prerelease comparison returned false.
+    version(std::vector<std::string>{ std::move(major), std::move(minor), std::move(patch) },
+            std::move(prerelease),
+            std::move(metadata))
+  {
+  }
+
+  std::string version::str() const
+  {
+    std::string out = versions[0];
+
+    for (size_t i = 1; i < versions.size(); ++i)
+    {
+      out += ".";
+      out += versions[i];
     }
 
-    bool prerelease_component::operator<(const prerelease_component &rh) const
+    if (!prerelease.empty())
     {
-        if (is_number && rh.is_number)
-            return value_as_number < rh.value_as_number;
-        if (!is_number && !rh.is_number)
-            return identifier < rh.identifier;
-        return is_number;
+      out += "-";
+      out += prerelease;
     }
 
-    bool prerelease_component::operator>(const prerelease_component &rh) const
+    if (!metadata.empty())
     {
-        return (rh < *this);
+      out += "+";
+      out += metadata;
     }
 
-    version version::from_string(std::string v)
-    {
-        // SemVer 2.0.0
-        //
-        // 2. A normal version number MUST take the form X.Y.Z where X, Y, and Z are
-        //    non-negative integers, and MUST NOT contain leading zeroes. [...]
-        //
-        // This implementation allows for a version number containing more than 3
-        // components.
-        const std::string version_pattern = "((0|[1-9][[:digit:]]*)(\\.(0|[1-9][[:digit:]]*)){1,})";
-        const int VERSION_INDEX = 1;
+    return out;
+  }
 
-        // 9. A pre-release version MAY be denoted by appending a hyphen and a series
-        //    of dot separated identifiers immediately following the patch version.
-        //    Identifiers MUST comprise only ASCII alphanumerics and hyphen
-        //    [0-9A-Za-z-].  Identifiers MUST NOT be empty.  Numeric identifiers MUST
-        //    NOT include leading zeroes.
-        const std::string prerelease_pattern = "(-" + PRERELEASE_PATTERN + ")?";
-        const int PRERELEASE_INDEX = 6;
+  version version::bump_major() const
+  {
+    return bump(0);
+  }
 
-        // 10. Build metadata MAY be denoted by appending a plus sign and a series of
-        //     dot separated identifiers immediately following the patch or
-        //     pre-release version.  Identifiers MUST comprise only ASCII
-        //     alphanumerics and hyphen [0-9A-Za-z-].  Identifiers MUST NOT be
-        //     empty.
-        const std::string metadata_pattern = "(\\+" + METADATA_PATTERN + ")?";
-        const int METADATA_INDEX = 9;
+  version version::bump_minor() const
+  {
+    return bump(1);
+  }
 
-        const std::string grammar = std::string("^") + version_pattern + prerelease_pattern + metadata_pattern + "$";
+  version version::bump_patch() const
+  {
+    return bump(2);
+  }
 
-        std::regex version_grammar(grammar, std::regex_constants::extended);
-        std::smatch fragments;
+  static std::string increment_version_component(const std::string& version_component) {
+    std::string result = version_component;
+    int carry = 1; // Start with the increment
 
-        if (!std::regex_match(v, fragments, version_grammar))
-            throw std::invalid_argument("Invalid version: " + v);
-
-        return semver::version(parse_version(fragments[VERSION_INDEX].str()), fragments[PRERELEASE_INDEX].str(),
-                               fragments[METADATA_INDEX].str());
-    }
-
-    version::version(std::vector<unsigned int> versions, std::string prerelease, std::string metadata)
-        : versions(std::move(versions)), prerelease(std::move(prerelease)), metadata(std::move(metadata))
-    {
-        if (this->versions.size() < 2)
-            throw std::invalid_argument("Version must contain at least two numbers.");
-
-        if (!this->prerelease.empty())
-        {
-            match_prerelease(this->prerelease);
-            parse_prerelease();
+    for (int i = result.size() - 1; i >= 0 && carry; --i) {
+        if (isdigit(result[i])) {
+            int digit = result[i] - '0' + carry;
+            carry = digit / 10;
+            result[i] = '0' + (digit % 10);
+        } else {
+            throw std::invalid_argument("Version component contains non-digit characters");
         }
-
-        if (!this->metadata.empty())
-        {
-            match_metadata(this->metadata);
-        }
     }
 
-    std::string version::str() const
+    if (carry) {
+        result.insert(result.begin(), '1');
+    }
+
+    return result;
+}
+
+  version version::bump(unsigned int index) const
+  {
+    std::vector<std::string> bumped_versions = versions;
+
+    if (index >= bumped_versions.size())
     {
-        std::string out = std::to_string(versions[0]);
-
-        for (size_t i = 1; i < versions.size(); ++i)
-        {
-            out += ".";
-            out += std::to_string(versions[i]);
-        }
-
-        if (!prerelease.empty())
-        {
-            out += "-";
-            out += prerelease;
-        }
-
-        if (!metadata.empty())
-        {
-            out += "+";
-            out += metadata;
-        }
-
-        return out;
+      std::fill_n(std::back_inserter(bumped_versions),
+                  index - bumped_versions.size() + 1,
+                  std::string("0"));
+      bumped_versions[index] = std::string("1");
     }
-
-    version version::bump_major() const
+    else
     {
-        return bump(0);
+      bumped_versions[index] = increment_version_component(bumped_versions[index]);
+
+      for (size_t i = index + 1; i < bumped_versions.size(); ++i)
+        bumped_versions[i] = "0";
     }
 
-    version version::bump_minor() const
+    return version(bumped_versions, prerelease, metadata);
+  }
+
+  const std::vector<std::string>& version::get_version() const
+  {
+    return versions;
+  }
+
+  std::string version::get_prerelease() const
+  {
+    return prerelease;
+  }
+
+  std::string version::get_metadata() const
+  {
+    return metadata;
+  }
+
+  version version::strip_prerelease() const
+  {
+    return version(versions, "", metadata);
+  }
+
+  version version::strip_metadata() const
+  {
+    return version(versions, prerelease, "");
+  }
+
+  bool version::is_release() const
+  {
+    return (prerelease.empty());
+  }
+
+  // Helper function to pad strings with leading zeros
+  std::string pad_string(const std::string& str, size_t length) {
+    if (str.size() < length) {
+        return std::string(length - str.size(), '0') + str;
+    }
+    return str;
+  }
+
+  bool version::operator==(const version& v) const
+  {
+    return versions == v.versions && prerelease == v.prerelease;
+  }
+
+  bool version::operator<(const version& v) const
+  {
+    // Determine the maximum length of version components for padding
+    size_t max_length = 0;
+    for (const auto& s : versions) {
+      max_length = std::max(max_length, s.size());
+    }
+    for (const auto& s : v.versions) {
+      max_length = std::max(max_length, s.size());
+    }
+
+    // Compare version numbers as padded strings
+    for (size_t i = 0; i < std::min(versions.size(), v.versions.size()); ++i) {
+      std::string this_version_padded = pad_string(versions[i], max_length);
+      std::string other_version_padded = pad_string(v.versions[i], max_length);
+
+      if (this_version_padded < other_version_padded) return true;
+      if (this_version_padded > other_version_padded) return false;
+    }
+
+    // If all compared components are equal, the version with fewer components is smaller.
+    if (versions.size() < v.versions.size()) return true;
+    if (versions.size() > v.versions.size()) return false;
+
+
+    // Compare prerelease identifiers.
+    if (prerelease == v.prerelease) return false;
+
+    // If either one, but not both, are release versions, release is greater.
+    if (is_release() ^ v.is_release()) return !is_release();
+
+    // Qv2ray: compare identifiers explicitly. SemVer 2.0.0 section 11 says that
+    // a larger set of pre-release fields has higher precedence when all the
+    // preceding identifiers are equal. Relying on std::vector's relational
+    // operator here made 1.0.0-alpha compare greater than 1.0.0-alpha.1 with
+    // MSVC, which breaks update checks for prerelease versions.
+    const auto common = std::min(prerelease_comp.size(), v.prerelease_comp.size());
+    for (size_t i = 0; i < common; ++i)
     {
-        return bump(1);
+      if (prerelease_comp[i] < v.prerelease_comp[i]) return true;
+      if (v.prerelease_comp[i] < prerelease_comp[i]) return false;
     }
+    return prerelease_comp.size() < v.prerelease_comp.size();
+  }
 
-    version version::bump_patch() const
+  bool version::operator>(const version& v) const
+  {
+    return (v < *this);
+  }
+
+  std::string version::get_version(unsigned int index) const
+  {
+    if (index >= versions.size()) return std::string("0");
+
+    return versions[index];
+  }
+
+  void version::parse_prerelease()
+  {
+    std::regex separator("\\.");
+    std::sregex_token_iterator first(prerelease.begin(), prerelease.end(), separator, -1);
+    std::sregex_token_iterator last;
+
+    std::for_each(
+      first,
+      last,
+      [this](std::string s)
+      {
+        check_identifier(s);
+
+        prerelease_comp.emplace_back(s);
+      });
+  }
+
+  static void check_identifier(const std::string& s)
+  {
+    if (s.empty())
+      throw std::invalid_argument(_("Invalid identifier: ") + s);
+
+    if (s[0] != '0') return;
+
+    for (size_t i = 1; i < s.size(); ++i)
     {
-        return bump(2);
+      if (!std::isdigit(s[i])) return;
     }
 
-    version version::bump(unsigned int index) const
-    {
-        std::vector<unsigned int> bumped_versions = versions;
+    throw std::invalid_argument(
+      _("Numerical identifier cannot contain leading zeroes."));
+  }
 
-        if (index >= bumped_versions.size())
-        {
-            std::fill_n(std::back_inserter(bumped_versions), index - bumped_versions.size() + 1, 0);
-            bumped_versions[index] = 1;
-        }
-        else
-        {
-            bumped_versions[index] += 1;
+  static void match_prerelease(const std::string& s)
+  {
+    if (!std::regex_match(s, std::regex(PRERELEASE_PATTERN)))
+      throw std::invalid_argument(_("Invalid prerelease: ") + s);
+  }
 
-            for (size_t i = index + 1; i < bumped_versions.size(); ++i) bumped_versions[i] = 0;
-        }
+  static void match_metadata(const std::string& s)
+  {
+    if (!std::regex_match(s, std::regex(METADATA_PATTERN)))
+      throw std::invalid_argument(_("Invalid metadata: ") + s);
+  }
+}
 
-        return version(bumped_versions, prerelease, metadata);
-    }
-
-    std::vector<unsigned int> version::get_version() const
-    {
-        return versions;
-    }
-
-    std::string version::get_prerelease() const
-    {
-        return prerelease;
-    }
-
-    std::string version::get_metadata() const
-    {
-        return metadata;
-    }
-
-    version version::strip_prerelease() const
-    {
-        return version(versions, "", metadata);
-    }
-
-    version version::strip_metadata() const
-    {
-        return version(versions, prerelease, "");
-    }
-
-    bool version::is_release() const
-    {
-        return (prerelease.empty());
-    }
-
-    bool version::operator==(const version &v) const
-    {
-        return versions == v.versions && prerelease == v.prerelease;
-    }
-
-    bool version::operator<(const version &v) const
-    {
-        // Compare version numbers.
-        if (versions < v.versions)
-            return true;
-        if (versions > v.versions)
-            return false;
-
-        // Compare prerelease identifiers.
-        if (prerelease == v.prerelease)
-            return false;
-
-        // If either one, but not both, are release versions, release is greater.
-        if (is_release() ^ v.is_release())
-            return !is_release();
-
-        return prerelease_comp < v.prerelease_comp;
-    }
-
-    bool version::operator>(const version &v) const
-    {
-        return (v < *this);
-    }
-
-    unsigned int version::get_version(unsigned int index) const
-    {
-        if (index >= versions.size())
-            return 0;
-
-        return versions[index];
-    }
-
-    std::vector<unsigned int> parse_version(const std::string &v)
-    {
-        std::regex numbers("\\d+");
-        std::sregex_token_iterator first(v.begin(), v.end(), numbers);
-        std::sregex_token_iterator last;
-
-        std::vector<unsigned int> results;
-        std::for_each(first, last, [&results](std::string s) { results.push_back((unsigned int) std::stoul(s)); });
-
-        return results;
-    }
-
-    void version::parse_prerelease()
-    {
-        std::regex separator("\\.");
-        std::sregex_token_iterator first(prerelease.begin(), prerelease.end(), separator, -1);
-        std::sregex_token_iterator last;
-
-        std::for_each(first, last, [this](std::string s) {
-            check_identifier(s);
-
-            prerelease_comp.emplace_back(s);
-        });
-    }
-
-    void check_identifier(const std::string &s)
-    {
-        if (s.empty())
-            throw std::invalid_argument("Invalid identifier: " + s);
-
-        if (s[0] != '0')
-            return;
-
-        for (size_t i = 1; i < s.size(); ++i)
-        {
-            if (!std::isdigit(s[i]))
-                return;
-        }
-
-        throw std::invalid_argument("Numerical identifier cannot contain leading zeroes.");
-    }
-
-    void match_prerelease(const std::string &s)
-    {
-        if (!std::regex_match(s, std::regex(PRERELEASE_PATTERN)))
-            throw std::invalid_argument("Invalid prerelease: " + s);
-    }
-
-    void match_metadata(const std::string &s)
-    {
-        if (!std::regex_match(s, std::regex(METADATA_PATTERN)))
-            throw std::invalid_argument("Invalid metadata: " + s);
-    }
-} // namespace semver
+#pragma clang diagnostic pop

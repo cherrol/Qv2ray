@@ -19,6 +19,7 @@ ADD_QV2RAY_TEST(parse_vless_url src/core/connection/TestParseVLESS.cpp)
 ADD_QV2RAY_TEST(parse_hysteria_url src/core/connection/TestParseHysteria.cpp)
 ADD_QV2RAY_TEST(generation src/core/connection/TestGeneration.cpp)
 ADD_QV2RAY_TEST(connection_view_state src/base/TestConnectionViewState.cpp)
+ADD_QV2RAY_TEST(qjsonstruct_compat src/base/TestQJsonStructCompat.cpp)
 ADD_QV2RAY_TEST(qjsonio libs/QJsonStruct/QJsonIO.cpp)
 ADD_QV2RAY_TEST(realping src/components/latency/TestRealPing.cpp)
 ADD_QV2RAY_TEST(direct_latency_support src/components/latency/TestDirectLatencySupport.cpp)
@@ -26,7 +27,25 @@ ADD_QV2RAY_TEST(proxy_latency_tester src/components/latency/TestProxyLatencyTest
 ADD_QV2RAY_TEST(startup_arguments src/base/TestStartupArguments.cpp)
 ADD_QV2RAY_TEST(redaction src/core/settings/TestRedaction.cpp)
 ADD_QV2RAY_TEST(subscription_crypto src/core/settings/TestSubscriptionCrypto.cpp)
+ADD_QV2RAY_TEST(clash_subscription src/core/connection/TestClashSubscription.cpp)
+target_sources(clash_subscription PRIVATE
+    ${CMAKE_SOURCE_DIR}/src/plugins/subscription-adapters/core/ClashSubscriptionDecoder.cpp
+    ${CMAKE_SOURCE_DIR}/src/plugins/subscription-adapters/core/SubscriptionAdapter.cpp
+    ${CMAKE_SOURCE_DIR}/src/plugins/protocols/core/OutboundHandler.cpp
+    )
+target_include_directories(clash_subscription PRIVATE
+    ${CMAKE_SOURCE_DIR}/src/plugin-interface
+    ${CMAKE_SOURCE_DIR}/src/plugins/subscription-adapters/core
+    ${CMAKE_SOURCE_DIR}/src/plugins/common
+    ${CMAKE_SOURCE_DIR}/src/plugins/protocols/core
+    ${CMAKE_SOURCE_DIR}/src
+    )
+target_link_libraries(clash_subscription PRIVATE yaml-cpp::yaml-cpp)
 ADD_QV2RAY_TEST(kernel_core src/core/kernel/TestKernelCore.cpp)
+ADD_QV2RAY_TEST(semver src/components/update/TestSemver.cpp)
+ADD_QV2RAY_TEST(qrcode src/ui/TestQRCode.cpp)
+target_include_directories(qrcode PRIVATE ${CMAKE_SOURCE_DIR}/3rdparty/qt-qrcode/lib)
+target_link_libraries(qrcode PRIVATE qv2ray_qrencode)
 if(QV2RAY_DEFAULT_VCORE_PATH AND NOT QV2RAY_DEFAULT_VCORE_PATH STREQUAL "unset")
     target_compile_definitions(kernel_core PRIVATE QV2RAY_TEST_DEFAULT_CORE_PATH_OVERRIDDEN)
 endif()

@@ -49,5 +49,5 @@ class OutboundEditor
     //
     StreamSettingsWidget *streamSettingsWidget;
     //
-    QMap<QString, QvPluginEditor *> pluginWidgets;
+    QMap<QString, Qv2rayPlugin::Gui::PluginProtocolEditor *> pluginWidgets;
 };

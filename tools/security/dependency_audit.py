@@ -4,8 +4,8 @@
 Subcommands:
   sbom        Generate a deterministic CycloneDX 1.5 SBOM at sbom.cdx.json
   check-sbom  Fail if the committed sbom.cdx.json dependency inventory is stale
-  osv         Query the public OSV API for the pinned submodules and build
-              environment packages, then write a JSON report
+  osv         Query the public OSV API for the pinned source components and
+              build environment packages, then write a JSON report
 
 The script only uses the Python standard library. OSV queries are read-only
 and do not upload repository content; only package names/versions and the
@@ -84,6 +84,32 @@ def submodule_components() -> list[dict]:
     return sorted(components, key=lambda item: item["bom-ref"])
 
 
+def vendored_components(pins: dict) -> list[dict]:
+    components: list[dict] = []
+    for item in pins.get("vendored_components", []):
+        components.append(
+            {
+                "type": "library",
+                "name": item["name"],
+                "version": item["version"],
+                "bom-ref": f"vendored:{item['path']}",
+                "purl": item["purl"],
+                "licenses": [{"license": {"id": item["license"]}}],
+                "properties": [
+                    {"name": "qv2ray:source-path", "value": item["path"]},
+                    {"name": "qv2ray:source-url", "value": item["url"]},
+                    {"name": "qv2ray:upstream-commit", "value": item["commit"]},
+                    {"name": "qv2ray:scope", "value": "vendored-source"},
+                ],
+            }
+        )
+    return sorted(components, key=lambda item: item["bom-ref"])
+
+
+def vendored_source_pins(pins: dict) -> list[dict]:
+    return pins.get("vendored_components", [])
+
+
 def package_purl(name: str, version: str, ecosystem: str) -> str:
     distro = ecosystem.split(":", 1)[0].lower()
     encoded_version = urllib.parse.quote(version, safe=".-_~")
@@ -105,7 +131,7 @@ def build_environment_components(pins: dict) -> list[dict]:
                 "purl": package_purl(item["name"], item["version"], ecosystem),
                 "properties": [
                     {"name": "qv2ray:ecosystem", "value": ecosystem},
-                    {"name": "qv2ray:scope", "value": "build-and-verification"},
+                    {"name": "qv2ray:scope", "value": "historical-build-verification"},
                 ],
             }
         )
@@ -125,10 +151,35 @@ def ci_toolchain_components(pins: dict) -> list[dict]:
     ]
 
 
+def windows_runtime_components(pins: dict) -> list[dict]:
+    return [
+        {
+            "type": "library",
+            "name": item["name"],
+            "version": item["version"],
+            "purl": item["purl"],
+            "bom-ref": f"vcpkg:x64-windows:{item['name']}",
+            "licenses": [{"license": {"id": item["license"]}}],
+            "properties": [
+                {"name": "qv2ray:ecosystem", "value": "vcpkg"},
+                {"name": "qv2ray:triplet", "value": "x64-windows"},
+                {"name": "qv2ray:scope", "value": "windows-runtime"},
+            ],
+        }
+        for item in pins.get("windows_runtime_components", [])
+    ]
+
+
 def generate_sbom() -> dict:
     pins = load_pins()
     commit = project_commit()
-    components = submodule_components() + build_environment_components(pins) + ci_toolchain_components(pins)
+    components = (
+        submodule_components()
+        + vendored_components(pins)
+        + build_environment_components(pins)
+        + ci_toolchain_components(pins)
+        + windows_runtime_components(pins)
+    )
     components.append(
         {
             "type": "application",
@@ -176,8 +227,9 @@ def _inventory_view(data: dict) -> dict:
     The tracked SBOM is generated before the commit that adds it, so the
     recorded project commit is necessarily the parent commit. Comparing that
     field would make ``check-sbom`` fail on every post-commit tree. The
-    dependency inventory (submodule pins, CI toolchain, build packages and
-    external runtime note) is what the check actually needs to protect.
+    dependency inventory (submodule and vendored-source pins, CI toolchain,
+    build packages and external runtime note) is what the check actually
+    needs to protect.
     """
     view = json.loads(json.dumps(data))
     view.pop("serialNumber", None)
@@ -276,6 +328,9 @@ def run_osv(output: Path, fail_on_findings: bool) -> int:
         )
     for component in submodule_components():
         commit = component["version"]
+        queries.append((f"{component['name']}@{commit[:12]}", {"commit": commit}))
+    for component in vendored_source_pins(pins):
+        commit = component["commit"]
         queries.append((f"{component['name']}@{commit[:12]}", {"commit": commit}))
 
     findings: list[dict] = []

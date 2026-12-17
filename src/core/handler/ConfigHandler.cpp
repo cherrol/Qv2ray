@@ -1,6 +1,7 @@
 #include "ConfigHandler.hpp"
 
 #include "components/plugins/QvPluginHost.hpp"
+#include "plugins/subscription-adapters/core/LegacySubscriptionDecoder.hpp"
 #include "core/connection/Serialization.hpp"
 #include "core/handler/RouteHandler.hpp"
 #include "core/settings/SettingsBackend.hpp"
@@ -597,10 +598,18 @@ namespace Qv2ray::core::handler
         CheckValidId(id, nothing);
         if (!groups[id].isSubscription)
             return;
-        NetworkRequestHelper::AsyncHttpGetResponse(groups[id].subscriptionOption.address, [this, id](const HttpResponse &response) {
-            p_CHUpdateSubscription(id, response.body, response.subscriptionEncrypted);
-            emit OnSubscriptionAsyncUpdateFinished(id);
-        });
+        // Clash-compatible subscription backends commonly return their native
+        // YAML only to Clash-family clients and Base64 to everything else.
+        const auto userAgent = groups[id].subscriptionOption.type.compare(QStringLiteral("clash"), Qt::CaseInsensitive) == 0
+                                   ? QStringLiteral("ClashMeta/1.18.0")
+                                   : QString();
+        NetworkRequestHelper::AsyncHttpGetResponse(
+            groups[id].subscriptionOption.address,
+            [this, id](const HttpResponse &response) {
+                p_CHUpdateSubscription(id, response.body, response.subscriptionEncrypted);
+                emit OnSubscriptionAsyncUpdateFinished(id);
+            },
+            NetworkRequestHelper::DEFAULT_MAX_RESPONSE_BYTES, NetworkRequestHelper::DEFAULT_TRANSFER_TIMEOUT_MS, userAgent);
     }
 
     bool QvConfigHandler::UpdateSubscription(const GroupId &id)
@@ -608,7 +617,12 @@ namespace Qv2ray::core::handler
         CheckValidId(id, false);
         if (!groups[id].isSubscription)
             return false;
-        const auto response = NetworkRequestHelper::HttpGetResponse(groups[id].subscriptionOption.address);
+        const auto userAgent = groups[id].subscriptionOption.type.compare(QStringLiteral("clash"), Qt::CaseInsensitive) == 0
+                                   ? QStringLiteral("ClashMeta/1.18.0")
+                                   : QString();
+        const auto response = NetworkRequestHelper::HttpGetResponse(groups[id].subscriptionOption.address,
+                                                                    NetworkRequestHelper::DEFAULT_MAX_RESPONSE_BYTES,
+                                                                    NetworkRequestHelper::DEFAULT_TRANSFER_TIMEOUT_MS, userAgent);
         return p_CHUpdateSubscription(id, response.body, response.subscriptionEncrypted);
     }
 
@@ -677,7 +691,7 @@ namespace Qv2ray::core::handler
         CheckValidId(id, false);
         //
         // ====================================================================================== Begin reading subscription
-        std::shared_ptr<SubscriptionDecoder> decoder;
+        std::shared_ptr<Qv2rayPlugin::LegacySubscriptionDecoder> decoder;
 
         {
             const auto type = groups[id].subscriptionOption.type;
@@ -686,11 +700,14 @@ namespace Qv2ray::core::handler
                 const auto pluginInfo = PluginHost->GetPlugin(plugin);
                 if (pluginInfo->hasComponent(COMPONENT_SUBSCRIPTION_ADAPTER))
                 {
-                    const auto adapterInterface = pluginInfo->pluginInterface->GetSubscriptionAdapter();
-                    for (const auto &[t, _] : adapterInterface->SupportedSubscriptionTypes())
+                    const auto adapterInterface = pluginInfo->pluginInterface->SubscriptionAdapter();
+                    const auto legacyProvider = std::dynamic_pointer_cast<Qv2rayPlugin::LegacySubscriptionDecoderProvider>(adapterInterface);
+                    if (!legacyProvider)
+                        continue;
+                    for (const auto &providerInfo : adapterInterface->GetInfo())
                     {
-                        if (t == type)
-                            decoder = adapterInterface->GetSubscriptionDecoder(t);
+                        if (providerInfo.id.toString() == type)
+                            decoder = legacyProvider->GetSubscriptionDecoder(type);
                     }
                 }
             }

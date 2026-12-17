@@ -15,13 +15,14 @@ PluginManageWindow::PluginManageWindow(QWidget *parent) : QvDialog("PluginManage
     addStateOptions("y", { [&] { return y(); }, [&](QJsonValue val) { move(x(), val.toInt()); } });
 
     setupUi(this);
-    for (auto &plugin : PluginHost->AllPlugins())
+    for (const auto &plugin : PluginHost->AllPlugins())
     {
-        const auto &info = PluginHost->GetPlugin(plugin)->metadata;
+        const auto info = PluginHost->GetPlugin(plugin);
+        const auto &metadata = info->metadata;
         auto item = new QListWidgetItem(pluginListWidget);
-        item->setCheckState(PluginHost->GetPluginEnabled(info.InternalName) ? Qt::Checked : Qt::Unchecked);
-        item->setData(Qt::UserRole, info.InternalName);
-        item->setText(info.Name + " (" + (PluginHost->GetPlugin(info.InternalName)->isLoaded ? tr("Loaded") : tr("Not loaded")) + ")");
+        item->setCheckState(PluginHost->GetPluginEnabled(plugin) ? Qt::Checked : Qt::Unchecked);
+        item->setData(Qt::UserRole, plugin);
+        item->setText(metadata.Name + " (" + (info->isLoaded ? tr("Loaded") : tr("Not loaded")) + ")");
         pluginListWidget->addItem(item);
     }
     pluginListWidget->sortItems();
@@ -42,7 +43,8 @@ void PluginManageWindow::on_pluginListWidget_currentItemChanged(QListWidgetItem 
     Q_UNUSED(previous)
     if (currentPluginInfo && currentSettingsWidget)
     {
-        currentPluginInfo->pluginInterface->UpdateSettings(currentSettingsWidget->GetSettings());
+        currentSettingsWidget->Store();
+        PluginHost->UpdatePluginSettings(currentPluginInfo->metadata.InternalID.toString(), currentSettingsWidget->settings);
         pluginSettingsLayout->removeWidget(currentSettingsWidget.get());
         currentSettingsWidget.reset();
     }
@@ -75,9 +77,13 @@ void PluginManageWindow::on_pluginListWidget_currentItemChanged(QListWidgetItem 
         if (pluginUIInterface->GetComponents().contains(GUI_COMPONENT_SETTINGS))
         {
             currentSettingsWidget = pluginUIInterface->GetSettingsWidget();
-            currentSettingsWidget->SetSettings(currentPluginInfo->pluginInterface->GetSettngs());
-            pluginUnloadLabel->setVisible(false);
-            pluginSettingsLayout->addWidget(currentSettingsWidget.get());
+            if (currentSettingsWidget)
+            {
+                currentSettingsWidget->settings = currentPluginInfo->pluginInterface->GetSettings();
+                currentSettingsWidget->Load();
+                pluginUnloadLabel->setVisible(false);
+                pluginSettingsLayout->addWidget(currentSettingsWidget.get());
+            }
         }
         else
         {
@@ -118,11 +124,11 @@ void PluginManageWindow::on_pluginEditSettingsJsonBtn_clicked()
             QvMessageBoxWarn(this, tr("Plugin not loaded"), tr("This plugin is not loaded, please enable or reload the plugin to continue."));
             return;
         }
-        JsonEditor w(info->pluginInterface->GetSettngs());
+        JsonEditor w(info->pluginInterface->GetSettings());
         auto newConf = w.OpenEditor();
         if (w.result() == QDialog::Accepted)
         {
-            info->pluginInterface->UpdateSettings(newConf);
+            PluginHost->UpdatePluginSettings(current->data(Qt::UserRole).toString(), newConf);
         }
     }
 }

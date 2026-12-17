@@ -1,15 +1,16 @@
 #include "OutboundHandler.hpp"
 
 #include "3rdparty/QJsonStruct/QJsonIO.hpp"
+#include "CommonTypes.hpp"
 
 #include <QUrl>
 #include <QUrlQuery>
 
 using namespace Qv2rayPlugin;
 
-const Qv2rayPlugin::OutboundInfoObject BuiltinSerializer::GetOutboundInfo(const QString &protocol, const QJsonObject &outbound) const
+QMap<Qv2rayPlugin::INFO_KEY, QVariant> BuiltinSerializer::GetOutboundInfoLegacy(const QString &protocol, const QJsonObject &outbound) const
 {
-    OutboundInfoObject obj;
+    QMap<Qv2rayPlugin::INFO_KEY, QVariant> obj;
     obj[INFO_PROTOCOL] = protocol;
     if (protocol == "http")
     {
@@ -41,10 +42,23 @@ const Qv2rayPlugin::OutboundInfoObject BuiltinSerializer::GetOutboundInfo(const 
         obj[INFO_SERVER] = ss.address;
         obj[INFO_PORT] = ss.port;
     }
+    else if (protocol == "trojan")
+    {
+        const auto server = outbound["servers"].toArray().first().toObject();
+        obj[INFO_SERVER] = server["address"].toString();
+        obj[INFO_PORT] = server["port"].toInt();
+    }
+    else if (protocol == "hysteria")
+    {
+        // Xray's Hysteria outbound keeps the server address directly in
+        // settings instead of the vnext/servers arrays used by other protocols.
+        obj[INFO_SERVER] = outbound["address"].toString();
+        obj[INFO_PORT] = outbound["port"].toInt();
+    }
     return obj;
 }
 
-const void BuiltinSerializer::SetOutboundInfo(const QString &protocol, const Qv2rayPlugin::OutboundInfoObject &info, QJsonObject &outbound) const
+static void SetLegacyOutboundInfo(const QString &protocol, const QMap<Qv2rayPlugin::INFO_KEY, QVariant> &info, QJsonObject &outbound)
 {
     if ((QStringList{ "http", "socks", "shadowsocks" }).contains(protocol))
     {
@@ -56,9 +70,19 @@ const void BuiltinSerializer::SetOutboundInfo(const QString &protocol, const Qv2
         QJsonIO::SetValue(outbound, info[INFO_SERVER].toString(), "vnext", 0, "address");
         QJsonIO::SetValue(outbound, info[INFO_PORT].toInt(), "vnext", 0, "port");
     }
+    else if (protocol == "trojan")
+    {
+        QJsonIO::SetValue(outbound, info[INFO_SERVER].toString(), "servers", 0, "address");
+        QJsonIO::SetValue(outbound, info[INFO_PORT].toInt(), "servers", 0, "port");
+    }
+    else if (protocol == "hysteria")
+    {
+        QJsonIO::SetValue(outbound, info[INFO_SERVER].toString(), "address");
+        QJsonIO::SetValue(outbound, info[INFO_PORT].toInt(), "port");
+    }
 }
 
-const QString BuiltinSerializer::SerializeOutbound(const QString &protocol, const QString &alias, const QString &, const QJsonObject &obj,
+QString BuiltinSerializer::SerializeLegacy(const QString &protocol, const QString &alias, const QJsonObject &obj,
                                                    const QJsonObject &objStream) const
 {
     if (protocol == "http" || protocol == "socks")
@@ -183,10 +207,14 @@ const QString BuiltinSerializer::SerializeOutbound(const QString &protocol, cons
         url.setQuery(query);
         return url.toString(QUrl::FullyEncoded);
     }
+    // Trojan and Hysteria are exposed for outbound metadata and chained
+    // routing only; this handler does not produce their share links.
+    if (protocol == "trojan" || protocol == "hysteria")
+        return QString();
     return "(Unsupported)";
 }
 
-const QPair<QString, QJsonObject> BuiltinSerializer::DeserializeOutbound(const QString &link, QString *alias, QString *errorMessage) const
+QPair<QString, QJsonObject> BuiltinSerializer::DeserializeLegacy(const QString &link) const
 {
     if (link.startsWith("http://") || link.startsWith("socks://"))
     {
@@ -207,7 +235,52 @@ const QPair<QString, QJsonObject> BuiltinSerializer::DeserializeOutbound(const Q
     return {};
 }
 
-const QList<QString> BuiltinSerializer::SupportedLinkPrefixes() const
+QList<QString> BuiltinSerializer::SupportedLinkPrefixes() const
 {
     return { "http", "socks" };
+}
+
+std::optional<QString> BuiltinSerializer::Serialize(const QString &name, const Qv2rayPlugin::IOConnectionSettings &outbound) const
+{
+    const auto result = SerializeLegacy(outbound.protocol, name, outbound.protocolSettings.toJson(), outbound.streamSettings.toJson());
+    if (result.isEmpty() || result == "(Unsupported)")
+        return std::nullopt;
+    return result;
+}
+
+std::optional<std::pair<QString, Qv2rayPlugin::IOConnectionSettings>> BuiltinSerializer::Deserialize(const QString &link) const
+{
+    const auto [protocol, root] = DeserializeLegacy(link);
+    if (protocol.isEmpty())
+        return std::nullopt;
+    Qv2rayPlugin::IOConnectionSettings settings;
+    settings.protocol = protocol;
+    settings.protocolSettings = Qv2rayPlugin::IOProtocolSettings(root);
+    settings.address = QJsonIO::GetValue(root, "servers", 0, "address").toString();
+    settings.port = QJsonIO::GetValue(root, "servers", 0, "port").toInt();
+    return std::pair{ protocol, settings };
+}
+
+std::optional<Qv2rayPlugin::PluginIOBoundData> BuiltinSerializer::GetOutboundInfo(const Qv2rayPlugin::IOConnectionSettings &outbound) const
+{
+    Qv2rayPlugin::PluginIOBoundData info;
+    const auto stream = outbound.streamSettings.toJson();
+    auto sni = QJsonIO::GetValue(stream, "tlsSettings", "serverName").toString();
+    if (sni.isEmpty())
+        sni = QJsonIO::GetValue(stream, "xtlsSettings", "serverName").toString();
+    if (!sni.isEmpty())
+        info[Qv2rayPlugin::IO_SNI] = sni;
+    return info;
+}
+
+bool BuiltinSerializer::SetOutboundInfo(Qv2rayPlugin::IOConnectionSettings &outbound, const Qv2rayPlugin::PluginIOBoundData &info) const
+{
+    if (!info.contains(Qv2rayPlugin::IO_SNI))
+        return false;
+    auto stream = outbound.streamSettings.toJson();
+    const auto security = QJsonIO::GetValue(stream, "security").toString();
+    const auto key = security == "xtls" ? "xtlsSettings" : "tlsSettings";
+    QJsonIO::SetValue(stream, info.value(Qv2rayPlugin::IO_SNI).toString(), key, "serverName");
+    outbound.streamSettings = Qv2rayPlugin::IOStreamSettings(stream);
+    return true;
 }

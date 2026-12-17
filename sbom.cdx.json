@@ -1,14 +1,14 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.5",
-  "serialNumber": "urn:uuid:028ca21f-c8a4-5114-bb0a-6ecee3500432",
+  "serialNumber": "urn:uuid:d0eda0b7-3469-5693-9b0c-25dff2ac8348",
   "version": 1,
   "metadata": {
     "component": {
       "type": "application",
       "name": "Qv2ray",
       "version": "3.0.0",
-      "purl": "pkg:github/Qv2ray/Qv2ray@4e77342551722292cfaa9d1f10e09a531d1ff94b",
+      "purl": "pkg:github/Qv2ray/Qv2ray@cef61ebe624012a0a6f68a4ea54a85bf855d79f4",
       "licenses": [
         {
           "license": {
@@ -27,7 +27,7 @@
     "properties": [
       {
         "name": "qv2ray:git-commit",
-        "value": "4e77342551722292cfaa9d1f10e09a531d1ff94b"
+        "value": "cef61ebe624012a0a6f68a4ea54a85bf855d79f4"
       },
       {
         "name": "qv2ray:sbom-generated-by",
@@ -53,61 +53,47 @@
     },
     {
       "type": "framework",
-      "name": "Qt5",
-      "version": "5.15.2",
-      "purl": "pkg:generic/qt@5.15.2",
-      "properties": [
-        {
-          "name": "qv2ray:scope",
-          "value": "ci-toolchain"
-        }
-      ]
-    },
-    {
-      "type": "framework",
       "name": "Qt6",
-      "version": "6.5.3",
-      "purl": "pkg:generic/qt@6.5.3",
+      "version": "6.12.1",
+      "purl": "pkg:generic/qt@6.12.1",
       "properties": [
         {
           "name": "qv2ray:scope",
           "value": "ci-toolchain"
         }
       ]
-    },
-    {
-      "type": "library",
-      "name": "QCodeEditor",
-      "version": "ed1196a91dd6415c5ad6d0e85a90630e9b3b9f6c",
-      "bom-ref": "submodule:3rdparty/QCodeEditor",
-      "properties": [
-        {
-          "name": "qv2ray:submodule-path",
-          "value": "3rdparty/QCodeEditor"
-        },
-        {
-          "name": "qv2ray:submodule-url",
-          "value": "https://github.com/cpeditor/QCodeEditor"
-        }
-      ],
-      "purl": "pkg:github/cpeditor/QCodeEditor@ed1196a91dd6415c5ad6d0e85a90630e9b3b9f6c"
     },
     {
       "type": "library",
       "name": "QJsonStruct",
-      "version": "02416895f2f1fb826f8e9207d8bbe5804b6d0441",
-      "bom-ref": "submodule:3rdparty/QJsonStruct",
+      "version": "d9970466ae6b51f623f74c54e9480300754763a8",
+      "bom-ref": "vendored:3rdparty/QJsonStruct",
+      "purl": "pkg:github/Qv2ray/QJsonStruct@d9970466ae6b51f623f74c54e9480300754763a8",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
       "properties": [
         {
-          "name": "qv2ray:submodule-path",
+          "name": "qv2ray:source-path",
           "value": "3rdparty/QJsonStruct"
         },
         {
-          "name": "qv2ray:submodule-url",
+          "name": "qv2ray:source-url",
           "value": "https://github.com/Qv2ray/QJsonStruct"
+        },
+        {
+          "name": "qv2ray:upstream-commit",
+          "value": "d9970466ae6b51f623f74c54e9480300754763a8"
+        },
+        {
+          "name": "qv2ray:scope",
+          "value": "vendored-source"
         }
-      ],
-      "purl": "pkg:github/Qv2ray/QJsonStruct@02416895f2f1fb826f8e9207d8bbe5804b6d0441"
+      ]
     },
     {
       "type": "library",
@@ -128,20 +114,123 @@
     },
     {
       "type": "library",
-      "name": "SingleApplication",
-      "version": "a218603d76a55dddb65b84f2b49ecaa8efc074ea",
-      "bom-ref": "submodule:3rdparty/SingleApplication",
+      "name": "QvPlugin-Interface",
+      "version": "f576dcd75331da77142f4c56e73ddd9ef5e2e7f1",
+      "bom-ref": "vendored:src/plugin-interface",
+      "purl": "pkg:github/Qv2ray/QvPlugin-Interface@f576dcd75331da77142f4c56e73ddd9ef5e2e7f1",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
       "properties": [
         {
-          "name": "qv2ray:submodule-path",
+          "name": "qv2ray:source-path",
+          "value": "src/plugin-interface"
+        },
+        {
+          "name": "qv2ray:source-url",
+          "value": "https://github.com/Qv2ray/QvPlugin-Interface"
+        },
+        {
+          "name": "qv2ray:upstream-commit",
+          "value": "f576dcd75331da77142f4c56e73ddd9ef5e2e7f1"
+        },
+        {
+          "name": "qv2ray:scope",
+          "value": "vendored-source"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "SingleApplication",
+      "version": "3.5.6",
+      "bom-ref": "vendored:3rdparty/SingleApplication",
+      "purl": "pkg:github/itay-grudev/SingleApplication@a218603d76a55dddb65b84f2b49ecaa8efc074ea",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "qv2ray:source-path",
           "value": "3rdparty/SingleApplication"
         },
         {
-          "name": "qv2ray:submodule-url",
+          "name": "qv2ray:source-url",
           "value": "https://github.com/itay-grudev/SingleApplication"
+        },
+        {
+          "name": "qv2ray:upstream-commit",
+          "value": "a218603d76a55dddb65b84f2b49ecaa8efc074ea"
+        },
+        {
+          "name": "qv2ray:scope",
+          "value": "vendored-source"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "abseil",
+      "version": "20260817.0",
+      "purl": "pkg:generic/abseil@20260817.0",
+      "bom-ref": "vcpkg:x64-windows:abseil",
+      "licenses": [
+        {
+          "license": {
+            "id": "Apache-2.0"
+          }
         }
       ],
-      "purl": "pkg:github/itay-grudev/SingleApplication@a218603d76a55dddb65b84f2b49ecaa8efc074ea"
+      "properties": [
+        {
+          "name": "qv2ray:ecosystem",
+          "value": "vcpkg"
+        },
+        {
+          "name": "qv2ray:triplet",
+          "value": "x64-windows"
+        },
+        {
+          "name": "qv2ray:scope",
+          "value": "windows-runtime"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "c-ares",
+      "version": "1.34.9",
+      "purl": "pkg:generic/c-ares@1.34.9",
+      "bom-ref": "vcpkg:x64-windows:c-ares",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "qv2ray:ecosystem",
+          "value": "vcpkg"
+        },
+        {
+          "name": "qv2ray:triplet",
+          "value": "x64-windows"
+        },
+        {
+          "name": "qv2ray:scope",
+          "value": "windows-runtime"
+        }
+      ]
     },
     {
       "type": "library",
@@ -155,7 +244,35 @@
         },
         {
           "name": "qv2ray:scope",
-          "value": "build-and-verification"
+          "value": "historical-build-verification"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "curl",
+      "version": "8.24.0",
+      "purl": "pkg:generic/curl@8.24.0",
+      "bom-ref": "vcpkg:x64-windows:curl",
+      "licenses": [
+        {
+          "license": {
+            "id": "curl"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "qv2ray:ecosystem",
+          "value": "vcpkg"
+        },
+        {
+          "name": "qv2ray:triplet",
+          "value": "x64-windows"
+        },
+        {
+          "name": "qv2ray:scope",
+          "value": "windows-runtime"
         }
       ]
     },
@@ -171,7 +288,7 @@
         },
         {
           "name": "qv2ray:scope",
-          "value": "build-and-verification"
+          "value": "historical-build-verification"
         }
       ]
     },
@@ -187,7 +304,7 @@
         },
         {
           "name": "qv2ray:scope",
-          "value": "build-and-verification"
+          "value": "historical-build-verification"
         }
       ]
     },
@@ -203,7 +320,35 @@
         },
         {
           "name": "qv2ray:scope",
-          "value": "build-and-verification"
+          "value": "historical-build-verification"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "grpc",
+      "version": "1.86.1",
+      "purl": "pkg:generic/grpc@1.86.1",
+      "bom-ref": "vcpkg:x64-windows:grpc",
+      "licenses": [
+        {
+          "license": {
+            "id": "Apache-2.0"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "qv2ray:ecosystem",
+          "value": "vcpkg"
+        },
+        {
+          "name": "qv2ray:triplet",
+          "value": "x64-windows"
+        },
+        {
+          "name": "qv2ray:scope",
+          "value": "windows-runtime"
         }
       ]
     },
@@ -219,7 +364,7 @@
         },
         {
           "name": "qv2ray:scope",
-          "value": "build-and-verification"
+          "value": "historical-build-verification"
         }
       ]
     },
@@ -235,7 +380,7 @@
         },
         {
           "name": "qv2ray:scope",
-          "value": "build-and-verification"
+          "value": "historical-build-verification"
         }
       ]
     },
@@ -251,7 +396,39 @@
         },
         {
           "name": "qv2ray:scope",
-          "value": "build-and-verification"
+          "value": "historical-build-verification"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "libqrencode",
+      "version": "4.1.1",
+      "bom-ref": "vendored:3rdparty/qt-qrcode/lib/libqrencode",
+      "purl": "pkg:github/fukuchi/libqrencode@715e29fd4cd71b6e452ae0f4e36d917b43122ce8",
+      "licenses": [
+        {
+          "license": {
+            "id": "LGPL-2.1-or-later"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "qv2ray:source-path",
+          "value": "3rdparty/qt-qrcode/lib/libqrencode"
+        },
+        {
+          "name": "qv2ray:source-url",
+          "value": "https://github.com/fukuchi/libqrencode"
+        },
+        {
+          "name": "qv2ray:upstream-commit",
+          "value": "715e29fd4cd71b6e452ae0f4e36d917b43122ce8"
+        },
+        {
+          "name": "qv2ray:scope",
+          "value": "vendored-source"
         }
       ]
     },
@@ -267,7 +444,7 @@
         },
         {
           "name": "qv2ray:scope",
-          "value": "build-and-verification"
+          "value": "historical-build-verification"
         }
       ]
     },
@@ -283,7 +460,39 @@
         },
         {
           "name": "qv2ray:scope",
-          "value": "build-and-verification"
+          "value": "historical-build-verification"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "libsemver",
+      "version": "2.0.0",
+      "bom-ref": "vendored:3rdparty/libsemver",
+      "purl": "pkg:github/emcrisostomo/semver-utils@6ee489282f82789867d9e6a20f1ff494264c7d54",
+      "licenses": [
+        {
+          "license": {
+            "id": "GPL-3.0-or-later"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "qv2ray:source-path",
+          "value": "3rdparty/libsemver"
+        },
+        {
+          "name": "qv2ray:source-url",
+          "value": "https://github.com/emcrisostomo/semver-utils"
+        },
+        {
+          "name": "qv2ray:upstream-commit",
+          "value": "6ee489282f82789867d9e6a20f1ff494264c7d54"
+        },
+        {
+          "name": "qv2ray:scope",
+          "value": "vendored-source"
         }
       ]
     },
@@ -299,7 +508,7 @@
         },
         {
           "name": "qv2ray:scope",
-          "value": "build-and-verification"
+          "value": "historical-build-verification"
         }
       ]
     },
@@ -332,7 +541,7 @@
         },
         {
           "name": "qv2ray:scope",
-          "value": "build-and-verification"
+          "value": "historical-build-verification"
         }
       ]
     },
@@ -348,7 +557,7 @@
         },
         {
           "name": "qv2ray:scope",
-          "value": "build-and-verification"
+          "value": "historical-build-verification"
         }
       ]
     },
@@ -364,7 +573,35 @@
         },
         {
           "name": "qv2ray:scope",
-          "value": "build-and-verification"
+          "value": "historical-build-verification"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "openssl",
+      "version": "4.1.1",
+      "purl": "pkg:generic/openssl@4.1.1",
+      "bom-ref": "vcpkg:x64-windows:openssl",
+      "licenses": [
+        {
+          "license": {
+            "id": "Apache-2.0"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "qv2ray:ecosystem",
+          "value": "vcpkg"
+        },
+        {
+          "name": "qv2ray:triplet",
+          "value": "x64-windows"
+        },
+        {
+          "name": "qv2ray:scope",
+          "value": "windows-runtime"
         }
       ]
     },
@@ -380,26 +617,37 @@
         },
         {
           "name": "qv2ray:scope",
-          "value": "build-and-verification"
+          "value": "historical-build-verification"
         }
       ]
     },
     {
       "type": "library",
-      "name": "plugin-interface",
-      "version": "911c4adbb7b598435162da245ab248d215d3f018",
-      "bom-ref": "submodule:src/plugin-interface",
-      "properties": [
+      "name": "protobuf",
+      "version": "7.37.0",
+      "purl": "pkg:generic/protobuf@7.37.0",
+      "bom-ref": "vcpkg:x64-windows:protobuf",
+      "licenses": [
         {
-          "name": "qv2ray:submodule-path",
-          "value": "src/plugin-interface"
-        },
-        {
-          "name": "qv2ray:submodule-url",
-          "value": "https://github.com/Qv2ray/QvPlugin-Interface"
+          "license": {
+            "id": "BSD-3-Clause"
+          }
         }
       ],
-      "purl": "pkg:github/Qv2ray/QvPlugin-Interface@911c4adbb7b598435162da245ab248d215d3f018"
+      "properties": [
+        {
+          "name": "qv2ray:ecosystem",
+          "value": "vcpkg"
+        },
+        {
+          "name": "qv2ray:triplet",
+          "value": "x64-windows"
+        },
+        {
+          "name": "qv2ray:scope",
+          "value": "windows-runtime"
+        }
+      ]
     },
     {
       "type": "library",
@@ -413,7 +661,7 @@
         },
         {
           "name": "qv2ray:scope",
-          "value": "build-and-verification"
+          "value": "historical-build-verification"
         }
       ]
     },
@@ -438,18 +686,33 @@
       "type": "library",
       "name": "qt-qrcode",
       "version": "2d57d9c6e2341689d10f9360a16a08831a4a820b",
-      "bom-ref": "submodule:3rdparty/qt-qrcode",
+      "bom-ref": "vendored:3rdparty/qt-qrcode",
+      "purl": "pkg:github/danielsanfr/qt-qrcode@2d57d9c6e2341689d10f9360a16a08831a4a820b",
+      "licenses": [
+        {
+          "license": {
+            "id": "LGPL-3.0-or-later"
+          }
+        }
+      ],
       "properties": [
         {
-          "name": "qv2ray:submodule-path",
+          "name": "qv2ray:source-path",
           "value": "3rdparty/qt-qrcode"
         },
         {
-          "name": "qv2ray:submodule-url",
+          "name": "qv2ray:source-url",
           "value": "https://github.com/danielsanfr/qt-qrcode"
+        },
+        {
+          "name": "qv2ray:upstream-commit",
+          "value": "2d57d9c6e2341689d10f9360a16a08831a4a820b"
+        },
+        {
+          "name": "qv2ray:scope",
+          "value": "vendored-source"
         }
-      ],
-      "purl": "pkg:github/danielsanfr/qt-qrcode@2d57d9c6e2341689d10f9360a16a08831a4a820b"
+      ]
     },
     {
       "type": "library",
@@ -463,14 +726,70 @@
         },
         {
           "name": "qv2ray:scope",
-          "value": "build-and-verification"
+          "value": "historical-build-verification"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "re2",
+      "version": "2026-12-08",
+      "purl": "pkg:generic/re2@2026-12-08",
+      "bom-ref": "vcpkg:x64-windows:re2",
+      "licenses": [
+        {
+          "license": {
+            "id": "BSD-3-Clause"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "qv2ray:ecosystem",
+          "value": "vcpkg"
+        },
+        {
+          "name": "qv2ray:triplet",
+          "value": "x64-windows"
+        },
+        {
+          "name": "qv2ray:scope",
+          "value": "windows-runtime"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "utf8-range",
+      "version": "7.36.2",
+      "purl": "pkg:generic/utf8-range@7.36.2",
+      "bom-ref": "vcpkg:x64-windows:utf8-range",
+      "licenses": [
+        {
+          "license": {
+            "id": "BSD-3-Clause"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "qv2ray:ecosystem",
+          "value": "vcpkg"
+        },
+        {
+          "name": "qv2ray:triplet",
+          "value": "x64-windows"
+        },
+        {
+          "name": "qv2ray:scope",
+          "value": "windows-runtime"
         }
       ]
     },
     {
       "type": "library",
       "name": "uvw",
-      "version": "3db9e8f75a4351325e1ea00e17586af2b00cf1ea",
+      "version": "d32ddd297034119c57a255325f43706a11d489a6",
       "bom-ref": "submodule:3rdparty/uvw",
       "properties": [
         {
@@ -482,7 +801,35 @@
           "value": "https://github.com/skypjack/uvw"
         }
       ],
-      "purl": "pkg:github/skypjack/uvw@3db9e8f75a4351325e1ea00e17586af2b00cf1ea"
+      "purl": "pkg:github/skypjack/uvw@d32ddd297034119c57a255325f43706a11d489a6"
+    },
+    {
+      "type": "library",
+      "name": "zlib",
+      "version": "1.4",
+      "purl": "pkg:generic/zlib@1.4",
+      "bom-ref": "vcpkg:x64-windows:zlib",
+      "licenses": [
+        {
+          "license": {
+            "id": "Zlib"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "qv2ray:ecosystem",
+          "value": "vcpkg"
+        },
+        {
+          "name": "qv2ray:triplet",
+          "value": "x64-windows"
+        },
+        {
+          "name": "qv2ray:scope",
+          "value": "windows-runtime"
+        }
+      ]
     },
     {
       "type": "library",
@@ -496,7 +843,7 @@
         },
         {
           "name": "qv2ray:scope",
-          "value": "build-and-verification"
+          "value": "historical-build-verification"
         }
       ]
     }

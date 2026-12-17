@@ -1,39 +1,40 @@
-# Dependency upgrade evaluation (2026-12-09)
+# Dependency upgrade evaluation and completed migration (2026-12)
 
-This note records the `security/2026-12-hardening` evaluation of the remaining
+This note began as the `security/2026-12-hardening` evaluation of the remaining
 vendored dependencies: the Qv2ray-maintained forks, `libuv`, `uvw` and
-`SingleApplication`. It is the evidence behind the pins in `SECURITY.md` and
-`sbom.cdx.json`.
+`SingleApplication`. The migration has since been completed on Windows x64 with
+Qt 6.12.1; `SECURITY.md` and `sbom.cdx.json` remain the authoritative current
+inventory. Earlier interim evaluations on Qt 5 are retained here only as
+historical rationale.
 
 ## Outcome
 
-| Component | Previous pin | Evaluated revision | Decision |
+| Component | Previous pin | Current revision | Result |
 |---|---|---|---|
-| SingleApplication | `e99b8df` (v3.1.5 era) | `a218603` / v3.5.6 | Upgraded on this branch; build and tests pass |
-| libuv | `e9f29cb` / v1.48.0 | `840404c` / v1.53.0 | Upgraded on this branch; build and tests pass |
-| uvw | `58b299e` / v2.9.0 | `3db9e8f` / v2.12.1 | Upgraded on this branch; build and tests pass |
-| uvw 3.x | - | `v3.4.0_libuv_v1.48` | Deferred: breaking API rewrite, see below |
+| SingleApplication | `e99b8df` (v3.1.5 era) | `a218603` / v3.5.6 | Upgraded and vendored as a reviewed source snapshot |
+| libuv | `e9f29cb` / v1.48.0 | `840404c` / v1.53.0 | Upgraded; built and tested with uvw 3.4.0 |
+| uvw | `58b299e` / v2.9.0 | `d32ddd2` / `v3.4.0_libuv_v1.48` | Call sites migrated; build and runtime tests pass |
 | QNodeEditor (custom fork) | `808a7cf` | `808a7cf` (master) | Already at the newest upstream commit; no change |
 | PureSource (custom fork) | `a4872c1` | `a4872c1` (master) | Already at the newest upstream commit; no change |
-| QJsonStruct (custom fork) | `0241689` (master) | `d997046` (`dev`) | Not usable with the default Qt5 build; see below |
-| QvPlugin-Interface (custom fork) | `911c4ad` (`interface-v3`) | `59d72bd` (`interface-v4`), `f576dcd` (`interface-v5`) | Not a drop-in: plugin ABI changes; see below |
-| qt-qrcode | `2d57d9c` | `2d57d9c` (master) | Already at the newest upstream commit; no change |
-| QCodeEditor | `3271969` | `ed1196a` (master) | Upgraded (4 upstream commits, C++17 build fixes); the submodule is unused by the build |
+| QJsonStruct (custom fork) | `0241689` (master) | `d9970466` (`dev`) + local compatibility layer | Adopted with Qt 6; legacy model API and serialization semantics preserved; see below |
+| QvPlugin-Interface (custom fork) | `911c4ad` (`interface-v3`) | `f576dcd7` (`interface-v5`) + local adapters | Host and both built-in plugin families ported; ABI change documented below |
+| qt-qrcode | `2d57d9c` | `2d57d9c` with libqrencode `v4.1.1` | Vendored snapshots; local fixes and upstream pins are recorded beside the source |
+| libsemver | in-tree snapshot | semver-utils `2.0.0` (`6ee4892`) | Vendored snapshot; prerelease handling fixes are recorded beside the source |
+| QCodeEditor | `3271969` | - | Removed; the unused submodule was not part of the build |
 | qt-android-cmake | not initialized | - | Not used by the Linux/CI build; out of scope |
 
-The "custom forks" maintained under the Qv2ray organisation (`QNodeEditor`,
-`PureSource`, `QJsonStruct`, `QvPlugin-Interface`) are therefore either already
-current or cannot be moved without a deliberate compatibility project. No
-security fixes were found in the branches that cannot be adopted.
+The "custom forks" are maintained under the Qv2ray organisation. QNodeEditor
+and PureSource were already current; QJsonStruct and QvPlugin-Interface could
+not be used by simply changing a pin, so both were completed as compatibility
+projects alongside the move to Qt 6.
 
 ## uvw and libuv
 
-`libuv` keeps a stable 1.x C ABI, so the bundled copy can move within 1.x while
-`uvw` 2.x continues to wrap the same API. The evaluated combination is
-`libuv` v1.53.0 with `uvw` v2.12.1 (the last 2.x release, built against
-libuv 1.44.1).
+`libuv` keeps a stable 1.x C ABI, so the bundled copy remains at v1.53.0 while
+`uvw` moves to v3.4.0 (`v3.4.0_libuv_v1.48`, whose release targets libuv 1.48).
+The v3 migration was validated against the bundled libuv 1.53.0.
 
-`uvw` 3.x is **not** a pin bump. Between 2.12.1 and 3.4.0 the project renamed
+`uvw` 3.x is **not** a pin-only bump. Between v2 and v3.4.0 the project renamed
 the whole public surface and reworked events:
 
 - `uvw::Loop` / `uvw::TimerHandle` / `uvw::PollHandle` became
@@ -45,80 +46,80 @@ the whole public surface and reworked events:
 - The 2.9.0 -> 3.4.0 diff touches 110 files and is not source-compatible.
 
 Qv2ray uses uvw in `src/components/latency/` (`DNSBase`, `TCPing`, `RealPing`,
-`ICMPPing`, `LatencyTestThread`) and in `test/src/components/latency/`. Moving to
-3.x would mean rewriting those files, and is tracked as a separate follow-up
-rather than folded into the security pin update.
+`ICMPPing`, `LatencyTestThread`) and in `test/src/components/latency/`. Those call
+sites now use lowercase handles, resource handles created by the owning loop,
+typed event flags and the v3 close/reset lifetime rules. The latency tests run
+local TCPing and HTTP-proxy RealPing checks on a real uvw event loop.
 
-### Verification
-
-A fresh out-of-tree build was configured against the new pins:
-
-```bash
-docker run --rm -v "$PWD":/src -w /src qv2ray-build:22.04 \
-  cmake -S . -B build-eval -G Ninja \
-    -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTING=ON -DUSE_SYSTEM_LIBUV=OFF
-docker run --rm -v "$PWD":/src -w /src qv2ray-build:22.04 \
-  cmake --build build-eval -j"$(nproc)"
-docker run --rm -v "$PWD":/src -w /src/build-eval qv2ray-build:22.04 ctest --output-on-failure
-```
-
-Result: the build completed and all 9 CTest cases passed
-(`parse_ss_url`, `parse_vmess_url`, `parse_vless_url`, `generation`, `qjsonio`,
-`realping`, `startup_arguments`, `redaction`, `icmp_sequence`).
-
-Ubuntu 22.04's shared gRPC package does not pull in `libprotobuf` through its
-pkg-config `--libs` for direct protobuf symbols. The local verification build
-therefore also passes `-DCMAKE_EXE_LINKER_FLAGS=-lprotobuf` and
-`-DCMAKE_CXX_STANDARD_LIBRARIES=-lprotobuf`; this is a link-flag detail of the
-verification container, not a consequence of the uvw/libuv bump.
-
-## Why the remaining custom forks stay pinned
+## Completed compatibility migrations
 
 ### QJsonStruct
 
-The `dev` branch (`d997046`, 2021-04-23) is a rewrite around `Q_GADGET` and the
-new `QJS_Prop<T>` property type. Its header starts with:
+The `dev` branch (`d9970466`, 2021-04-23) is a Qt 6 rewrite around `Q_GADGET`
+and the new `QJS_Prop<T>` property type. Its header rejects Qt versions older
+than 6. If it were used directly, the model layer would have to be rewritten:
+`QJS_PLAIN_JSON` does not preserve the legacy `A`/`B` options, default-value
+omission or unknown-field retention used throughout Qv2ray.
 
-```cpp
-#if QT_VERSION < QT_VERSION_CHECK(6, 0, 0)
-#error "QJsonStruct does not support Qt version lesser than 6.0.0."
-#endif
-```
-
-The default build is Qt5 (`QV2RAY_QT6=OFF`), and the core serialization models
-use the old `JSONSTRUCT_REGISTER` / `JADD` API. The `dev` branch cannot be
-adopted without also moving the build to Qt6 and rewriting the model layer.
-`master` (`0241689`) is still the newest Qt5-compatible commit.
+The migration keeps the existing model declarations working while selecting the
+dev code base. A local compatibility layer in `3rdparty/QJsonStruct` provides
+the legacy property/registration API and serialization behaviour on Qt 6, and
+also retains the fixes for dangling JSON indexing and string-literal object
+keys. The new `QJS_*` API is available to future model code. The separately
+added compatibility test covers legacy macro registration, default omission,
+raw/unknown-field handling and round trips.
 
 ### QvPlugin-Interface
 
-The plugin interface is an ABI contract. `interface-v3` (`911c4ad`) is what the
-core and the built-in protocol/subscription plugins compile against. The newer
-`interface-v4` and `interface-v5` branches change that contract; `interface-v5`
-is the line that merged into the upstream Qv2ray rework. Bumping the submodule
-would require rebuilding every plugin against the new ABI, so it is a separate
-migration.
+The plugin interface is an ABI contract. `interface-v3` (`911c4ad`) was what the
+old host and built-in protocol/subscription plugins compiled against.
+`interface-v5` (`f576dcd7`) removes the old processor base, reorganises headers,
+changes plugin metadata, component/handler interfaces and editor ownership, and
+is the line that merged into the upstream Qv2ray rework.
 
-### QNodeEditor, PureSource, qt-qrcode
+The host, built-in protocol plugin and built-in subscription adapters were
+ported together. The host converts plugin calls at the v5 boundary to the
+existing internal model and settings formats. Built-in editors use a compatibility
+base layer, and subscription adapters expose both the v5 provider interface and
+the legacy decoder result for existing configuration handling. These adapters
+do not make v3 binaries compatible: third-party plugins must be rebuilt against
+the v5 headers and ABI.
 
-`git ls-remote` shows no commit newer than the current pin on the maintained
-branch of any of these repositories. `QNodeEditor` additionally has no newer
-tag than the checked-out `master` tip. There is nothing to upgrade.
+### QNodeEditor and PureSource
 
-### QCodeEditor
+`git ls-remote` showed no commit newer than the current pin on the maintained
+branch of these repositories. `QNodeEditor` has no newer tag than the checked-out
+`master` tip. No source change was required.
 
-The upstream `master` tip (`ed1196a`, 2023-03-20) is four commits ahead of the
-old pinned `cpeditor-v6.4` branch head; those commits move the project to C++17
-and apply small API/build cleanups. The submodule is not referenced by any
-source file or CMake target in this tree, so the update has no build impact.
-It was still moved to `master` so the remaining submodule pins are not years
-behind their upstream branch. Removing the unused submodule is a possible
-future cleanup.
+### Additional vendored snapshots
 
-## Follow-ups
+`qt-qrcode`, `libsemver`, `SingleApplication`, `QJsonStruct` and
+`QvPlugin-Interface` are tracked as reviewed vendored source snapshots rather
+than mutable submodule checkouts. Their upstream release or commit, license
+and local changes are recorded beside the sources and in
+`tools/security/dependency-pins.json`. The unused QCodeEditor and
+qt-android-cmake submodule references were removed.
 
-1. Port `src/components/latency/` and the latency tests to the uvw 3.x API, then
-   move `uvw` to 3.4.0 (or newer) and re-run the full build/test matrix.
-2. Consider removing the unused `QCodeEditor` submodule.
-3. When the project moves to Qt6, evaluate the QJsonStruct `dev` rewrite and the
-   `interface-v5` plugin ABI together.
+## Verification and remaining validation
+
+The final Windows x64 build was configured from scratch with Qt 6.12.1 (Core,
+Gui, Network, Widgets, Svg and Tools/Linguist), vcpkg runtime dependencies,
+CMake 4.5.1, Ninja 1.13.2 and VS 2022. The main executable, both built-in v5
+plugins and the test targets built successfully. All **18 CTest targets** passed,
+including the QJsonStruct compatibility, VLESS parsing, real latency-loop and
+Clash subscription tests. A real GUI launch loaded both "Builtin Protocol
+Support" and "Builtin Subscription Support" adapters and initialized the
+config/gRPC components. Windows test runs need the Qt and vcpkg DLL directories
+on `PATH`; the local run also used an isolated short `TEMP`/`TMP` directory
+because `QTemporaryDir` failed in the user-level temp directory.
+
+The Qt 6 requirement is now enforced by `CMakeLists.txt`, and the build matrix,
+Windows installer, Debian/RPM metadata and security pins target Qt 6.12.1 with
+the vcpkg Windows runtime. The obsolete Azure Pipelines recipe pinned to macOS
+10.14 and Qt 5.15.1 was removed instead of leaving a second, incompatible build
+path; the CMake Qt 5 fallback branches were removed as well. Those
+Linux/macOS/package workflows were updated but
+were **not executed** as part of the local Windows verification. Producing and
+smoke-testing those packages and rerunning the OSV audit against the new pins
+remain CI/release follow-ups, not claims of this local run. See
+[`build-toolchain.md`](build-toolchain.md) for reproducible commands.

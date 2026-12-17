@@ -34,8 +34,6 @@ if(NOT USE_SYSTEM_LIBUV)
     add_library(uv::uv-static ALIAS uv_a)
     set(LibUV_INCLUDE_DIR ${CMAKE_CURRENT_SOURCE_DIR}/3rdparty/libuv/include
         )
-    add_library(uv::uv-static ALIAS uv_a)
-    set_target_properties(uv_a PROPERTIES POSITION_INDEPENDENT_CODE 1)
     set(LibUV_LIBRARIES uv::uv-static)
 else()
     if(NOT WIN32)
@@ -49,14 +47,5 @@ add_library(UVW_LIB STATIC ${UVW_SOURCES})
 target_compile_definitions(UVW_LIB PUBLIC UVW_AS_LIB)
 target_include_directories(UVW_LIB PUBLIC ${LibUV_INCLUDE_DIR})
 target_link_libraries(UVW_LIB ${LibUV_LIBRARIES})
-if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
-    # uvw 2.12.1 uses std::uint32_t in its headers without including <cstdint>
-    # and relied on it being pulled in transitively. libstdc++ 14 (Debian
-    # trixie, Ubuntu 24.04) stopped doing that, so include it explicitly for
-    # every translation unit using the vendored uvw headers.
-    target_compile_options(UVW_LIB PUBLIC
-        $<$<COMPILE_LANGUAGE:CXX>:-include>
-        $<$<COMPILE_LANGUAGE:CXX>:cstdint>)
-endif()
 set(LibUV_INCLUDE_DIR ${UVW_INCLUDE_DIR} ${LibUV_INCLUDE_DIR})
 set(LibUV_LIBRARIES UVW_LIB ${LibUV_LIBRARIES})

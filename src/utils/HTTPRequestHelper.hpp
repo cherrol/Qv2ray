@@ -34,12 +34,15 @@ namespace Qv2ray::common::network
         // Variants which also expose whether the server marked the response as
         // an encrypted subscription (subscription-encryption: true).
         static HttpResponse HttpGetResponse(const QUrl &url, qint64 maxBytes = DEFAULT_MAX_RESPONSE_BYTES,
-                                            int timeoutMs = DEFAULT_TRANSFER_TIMEOUT_MS);
+                                            int timeoutMs = DEFAULT_TRANSFER_TIMEOUT_MS,
+                                            const QString &userAgentOverride = QString());
         static void AsyncHttpGetResponse(const QString &url, std::function<void(const HttpResponse &)> funcPtr,
-                                         qint64 maxBytes = DEFAULT_MAX_RESPONSE_BYTES, int timeoutMs = DEFAULT_TRANSFER_TIMEOUT_MS);
+                                         qint64 maxBytes = DEFAULT_MAX_RESPONSE_BYTES, int timeoutMs = DEFAULT_TRANSFER_TIMEOUT_MS,
+                                         const QString &userAgentOverride = QString());
 
       private:
-        static void setAccessManagerAttributes(QNetworkRequest &request, QNetworkAccessManager &accessManager);
+        static void setAccessManagerAttributes(QNetworkRequest &request, QNetworkAccessManager &accessManager,
+                                               const QString &userAgentOverride = QString());
         static void setHeader(QNetworkRequest &request, const QByteArray &key, const QByteArray &value);
     };
 } // namespace Qv2ray::common::network

@@ -49,7 +49,7 @@ class PluginManageWindow
   private:
     void updateColorScheme() override{};
 
-    std::shared_ptr<Qv2rayPlugin::QvPluginSettingsWidget> currentSettingsWidget;
+    std::unique_ptr<Qv2rayPlugin::Gui::PluginSettingsWidget> currentSettingsWidget;
     Qv2ray::components::plugins::QvPluginInfo *currentPluginInfo;
     bool isLoading = true;
 };

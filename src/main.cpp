@@ -121,7 +121,7 @@ const QString SayLastWords() noexcept
             QList<QString> dataList;
             dataList << data.Name;
             dataList << data.Author;
-            dataList << data.InternalName;
+            dataList << data.InternalID.toString();
             dataList << data.Description;
             msg << JsonToString(JsonStructHelper::Serialize(dataList).toArray(), QJsonDocument::Compact);
         }
@@ -230,19 +230,12 @@ int main(int argc, char *argv[])
     else
     {
         DEBUG("High DPI scaling is enabled.");
-#ifndef QV2RAY_QT6
-        QCoreApplication::setAttribute(Qt::AA_EnableHighDpiScaling);
-#endif
 #if QT_VERSION >= QT_VERSION_CHECK(5, 14, 0)
 #ifdef QV2RAY_GUI
         QGuiApplication::setHighDpiScaleFactorRoundingPolicy(Qt::HighDpiScaleFactorRoundingPolicy::PassThrough);
 #endif
 #endif
     }
-
-#ifndef QV2RAY_QT6
-    QCoreApplication::setAttribute(Qt::AA_UseHighDpiPixmaps, true);
-#endif
 
     Qv2rayApplication app(argc, argv);
     if (const auto list = app.CheckPrerequisites(); !list.isEmpty())

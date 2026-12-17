@@ -54,9 +54,9 @@ InboundEditor::InboundEditor(INBOUND source, QWidget *parent) : QDialog(parent),
         const auto editors = guiInterface->GetInboundEditors();
         for (const auto &editorInfo : editors)
         {
-            inboundProtocolCombo->addItem(editorInfo.first.displayName, editorInfo.first.protocol);
+            inboundProtocolCombo->addItem(editorInfo.first.DisplayName, editorInfo.first.Protocol);
             stackedWidget->addWidget(editorInfo.second);
-            pluginWidgets.insert(editorInfo.first.protocol, editorInfo.second);
+            pluginWidgets.insert(editorInfo.first.Protocol, editorInfo.second);
         }
     }
     inboundProtocolCombo->model()->sort(0);
@@ -88,7 +88,8 @@ INBOUND InboundEditor::getResult()
     {
         if (protocol == inboundProtocol)
         {
-            newRoot["settings"] = INBOUNDSETTING(widget->GetContent());
+            widget->Store();
+            newRoot["settings"] = INBOUNDSETTING(widget->settings.toJson());
             break;
         }
     }
@@ -133,7 +134,8 @@ void InboundEditor::loadUI()
     {
         if (protocol == inboundProtocol)
         {
-            widget->SetContent(settings);
+            widget->settings = Qv2rayPlugin::IOProtocolSettings(settings);
+            widget->Load();
             inboundProtocolCombo->setCurrentIndex(inboundProtocolCombo->findData(protocol));
             processed = true;
             break;
@@ -259,6 +261,6 @@ void InboundEditor::on_stackedWidget_currentChanged(int)
     if (!widget)
         return;
     stackedWidget->setCurrentWidget(widget);
-    const auto hasStreamSettings = GetProperty(widget, "QV2RAY_INTERNAL_HAS_STREAMSETTINGS");
+    const auto hasStreamSettings = Qv2rayPlugin::GetProperty(widget, "QV2RAY_INTERNAL_HAS_STREAMSETTINGS");
     streamSettingsWidget->setEnabled(hasStreamSettings);
 }

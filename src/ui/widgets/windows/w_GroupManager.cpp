@@ -27,11 +27,13 @@ GroupManager::GroupManager(QWidget *parent) : QvDialog("GroupManager", parent)
         const auto pluginInfo = PluginHost->GetPlugin(plugin);
         if (!pluginInfo->hasComponent(COMPONENT_SUBSCRIPTION_ADAPTER))
             continue;
-        const auto subscriptionAdapterInterface = pluginInfo->pluginInterface->GetSubscriptionAdapter();
-        const auto types = subscriptionAdapterInterface->SupportedSubscriptionTypes();
+        const auto subscriptionAdapterInterface = pluginInfo->pluginInterface->SubscriptionAdapter();
+        if (!subscriptionAdapterInterface)
+            continue;
+        const auto types = subscriptionAdapterInterface->GetInfo();
         for (const auto &type : types)
         {
-            subscriptionTypeCB->addItem(pluginInfo->metadata.Name + ": " + type.displayName, type.protocol);
+            subscriptionTypeCB->addItem(pluginInfo->metadata.Name + ": " + type.displayName, type.id.toString());
         }
     }
 

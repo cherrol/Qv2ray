@@ -45,8 +45,6 @@ namespace Qv2ray::components::geosite
             }
 
             LOG("Loaded " + QSTRN(list.count()) + " geosite entries from data file.");
-            // Optional:  Delete all global objects allocated by libprotobuf.
-            google::protobuf::ShutdownProtobufLibrary();
 #endif
             list.sort();
             GeositeEntries[filepath] = list;

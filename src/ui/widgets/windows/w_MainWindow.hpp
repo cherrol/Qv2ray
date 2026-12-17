@@ -17,7 +17,6 @@
 
 namespace Qv2rayPlugin
 {
-    class QvPluginMainWindowWidget;
 }
 
 class MainWindow
@@ -115,7 +114,6 @@ class MainWindow
     void ToggleSystemProxy();
     QString FormatRecentConnectionLatency(const ConnectionId &id) const;
     void UpdateRecentConnectionLatency(const ConnectionId &id);
-    void OnPluginButtonClicked();
 
   protected:
     void timerEvent(QTimerEvent *event) override;
@@ -202,8 +200,6 @@ class MainWindow
     bool StartAutoConnectionEntry();
     //
     void updateColorScheme();
-    //
-    QList<Qv2rayPlugin::QvPluginMainWindowWidget *> pluginWidgets;
     //
     Qv2ray::ui::widgets::models::ConnectionListHelper *modelHelper;
 };

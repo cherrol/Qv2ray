@@ -37,9 +37,9 @@ OutboundEditor::OutboundEditor(QWidget *parent) : QDialog(parent), tag(OUTBOUND_
         const auto editors = guiInterface->GetOutboundEditors();
         for (const auto &editorInfo : editors)
         {
-            outBoundTypeCombo->addItem(editorInfo.first.displayName, editorInfo.first.protocol);
+            outBoundTypeCombo->addItem(editorInfo.first.DisplayName, editorInfo.first.Protocol);
             outboundTypeStackView->addWidget(editorInfo.second);
-            pluginWidgets.insert(editorInfo.first.protocol, editorInfo.second);
+            pluginWidgets.insert(editorInfo.first.Protocol, editorInfo.second);
         }
     }
     outBoundTypeCombo->model()->sort(0);
@@ -89,10 +89,11 @@ OUTBOUND OutboundEditor::generateConnectionJson()
     {
         if (protocol == outboundType)
         {
-            widget->SetHostAddress(serverAddress, serverPort);
-            settings = OUTBOUNDSETTING(widget->GetContent());
-            const auto prop = widget->property("");
-            const auto hasStreamSettings = GetProperty(widget, "QV2RAY_INTERNAL_HAS_STREAMSETTINGS");
+            if (auto *legacyEditor = dynamic_cast<Qv2rayPlugin::QvPluginEditor *>(widget))
+                legacyEditor->SetHostAddress(serverAddress, serverPort);
+            widget->Store();
+            settings = OUTBOUNDSETTING(widget->settings.toJson());
+            const auto hasStreamSettings = Qv2rayPlugin::GetProperty(widget, "QV2RAY_INTERNAL_HAS_STREAMSETTINGS");
             if (!hasStreamSettings)
                 streaming = {};
             processed = true;
@@ -130,12 +131,18 @@ void OutboundEditor::reloadGUI()
         if (protocol == outboundType)
         {
             outBoundTypeCombo->setCurrentIndex(outBoundTypeCombo->findData(protocol));
-            widget->SetContent(settings);
-            const auto &[_address, _port] = widget->GetHostAddress();
-            serverAddress = _address;
-            serverPort = _port;
-            ipLineEdit->setText(_address);
-            portLineEdit->setText(QSTRN(_port));
+            widget->settings = Qv2rayPlugin::IOProtocolSettings(settings);
+            widget->Load();
+            serverAddress.clear();
+            serverPort = 0;
+            if (auto *legacyEditor = dynamic_cast<Qv2rayPlugin::QvPluginEditor *>(widget))
+            {
+                const auto &[_address, _port] = legacyEditor->GetHostAddress();
+                serverAddress = _address;
+                serverPort = _port;
+            }
+            ipLineEdit->setText(serverAddress);
+            portLineEdit->setText(QSTRN(serverPort));
             processed = true;
             break;
         }
@@ -193,8 +200,8 @@ void OutboundEditor::on_outBoundTypeCombo_currentIndexChanged(int)
     if (!newWidget)
         return;
     outboundTypeStackView->setCurrentWidget(newWidget);
-    const auto hasStreamSettings = GetProperty(newWidget, "QV2RAY_INTERNAL_HAS_STREAMSETTINGS");
-    const auto hasForwardProxy = GetProperty(newWidget, "QV2RAY_INTERNAL_HAS_FORWARD_PROXY");
+    const auto hasStreamSettings = Qv2rayPlugin::GetProperty(newWidget, "QV2RAY_INTERNAL_HAS_STREAMSETTINGS");
+    const auto hasForwardProxy = Qv2rayPlugin::GetProperty(newWidget, "QV2RAY_INTERNAL_HAS_FORWARD_PROXY");
     streamSettingsWidget->setEnabled(hasStreamSettings);
     useFPCB->setEnabled(hasForwardProxy);
     if (!hasForwardProxy)

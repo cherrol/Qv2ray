@@ -1,0 +1,8 @@
+{
+  "overlay-ports": [
+    "./packaging/vcpkg-overlay"
+  ],
+  "overlay-triplets": [
+    "./packaging/vcpkg-triplets"
+  ]
+}

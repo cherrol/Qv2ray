@@ -7,16 +7,23 @@ project. Security reports are still welcome, but fixes are best-effort.
 
 ## Dependency policy
 
-- Third-party source is pinned through the git submodules in `.gitmodules`. Submodule
-  commits are part of the repository history; they are never resolved from a mutable
-  branch at build time.
-- CI toolchain versions are pinned in the workflow files (`Qt 5.15.2` / `Qt 6.5.3`).
-- The Windows prebuilt dependency bundle is fetched from the `Qv2ray-deps` release
-  tag `release` and every archive is checked against `libs/deps-checksums.txt`.
-  CI runs the download with `QV2RAY_DEPS_REQUIRE_CHECKSUMS=1`.
-- The local verification build uses Ubuntu 22.04 and the package versions recorded
-  in `tools/security/dependency-pins.json`. Update that file when the build image
-  or CI toolchain changes, then regenerate the SBOM.
+- Third-party source is either a git submodule in `.gitmodules` or a reviewed vendored
+  snapshot recorded in `tools/security/dependency-pins.json`. Submodule commits are part
+  of the repository history; vendored snapshots record their upstream release/commit
+  and local patches beside the source. Neither is resolved from a mutable branch at
+  build time.
+- The CI build matrix uses Qt **6.12.1** (and the pinned CMake 4.5.1 / Ninja
+  1.13.2 wheels). Qt 5 is no longer a supported build target.
+- Windows x64 dependencies are built from the locked [vcpkg manifest](vcpkg.json)
+  and [configuration](vcpkg-configuration.json), with reviewed overlays in
+  `packaging/vcpkg-overlay/`. The earlier prebuilt `Qv2ray-deps@release` bundle and
+  `libs/setup-libs.sh` flow are historical and are no longer called by CI.
+- The verified build environment for the current migration is Windows x64 with
+  VS 2022, Qt 6.12.1 and the manifest dependencies recorded in
+  `tools/security/dependency-pins.json`. The Ubuntu 22.04 package list in that
+  file is retained as the labelled historical security-audit baseline; it is not
+  a current build requirement. Update the pins when the active CI toolchain
+  changes, then regenerate the SBOM.
 - Upgrades are proposed weekly by `renovate.json` (git submodules and GitHub
   Actions). Submodule upgrades are never auto-merged: build, run `ctest`, and
   regenerate the SBOM first.
@@ -25,30 +32,52 @@ project. Security reports are still welcome, but fixes are best-effort.
 
 | Component | Pin |
 |---|---|
-| QCodeEditor | submodule `ed1196a91dd6415c5ad6d0e85a90630e9b3b9f6c` |
-| QJsonStruct | submodule `02416895f2f1fb826f8e9207d8bbe5804b6d0441` |
 | QNodeEditor | submodule `808a7cf0359771a474db17a82cbf631746d8735d` |
-| SingleApplication | submodule `a218603d76a55dddb65b84f2b49ecaa8efc074ea` (v3.5.6) |
 | libuv | submodule `840404ce8ba7cc0204be52389a6cfff9f2c90fb6` (v1.53.0) |
 | puresource | submodule `a4872c1fb429ed70eb183c3846bcf791bda75459` |
-| qt-qrcode | submodule `2d57d9c6e2341689d10f9360a16a08831a4a820b` |
-| uvw | submodule `3db9e8f75a4351325e1ea00e17586af2b00cf1ea` (v2.12.1) |
-| QvPlugin-Interface | submodule `911c4adbb7b598435162da245ab248d215d3f018` |
-| CI Qt5 / Qt6 | `5.15.2` / `6.5.3` |
-| Windows dependency bundle | `Qv2ray-deps@release`, SHA-256 in `libs/deps-checksums.txt` |
-| Build/verification | Ubuntu 22.04, package versions in `tools/security/dependency-pins.json` |
+| uvw | submodule `d32ddd297034119c57a255325f43706a11d489a6` (v3.4.0, libuv v1.48 bindings) |
+| Active CI Qt | `6.12.1` (base, Svg, Tools/Linguist) |
+| Windows runtime | [vcpkg manifest](vcpkg.json), baseline `128b6e2fda15c95abecae4d5185bdb97510e2903`, overlay `packaging/vcpkg-overlay/` |
+| Verified build environment | Windows x64, VS 2022 v143, CMake 4.5.1, Ninja 1.13.2, Qt 6.12.1, vcpkg `x64-windows` |
+| Historical security-audit baseline | Ubuntu 22.04 packages in `tools/security/dependency-pins.json`; retained for advisory comparison only |
+
+Vendored source snapshots are tracked as ordinary files and independently listed in
+the SBOM:
+
+| Component | Upstream release / commit | Vendored location |
+|---|---|---|
+| libsemver | semver-utils `2.0.0`, commit `6ee489282f82789867d9e6a20f1ff494264c7d54` | `3rdparty/libsemver` (GPL-3.0-or-later) |
+| libqrencode | `v4.1.1`, commit `715e29fd4cd71b6e452ae0f4e36d917b43122ce8` | `3rdparty/qt-qrcode/lib/libqrencode` (LGPL-2.1-or-later) |
+| qt-qrcode | `master` commit `2d57d9c6e2341689d10f9360a16a08831a4a820b` | `3rdparty/qt-qrcode` (LGPL-3.0-or-later) |
+| SingleApplication | `v3.5.6`, commit `a218603d76a55dddb65b84f2b49ecaa8efc074ea` | `3rdparty/SingleApplication` (MIT) |
+| QJsonStruct | `dev` commit `d9970466ae6b51f623f74c54e9480300754763a8` + local Qt 6 compatibility layer | `3rdparty/QJsonStruct` (MIT) |
+| QvPlugin-Interface | `interface-v5` commit `f576dcd75331da77142f4c56e73ddd9ef5e2e7f1` + local host/built-in adapters | `src/plugin-interface` (MIT) |
+
+The semver snapshot includes prerelease parsing/comparison fixes, qt-qrcode includes
+the binary QR matrix length fix, and SingleApplication's vendored build metadata is
+corrected to the `v3.5.6` tag. QJsonStruct and QvPlugin-Interface include the local
+Qt 6 compatibility and interface adaptations recorded beside their sources.
+See the `UPSTREAM.md` beside the first three snapshots for provenance details.
+The unused QCodeEditor and qt-android-cmake submodules are no longer part of the build
+or dependency inventory.
 
 The V2Ray/Xray core is **not** bundled or pinned by this repository; the user
 installs it at runtime and it is outside this SBOM.
 
-The 2026-12 dependency evaluation, including the uvw 3.x deferral and the
-QJsonStruct/QvPlugin-Interface compatibility constraints, is recorded in
-[`docs/dependency-upgrade-evaluation.md`](docs/dependency-upgrade-evaluation.md).
+The 2026-12 dependency evaluation, including the original uvw 3.x deferral and the
+QJsonStruct/QvPlugin-Interface compatibility constraints, is recorded as historical
+background in [`docs/dependency-upgrade-evaluation.md`](docs/dependency-upgrade-evaluation.md).
+The migration has since updated uvw to v3.4.0, adopted QJsonStruct `dev` through a
+compatibility layer that preserves legacy serialization behaviour, and adopted
+QvPlugin-Interface v5 with adapted host and built-in plugins. Third-party binary
+plugins built for the old v3 ABI must be rebuilt against v5. The inventory above
+and the SBOM are authoritative for the current tree.
 
 ## SBOM
 
 `sbom.cdx.json` is a deterministic CycloneDX 1.5 document generated from the
-project commit, the submodule pins and `tools/security/dependency-pins.json`.
+project commit, the submodule pins and `tools/security/dependency-pins.json`
+(toolchain, build packages, and vendored upstream pins).
 Regenerate it after changing any pin:
 
 ```bash
@@ -66,7 +95,8 @@ commit. Run it before or after committing to confirm the pins are current.
 ## SCA
 
 - `tools/security/dependency_audit.py osv` queries the public [OSV API](https://osv.dev/)
-  for the pinned Ubuntu packages and each submodule commit. It writes an
+  for the pinned Ubuntu packages, each submodule commit, and each vendored
+  component's upstream commit. It writes an
   `osv-report.json` artifact (paths, versions, severity and references) and is
   read-only: no repository content is uploaded.
 - `.github/workflows/security.yml` runs the OSV audit and Trivy
@@ -85,24 +115,29 @@ python3 tools/security/dependency_audit.py osv --output .cache/security/osv-repo
 
 ## Updating dependencies
 
-1. Update the submodule pointer(s) or the CI version(s).
-2. Build with the verification container and run the test suite; submodule
-   upgrades must keep at least the Linux Qt5 build and `ctest` green.
+1. Update the submodule pointer(s), the `vendored_components` source pin(s), or the CI
+   version(s); refresh a vendored snapshot's `UPSTREAM.md` and local patches together.
+2. Build with the supported Qt 6.12+ toolchain (currently Windows x64 with Qt
+   6.12.1 is the locally verified configuration) and run the test suite; submodule
+   upgrades must keep the build and `ctest` green.
 3. Update `tools/security/dependency-pins.json` and the inventory above when the
    build environment changes.
-4. Regenerate `sbom.cdx.json`; update `libs/deps-checksums.txt` together with any
-   change to the prebuilt dependency bundle.
+4. Regenerate `sbom.cdx.json`; for Windows runtime changes update the vcpkg
+   manifest/overlay and the `windows_runtime_components` entries together.
 5. Run the OSV audit, review new findings, and record accepted risks in the PR.
 
-## SCA baseline (2026-12-09)
+## Historical SCA baseline (2026-12-09)
 
-An OSV audit of the pins above (26 queries: Ubuntu build/verification packages
+An OSV audit of the then-current pins (26 queries: Ubuntu build/verification packages
 plus every submodule commit) reported **no findings in the runtime libraries**
 (Qt, OpenSSL, libcurl, gRPC, protobuf, zlib, libqrencode). Seven Ubuntu CVE
 candidates were reported for build-only tooling (`cmake`, `git`); these are not
 shipped in Qv2ray build artifacts and must be triaged against the Ubuntu security
 notices for the exact package revisions. The full report is produced by the
 command above and uploaded by the `security.yml` workflow.
+
+This baseline predates the Qt 6 and vcpkg migration and is not evidence for the
+new pins; rerun `dependency_audit.py osv` after dependency changes.
 
 OSV data reflects upstream advisories and can lag distribution backports; a
 finding is a triage candidate, not a confirmed exploitable defect.

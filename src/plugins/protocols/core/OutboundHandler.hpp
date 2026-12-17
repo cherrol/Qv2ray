@@ -1,19 +1,27 @@
 #pragma once
-#include "CommonTypes.hpp"
-#include "QvPluginProcessor.hpp"
 
-class BuiltinSerializer : public Qv2rayPlugin::PluginOutboundHandler
+#include "QvPluginInterface.hpp"
+#include "LegacyOutboundInfo.hpp"
+
+#include <optional>
+
+class BuiltinSerializer : public Qv2rayPlugin::Outbound::IOutboundProcessor
 {
   public:
-    explicit BuiltinSerializer() : Qv2rayPlugin::PluginOutboundHandler(){};
-    const QString SerializeOutbound(const QString &protocol, const QString &name, const QString &group, const QJsonObject &obj,
-                                    const QJsonObject &stream) const override;
-    const QPair<QString, QJsonObject> DeserializeOutbound(const QString &link, QString *alias, QString *errorMessage) const override;
-    const Qv2rayPlugin::OutboundInfoObject GetOutboundInfo(const QString &protocol, const QJsonObject &outbound) const override;
-    const void SetOutboundInfo(const QString &protocol, const Qv2rayPlugin::OutboundInfoObject &info, QJsonObject &outbound) const override;
-    const QList<QString> SupportedLinkPrefixes() const override;
-    const QList<QString> SupportedProtocols() const override
+    BuiltinSerializer() = default;
+
+    std::optional<QString> Serialize(const QString &name, const Qv2rayPlugin::IOConnectionSettings &outbound) const override;
+    std::optional<std::pair<QString, Qv2rayPlugin::IOConnectionSettings>> Deserialize(const QString &link) const override;
+    std::optional<Qv2rayPlugin::PluginIOBoundData> GetOutboundInfo(const Qv2rayPlugin::IOConnectionSettings &outbound) const override;
+    bool SetOutboundInfo(Qv2rayPlugin::IOConnectionSettings &outbound, const Qv2rayPlugin::PluginIOBoundData &info) const override;
+    QList<QString> SupportedLinkPrefixes() const override;
+    QList<QString> SupportedProtocols() const override
     {
-        return { "http", "socks", "shadowsocks", "vmess", "vless" };
+        return { "http", "socks", "shadowsocks", "vmess", "vless", "trojan", "hysteria" };
     }
+
+  private:
+    QString SerializeLegacy(const QString &protocol, const QString &alias, const QJsonObject &obj, const QJsonObject &objStream) const;
+    QPair<QString, QJsonObject> DeserializeLegacy(const QString &link) const;
+    QMap<Qv2rayPlugin::INFO_KEY, QVariant> GetOutboundInfoLegacy(const QString &protocol, const QJsonObject &outbound) const;
 };

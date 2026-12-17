@@ -1,0 +1,23 @@
+{
+  "name": "qv2ray-runtime-dependencies",
+  "version-string": "2026.12",
+  "builtin-baseline": "128b6e2fda15c95abecae4d5185bdb97510e2903",
+  "dependencies": [
+    "abseil",
+    "c-ares",
+    {
+      "name": "curl",
+      "default-features": true
+    },
+    "grpc",
+    {
+      "name": "openssl",
+      "features": [
+        "tools"
+      ]
+    },
+    "protobuf",
+    "re2",
+    "zlib"
+  ]
+}

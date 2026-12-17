@@ -58,7 +58,8 @@ namespace Qv2ray::common::network
         request.setRawHeader(key, value);
     }
 
-    void NetworkRequestHelper::setAccessManagerAttributes(QNetworkRequest &request, QNetworkAccessManager &accessManager)
+    void NetworkRequestHelper::setAccessManagerAttributes(QNetworkRequest &request, QNetworkAccessManager &accessManager,
+                                                          const QString &userAgentOverride)
     {
         switch (GlobalConfig.networkConfig.proxyType)
         {
@@ -119,10 +120,12 @@ namespace Qv2ray::common::network
 
         auto ua = GlobalConfig.networkConfig.userAgent;
         ua.replace("$VERSION", QV2RAY_VERSION_STRING);
+        if (!userAgentOverride.isEmpty())
+            ua = userAgentOverride;
         request.setHeader(QNetworkRequest::KnownHeaders::UserAgentHeader, ua);
     }
 
-    HttpResponse NetworkRequestHelper::HttpGetResponse(const QUrl &url, qint64 maxBytes, int timeoutMs)
+    HttpResponse NetworkRequestHelper::HttpGetResponse(const QUrl &url, qint64 maxBytes, int timeoutMs, const QString &userAgentOverride)
     {
         HttpResponse response;
         if (!url.isValid() || !IsHttpUrl(url))
@@ -134,7 +137,7 @@ namespace Qv2ray::common::network
         QNetworkRequest request;
         QNetworkAccessManager accessManager;
         request.setUrl(url);
-        setAccessManagerAttributes(request, accessManager);
+        setAccessManagerAttributes(request, accessManager, userAgentOverride);
         auto reply = accessManager.get(request);
 
         {
@@ -170,7 +173,7 @@ namespace Qv2ray::common::network
     }
 
     void NetworkRequestHelper::AsyncHttpGetResponse(const QString &url, std::function<void(const HttpResponse &)> funcPtr, qint64 maxBytes,
-                                                    int timeoutMs)
+                                                    int timeoutMs, const QString &userAgentOverride)
     {
         const QUrl parsedUrl(url);
         if (!parsedUrl.isValid() || !IsHttpUrl(parsedUrl))
@@ -183,7 +186,7 @@ namespace Qv2ray::common::network
         QNetworkRequest request;
         request.setUrl(parsedUrl);
         auto accessManagerPtr = new QNetworkAccessManager();
-        setAccessManagerAttributes(request, *accessManagerPtr);
+        setAccessManagerAttributes(request, *accessManagerPtr, userAgentOverride);
         auto reply = accessManagerPtr->get(request);
         auto timer = new QTimer(accessManagerPtr);
         timer->setSingleShot(true);

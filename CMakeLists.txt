@@ -1,4 +1,4 @@
-cmake_minimum_required(VERSION 3.10.1)
+cmake_minimum_required(VERSION 3.28)
 
 file(STRINGS "${CMAKE_SOURCE_DIR}/makespec/VERSION" QV2RAY_VERSION)
 file(STRINGS "${CMAKE_SOURCE_DIR}/makespec/BUILDVERSION" QV2RAY_BUILD_VERSION)
@@ -6,13 +6,6 @@ file(STRINGS "${CMAKE_SOURCE_DIR}/makespec/VERSIONSUFFIX" QV2RAY_VERSION_SUFFIX)
 
 set(QV2RAY_VERSION_STRING "${QV2RAY_VERSION}${QV2RAY_VERSION_SUFFIX}")
 project(qv2ray)
-
-# CMake 4 no longer accepts projects that ask for a policy version below 3.5.
-# A few vendored third-party projects are still older than that (QNodeEditor
-# requests 3.2), so let them configure instead of failing on newer CMake.
-if(CMAKE_VERSION VERSION_GREATER_EQUAL "4.0" AND NOT DEFINED CMAKE_POLICY_VERSION_MINIMUM)
-    set(CMAKE_POLICY_VERSION_MINIMUM 3.5)
-endif()
 
 macro(QVLOG MSG)
     set(QV2RAY_BUILD_STATS "${QV2RAY_BUILD_STATS}${MSG}: ${${MSG}}\r\n")
@@ -33,8 +26,7 @@ add_definitions(-DQV2RAY_VERSION_BUILD=${QV2RAY_BUILD_VERSION})
 add_definitions(-DQV2RAY_VERSION_STRING="${QV2RAY_VERSION_STRING}")
 
 # Tweaks and other defaults
-# Setting CMAKE to use loose block and search for find modules in source directory
-set(CMAKE_ALLOW_LOOSE_LOOP_CONSTRUCTS true)
+# Search for project modules in the source tree before the toolchain modules.
 set(CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake" ${CMAKE_MODULE_PATH})
 
 set(CMAKE_CXX_STANDARD 17)
@@ -80,17 +72,15 @@ if(WIN32)
         add_compile_options("/utf-8")
         add_compile_options("$<$<COMPILE_LANGUAGE:CXX>:/std:c++17>")
         add_definitions(-D_WIN32_WINNT=0x0A00 -D_SCL_SECURE_NO_WARNINGS -D_CRT_SECURE_NO_WARNINGS)
-        if(CMAKE_CL_64)
-            set(QV2RAY_PLATFORM_LIBS_PREFIX ${CMAKE_SOURCE_DIR}/libs/x64-windows/)
+        if(VCPKG_INSTALLED_DIR AND VCPKG_TARGET_TRIPLET)
+            set(QV2RAY_PLATFORM_LIBS_PREFIX "${VCPKG_INSTALLED_DIR}/${VCPKG_TARGET_TRIPLET}")
+        elseif(CMAKE_CL_64)
+            set(QV2RAY_PLATFORM_LIBS_PREFIX "${CMAKE_SOURCE_DIR}/libs/x64-windows")
         else()
-            set(QV2RAY_PLATFORM_LIBS_PREFIX ${CMAKE_SOURCE_DIR}/libs/x86-windows/)
+            set(QV2RAY_PLATFORM_LIBS_PREFIX "${CMAKE_SOURCE_DIR}/libs/x86-windows")
         endif()
     endif()
     include(cmake/platforms/prefixes.cmake)
-endif()
-
-if(CMAKE_VERSION VERSION_GREATER_EQUAL "3.17.0")
-    cmake_policy(SET CMP0100 NEW)
 endif()
 
 message(" ")
@@ -140,7 +130,7 @@ option(QV2RAY_HAS_SINGLEAPPLICATION "Build With SingleApplication" ON)
 set(QV2RAY_UI_TYPE "QWidget" CACHE STRING "Qv2ray GUI Component")
 QVLOG(QV2RAY_UI_TYPE)
 
-option(QV2RAY_QT6 "Use Qt6" OFF)
+option(QV2RAY_QT6 "Use Qt6 (requires Qt 6.12 or newer; required by Plugin Interface v5)" ON)
 
 if(QV2RAY_UI_TYPE STREQUAL "QWidget")
     set(QV2RAY_USE_QWIDGET ON)
@@ -197,13 +187,13 @@ QVLOG(QV2RAY_QT6)
 if(QV2RAY_QT6)
     cmake_policy(SET CMP0072 NEW)
     set(QV_QT_MAJOR_VERSION 6)
-    set(QV_QT_MINOR_VERSION 0)
+    set(QV_QT_MINOR_VERSION 12)
     set(QV_QT_LIBNAME Qt6)
     add_definitions(-DQV2RAY_QT6=1)
-else()
-    set(QV_QT_MAJOR_VERSION 5)
-    set(QV_QT_MINOR_VERSION 11)
-    set(QV_QT_LIBNAME Qt5)
+endif()
+
+if(NOT QV2RAY_QT6)
+    message(FATAL_ERROR "QvPlugin-Interface v5 requires Qt6. Configure with -DQV2RAY_QT6=ON.")
 endif()
 
 
@@ -282,7 +272,6 @@ find_package(Threads REQUIRED)
 find_package(${QV_QT_LIBNAME} ${QV_QT_MAJOR_VERSION}.${QV_QT_MINOR_VERSION} COMPONENTS Core Network REQUIRED)
 list(APPEND QV2RAY_QT_LIBS ${QV_QT_LIBNAME}::Core ${QV_QT_LIBNAME}::Network)
 
-cmake_policy(SET CMP0071 NEW)
 set(CMAKE_AUTOMOC ON)
 set(CMAKE_AUTORCC ON)
 set(CMAKE_AUTOUIC ON)
@@ -309,7 +298,7 @@ endif()
 
 # Qv2ray baselib sources
 include(cmake/components/qv2ray-base.cmake)
-include(src/plugin-interface/QvPluginInterface.cmake)
+add_subdirectory(src/plugin-interface EXCLUDE_FROM_ALL)
 
 if(QV2RAY_HAS_SINGLEAPPLICATION)
     include(cmake/singleapplication.cmake)
@@ -320,17 +309,19 @@ endif()
 add_library(qv2ray_baselib STATIC
     ${QV2RAY_BASE_SOURCES}
     ${SINGLEAPPLICATION_SOURCES}
-    ${QVPLUGIN_INTERFACE_HEADERS}
     ${LIBSEMVER_SOURCES}
     ${PROTO_SRCS}
     ${PROTO_HDRS}
     ${API_GRPC_SRCS}
     ${API_PROTO_SRCS}
+    # Required so AUTOMOC generates the v5 kernel signal meta-object.
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/plugin-interface/include/QvPlugin/Handlers/KernelHandler.hpp
     )
 
-find_package(OpenSSL REQUIRED)
+find_package(OpenSSL CONFIG REQUIRED)
 
 target_link_libraries(qv2ray_baselib
+    PUBLIC Qv2ray::QvPluginInterface
     ${QV2RAY_QT_LIBS}
     ${QV2RAY_BACKEND_LIBRARY}
     ${LibUV_LIBRARIES}
@@ -345,11 +336,37 @@ target_include_directories(qv2ray_baselib PUBLIC
     ${QV2RAY_BASEDIR_COMPONENTS}
     ${LibUV_INCLUDE_DIR}
     ${SINGLEAPPLICATION_DIR}
-    ${CURL_INCLUDE_DIRS}
     ${CMAKE_CURRENT_SOURCE_DIR}
     ${CMAKE_CURRENT_SOURCE_DIR}/src
-    ${Protobuf_INCLUDE_DIRS}
     )
+
+# ==================================================================================
+# YAML support for Clash-compatible subscription formats
+# ==================================================================================
+set(YAML_CPP_BUILD_CONTRIB OFF CACHE BOOL "" FORCE)
+set(YAML_CPP_BUILD_TOOLS OFF CACHE BOOL "" FORCE)
+set(YAML_CPP_BUILD_TESTS OFF CACHE BOOL "" FORCE)
+set(YAML_CPP_INSTALL OFF CACHE BOOL "" FORCE)
+set(YAML_CPP_FORMAT_SOURCE OFF CACHE BOOL "" FORCE)
+set(YAML_BUILD_SHARED_LIBS OFF CACHE BOOL "" FORCE)
+# yaml-cpp still requests CMake 3.4. Scope the compatibility override to that
+# dependency only; Qv2ray itself and its other dependencies must meet 3.28+.
+# Remove this block when the bundled yaml-cpp updates its minimum version.
+if(CMAKE_VERSION VERSION_GREATER_EQUAL "4.0")
+    if(DEFINED CMAKE_POLICY_VERSION_MINIMUM)
+        set(_QV2RAY_SAVED_POLICY_MIN "${CMAKE_POLICY_VERSION_MINIMUM}")
+    endif()
+    set(CMAKE_POLICY_VERSION_MINIMUM 3.5)
+    add_subdirectory(3rdparty/yaml-cpp EXCLUDE_FROM_ALL)
+    if(DEFINED _QV2RAY_SAVED_POLICY_MIN)
+        set(CMAKE_POLICY_VERSION_MINIMUM "${_QV2RAY_SAVED_POLICY_MIN}")
+        unset(_QV2RAY_SAVED_POLICY_MIN)
+    else()
+        unset(CMAKE_POLICY_VERSION_MINIMUM)
+    endif()
+else()
+    add_subdirectory(3rdparty/yaml-cpp EXCLUDE_FROM_ALL)
+endif()
 
 # ==================================================================================
 # Qv2ray Builtin Plugins
@@ -369,9 +386,6 @@ if(_QV2RAY_HAS_GUI_INTERNAL_)
 
     include(cmake/components/qv2ray-ui.cmake)
     list(APPEND QV2RAY_UI_SOURCES ${QV2RAY_UI_COMMON_SOURCES})
-
-    include(src/plugin-interface/QvGUIPluginInterface.cmake)
-    list(APPEND QV2RAY_UI_SOURCES ${QVGUIPLUGIN_INTERFACE_HEADERS})
 
     if(QV2RAY_USE_QML)
         add_definitions(-DQV2RAY_GUI_QML)
@@ -418,13 +432,7 @@ set(QV2RAY_FULL_SOURCES
 QVLOG(QV2RAY_QM_FILES)
 QVLOG(QV2RAY_QRC_RESOURCES)
 
-if(QV2RAY_QT6)
-    qt6_add_executable(qv2ray ${GUI_TYPE} ${QV2RAY_FULL_SOURCES})
-    # For Qt5, Android
-    # add_library(qv2ray SHARED ${QV2RAY_FULL_SOURCES})
-else()
-    add_executable(qv2ray ${GUI_TYPE} ${QV2RAY_FULL_SOURCES})
-endif()
+qt6_add_executable(qv2ray ${GUI_TYPE} ${QV2RAY_FULL_SOURCES})
 
 # set_target_properties(MAIN PROPERTIES OUTPUT_NAME "qv2ray")
 
@@ -448,6 +456,9 @@ target_link_libraries(qv2ray PUBLIC
     ${QV2RAY_PLATFORM_LIBS}
     ${QV2RAY_QRENCODE_LIBRARY}
     )
+if(TARGET Qv2ray::AllPlugins)
+    target_link_libraries(qv2ray PRIVATE Qv2ray::AllPlugins)
+endif()
 
 
 # ==================================================================================

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "QvPluginInterface.hpp"
+#include "QvGUIPluginInterface.hpp"
 
 #include <QObject>
 #include <QtPlugin>
@@ -9,34 +10,19 @@ using namespace Qv2rayPlugin;
 
 class InternalProtocolSupportPlugin
     : public QObject
-    , public Qv2rayInterface
+    , public Qv2rayPlugin::Qv2rayInterface<InternalProtocolSupportPlugin>
 {
-    Q_INTERFACES(Qv2rayPlugin::Qv2rayInterface)
-    Q_PLUGIN_METADATA(IID Qv2rayInterface_IID)
     Q_OBJECT
+    QV2RAY_PLUGIN(InternalProtocolSupportPlugin)
   public:
-    //
-    // Basic metainfo of this plugin
-    const QvPluginMetadata GetMetadata() const override
+    const QvPluginMetadata GetMetadata() const override;
+    bool InitializePlugin() override;
+    void SettingsUpdated() override {}
+
+    // Interface v5 does not define a host-to-plugin settings setter.  The host
+    // calls this built-in hook when its settings editor commits a new object.
+    Q_INVOKABLE void UpdatePluginSettings(const QJsonObject &newSettings)
     {
-        return { "Builtin Protocol Support",                                                  //
-                 "Qv2ray Core Workgroup",                                                     //
-                 "qvplugin_builtin_protocol",                                                 //
-                 "VMess, VLESS, SOCKS, HTTP, Shadowsocks, DNS, Dokodemo-door editor support", //
-                 QV2RAY_VERSION_STRING,                                                       //
-                 "Qv2ray/Qv2ray",                                                             //
-                 {
-                     COMPONENT_OUTBOUND_HANDLER, //
-                     COMPONENT_GUI               //
-                 },
-                 UPDATE_NONE };
+        m_Settings = newSettings;
     }
-
-    bool InitializePlugin(const QString &, const QJsonObject &) override;
-    //
-  signals:
-    void PluginLog(const QString &) const override;
-    void PluginErrorMessageBox(const QString &, const QString &) const override;
 };
-
-DECLARE_PLUGIN_INSTANCE(InternalProtocolSupportPlugin);

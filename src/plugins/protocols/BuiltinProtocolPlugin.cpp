@@ -3,11 +3,19 @@
 #include "core/OutboundHandler.hpp"
 #include "ui/Interface.hpp"
 
-bool InternalProtocolSupportPlugin::InitializePlugin(const QString &, const QJsonObject &settings)
+const QvPluginMetadata InternalProtocolSupportPlugin::GetMetadata() const
 {
-    this->settings = settings;
-    InternalProtocolSupportPluginInstance = this;
-    outboundHandler = std::make_shared<BuiltinSerializer>();
-    guiInterface = new ProtocolGUIInterface();
+    return { QStringLiteral("Builtin Protocol Support"),
+             QStringLiteral("Qv2ray Core Workgroup"),
+             PluginId(QStringLiteral("qvplugin_builtin_protocol")),
+             QStringLiteral("VMess, VLESS, SOCKS, HTTP, Shadowsocks, DNS, Dokodemo-door editor support"),
+             QUrl(QStringLiteral("https://github.com/Qv2ray/Qv2ray")),
+             { COMPONENT_OUTBOUND_HANDLER, COMPONENT_GUI } };
+}
+
+bool InternalProtocolSupportPlugin::InitializePlugin()
+{
+    m_OutboundHandler = std::make_shared<BuiltinSerializer>();
+    m_GUIInterface = new ProtocolGUIInterface();
     return true;
 }

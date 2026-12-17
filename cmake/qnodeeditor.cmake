@@ -60,11 +60,6 @@ if(QV2RAY_QNODEEDITOR_PROVIDER STREQUAL "module")
         ${QNODEEDITOR_DIR}/include/nodes/internal/TypeConverter.hpp
         )
 
-    #    qt5_wrap_cpp(QNODEEDITOR_SOURCES
-    #        ${HEADERS_TO_MOC}
-    #        TARGET qv2ray
-    #        OPTIONS --no-notes # Don't display a note for the headers which don't produce a moc_*.cpp
-    #    )
     set(QNODEEDITOR_LIBRARY qv2ray_nodeeditor)
     add_library(${QNODEEDITOR_LIBRARY} STATIC
         ${QNODEEDITOR_SOURCES}

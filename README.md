@@ -1,18 +1,24 @@
-<p align="center">
-<img width="210" height="210" align="left" style="float: left; margin: 0 10px 0 0;" src="https://raw.githubusercontent.com/Qv2ray/Qv2ray/master/assets/icons/qv2ray.png" alt="Qv2ray"/>
-</br>
-<h1>Qv2ray - Unleash Your Xray</h1>
-使用 Qt 框架的跨平台 Xray / V2Ray (v2fly) 客户端。支持 Windows, Linux, macOS
-</br>
-插件系统支持 SSR / Trojan / Trojan-Go / NaiveProxy
+<p>
+  <img width="210" height="210" src="https://raw.githubusercontent.com/Qv2ray/Qv2ray/master/assets/icons/qv2ray.png" alt="Qv2ray"/>
+  </br>
+  <p>
+    <h1>Qv2ray - Unleash Your Xray</h1>
+    使用 Qt 框架的跨平台 Xray / V2Ray (v2fly) 客户端。支持 Windows, Linux, macOS
+    </br>
+    插件系统支持 SSR / Trojan / Trojan-Go / NaiveProxy
+  </p>
 </p>
+
+> 构建主线现要求 **Qt 6.12 或更新版本**，Windows x64 的依赖由 vcpkg manifest 提供。
+> 配置、构建和测试命令见 [构建工具链与依赖供给](docs/build-toolchain.md)；依赖清单与
+> 升级记录见 [SECURITY.md](SECURITY.md) 和 [dependency-upgrade-evaluation.md](docs/dependency-upgrade-evaluation.md)。
 
 ## 核心支持
 
 Qv2ray 现在默认使用 [Xray-core](https://github.com/XTLS/xray-core) 作为核心，同时可选支持
 [v2fly/v2ray-core](https://github.com/v2fly/v2ray-core) 的 V2Ray-core v5 和 V2Ray-core v4：
 
-- 新配置默认核心路径为 `vcore/xray`（Windows 为 `vcore/xray.exe`），核心实现为 **Xray-core**。
+- 新配置默认核心路径为 `core/xray`（Windows 为 `core/xray/xray.exe`），核心实现为 **Xray-core**。
 - 在「首选项 → 内核设置 → Core Implementation」中可以在 Xray-core、V2Ray-core v5 (v2fly)
   和 V2Ray-core v4 之间切换。
 - 旧配置升级时会根据已配置的核心文件名推断并保留对应的核心实现，不会把已有的
@@ -28,19 +34,7 @@ Qv2ray 现在默认使用 [Xray-core](https://github.com/XTLS/xray-core) 作为�
 [![GitHub Releases](https://img.shields.io/github/downloads/Qv2ray/Qv2ray/latest/total?style=flat-square&logo=github)](https://github.com/Qv2ray/Qv2ray/releases)
 [![GitHub All Releases](https://img.shields.io/github/downloads/Qv2ray/Qv2ray/total?label=downloads-total&logo=github&style=flat-square)](https://github.com/Qv2ray/Qv2ray/releases)
 
-## 本项目已不再维护
-
-> Qv2ray: *2019-03-28 - 2021-08-17*
-
-自 4 月 30 日开发者内部出现矛盾之后的四个月中，并无活跃开发者参与维护，其他组织成员也并未有足够贡献量/能力，因此我们决定停止维护本项目，最新 Release 可见于 [v2.7.0](https://github.com/Qv2ray/Qv2ray/releases/tag/v2.7.0)。
-
-感谢所有 Qv2ray 用户，项目组成员与外部贡献者，V2Fly 项目组成员及 V2Ray-Core 外部贡献者
-
-致敬
-
-gcc 写于 8 月 17 日
-
------
+---
 
 ## Availability & CI/CD Status
 
@@ -48,7 +42,6 @@ gcc 写于 8 月 17 日
 [![Qv2ray build debian package](https://github.com/Qv2ray/Qv2ray/actions/workflows/deb.yml/badge.svg)](https://github.com/Qv2ray/Qv2ray/actions/workflows/deb.yml)
 [![Qv2ray Windows Installer](https://github.com/Qv2ray/Qv2ray/actions/workflows/nsis.yml/badge.svg)](https://github.com/Qv2ray/Qv2ray/actions/workflows/nsis.yml)
 [![Qv2ray build matrix - cmake](https://github.com/Qv2ray/Qv2ray/actions/workflows/build-qv2ray-cmake.yml/badge.svg)](https://github.com/Qv2ray/Qv2ray/actions/workflows/build-qv2ray-cmake.yml)
-[![Qv2ray build matrix - Qt6](https://github.com/Qv2ray/Qv2ray/actions/workflows/build-qv2ray-qt6.yml/badge.svg)](https://github.com/Qv2ray/Qv2ray/actions/workflows/build-qv2ray-qt6.yml)
 
 <table>
  <tr>
@@ -129,13 +122,14 @@ Translation Platform: **[Crowdin](https://crowdin.com/project/qv2ray)**
 
 **[JetBrains Developer Toolbox](https://www.jetbrains.com/?from=Qv2ray)**
 
--------------------------------
+---
 
 ## Licences
 
 This is free software, and you are welcome to redistribute it under certain conditions.
 
 ### Third-party Libraries and Resources
+
 See: [assets/credit.html](assets/credit.html)
 
 Qv2ray is licenced under [![License: GPL v3](https://img.shields.io/badge/License-GPL%20v3-blue.svg)](https://www.gnu.org/licenses/gpl-3.0)
@@ -156,6 +150,7 @@ Qv2ray is licenced under [![License: GPL v3](https://img.shields.io/badge/Licens
     You should have received a copy of the GNU General Public License
     along with this program.  If not, see <https://www.gnu.org/licenses/>.
 ```
+
 ## Star History
 
 ![stars](https://starchart.cc/Qv2ray/Qv2ray.svg)

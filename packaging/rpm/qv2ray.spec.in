@@ -31,9 +31,9 @@ BuildRequires:  libcurl-devel
 BuildRequires:  protobuf-devel
 BuildRequires:  grpc-devel
 BuildRequires:  grpc-plugins
-BuildRequires:  cmake(Qt5)
-BuildRequires:  cmake(Qt5Svg)
-BuildRequires:  cmake(Qt5LinguistTools)
+BuildRequires:  cmake(Qt6)
+BuildRequires:  cmake(Qt6Svg)
+BuildRequires:  cmake(Qt6LinguistTools)
 Requires:       hicolor-icon-theme
 
 Recommends:     %{name}-plugin-builtin-protocol-support%{?_isa} = %{version}-%{release}
@@ -75,7 +75,8 @@ Basic subscription support for Qv2ray.
 %{?with_check:            -DBUILD_TESTING=ON} \
 %{?with_use_system_libuv: -DUSE_SYSTEM_LIBUV=ON} \
                           -DQV2RAY_BUILD_INFO="Qv2ray built from rpmbuild" \
-                          -DQV2RAY_BUILD_EXTRA_INFO="$(rpmbuild --version), kernel-$(uname -r), qt-$(pkg-config --modversion Qt5Core)" \
+                          -DQV2RAY_QT6=ON \
+                          -DQV2RAY_BUILD_EXTRA_INFO="$(rpmbuild --version), kernel-$(uname -r), qt-$(pkg-config --modversion Qt6Core)" \
                           -DQV2RAY_DEFAULT_VCORE_PATH="%{_bindir}/xray" \
                           -DQV2RAY_DEFAULT_VASSETS_PATH="%{_datadir}/xray" \
                           -DCMAKE_BUILD_TYPE="Release"

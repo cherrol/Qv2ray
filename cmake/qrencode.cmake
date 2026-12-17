@@ -22,6 +22,7 @@ set(QT_QRENCODE_SOURCES
     ${QT_QRENCODE_BASEDIR}/libqrencode/rsecc.h
     ${QT_QRENCODE_BASEDIR}/libqrencode/mmask.h
     ${QT_QRENCODE_BASEDIR}/libqrencode/mask.h
+    ${QT_QRENCODE_BASEDIR}/libqrencode/COPYING
     ${QT_QRENCODE_BASEDIR}/QtQrCode
     ${QT_QRENCODE_BASEDIR}/qtqrcode_global.h
     ${QT_QRENCODE_BASEDIR}/QtQrCodePainter
@@ -36,11 +37,20 @@ find_package(${QV_QT_LIBNAME} COMPONENTS Core Gui Svg REQUIRED)
 set(QV2RAY_QRENCODE_LIBRARY qv2ray_qrencode)
 add_library(qv2ray_qrencode STATIC ${QT_QRENCODE_SOURCES})
 target_compile_definitions(${QV2RAY_QRENCODE_LIBRARY} PRIVATE
-    -D__STATIC=static
-    -DMAJOR_VERSION=3
-    -DMINOR_VERSION=9
-    -DMICRO_VERSION=0
-    -DVERSION="0.0.0")
+    -DMAJOR_VERSION=4
+    -DMINOR_VERSION=1
+    -DMICRO_VERSION=1
+    -DVERSION="4.1.1"
+    -DHAVE_STRDUP=1
+    -DHAVE_SDL=0
+    -DSTATIC_IN_RELEASE=static)
+if(MSVC)
+    target_compile_definitions(${QV2RAY_QRENCODE_LIBRARY} PRIVATE
+        -Dstrcasecmp=_stricmp
+        -Dstrncasecmp=_strnicmp
+        -D_CRT_SECURE_NO_WARNINGS
+        -D_CRT_NONSTDC_NO_DEPRECATE)
+endif()
 target_link_libraries(${QV2RAY_QRENCODE_LIBRARY}
     ${QV_QT_LIBNAME}::Core
     ${QV_QT_LIBNAME}::Gui
