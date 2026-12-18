@@ -6,12 +6,14 @@
 ## 基础要求
 
 - CMake **3.28 或更新版本**，使用 `CMakePresets.json`（schema v6）。
-- Ninja。CI 固定使用 CMake 4.5.1 与 Ninja 1.13.2，由 Python 3.12 的 `cmake`、
-  `ninja` wheel 安装，Ubuntu、macOS 和 Windows 共用同一版本。
+- Ninja。CI 构建矩阵固定使用 CMake 4.5.1 与 Ninja 1.13.2，由 Python 3.12 的
+  `cmake`、`ninja` wheel 安装，Ubuntu、macOS 和 Windows 共用同一版本；Debian 打包
+  容器使用目标发行版的工具链（trixie 为 CMake 3.31.6、Ninja 1.12.1）。
 - 支持 C++17 的编译器。Windows 使用 VS 2022 v143（MSVC 14.4x）与 vcpkg
-  manifest；Qt 使用 **6.12.1**（最低要求 Qt 6.12），路径由
-  `CMAKE_PREFIX_PATH` / `Qt6_DIR` 指定。主线只支持 Qt 6；`QV2RAY_QT6=OFF`
-  会直接报错，不再保留 Qt 5 构建分支。
+  manifest。Qt 最低要求 **6.8**：构建矩阵与 Windows 安装包固定使用 **6.12.1**
+  （路径由 `CMAKE_PREFIX_PATH` / `Qt6_DIR` 指定）；Debian 打包使用目标发行版的
+  Qt 6（trixie 为 **6.8.2**，unstable 为 **6.11.2**）。主线只支持 Qt 6；
+  `QV2RAY_QT6=OFF` 会直接报错，不再保留 Qt 5 构建分支。
 - 测试需要 Python 3.12；安全清单脚本只依赖 Python 标准库，OSV 查询需要网络。
 
 根项目不再设置全局 `CMAKE_POLICY_VERSION_MINIMUM`。历史问题中，第三方
@@ -44,9 +46,19 @@ Windows x64 已使用 Qt 6.12.1、VS 2022、CMake 4.5.1、Ninja 1.13.2 完成全
 移除 V2Ray-core v4 与旧 `libs/` 预构建依赖后，又在同一 Windows x64 环境完成增量构建、
 安装与测试，18 个 CTest 仍全部通过；便携包与 NSIS 安装包均已重新生成。便携包现有
 107 个归档条目（含可执行文件及 GEO 数据），只含 Xray-core 与 V2Ray-core v5。
-Linux/macOS 构建矩阵与 Windows 便携/安装包工作流已按 Qt 6.12.1 和新版打包流程更新；
-旧发行版容器无法提供 Qt 6.12.1，因此自动 DEB 工作流已停用。Linux、macOS 与云上打包
-未在本地 Windows 验证中运行，不能把本文的实测结论外推到这些平台。
+Linux/macOS 构建矩阵、Windows 便携/安装包工作流与 Debian 打包工作流已按新的 Qt 基线
+更新。Debian 13 (trixie) 已使用系统 Qt 6.8.2、gcc 14.2.0、CMake 3.31.6、Ninja 1.12.1
+和发行版 gRPC 1.51.1 / Protobuf 3.21.12 / cURL 8.14.1 / OpenSSL 3.5.9 完成配置与
+构建（开启测试的完整构建 365 个目标、打包配置 282 个目标，均 0 错误），20 个
+CTest 全部通过（Linux 比 Windows 多
+`kernel_validation` 与 `icmp_sequence` 两项）。`dpkg-buildpackage -us -uc -b` 生成
+`qv2ray_3.0.0~pre.4-1_amd64.deb`（1.8 MB，另有 `qv2ray-dbgsym_3.0.0~pre.4-1_amd64.deb`）；
+`lintian --color never --fail-on error` 对 `.changes` 报告零个标签（pedantic 检查同样
+为零），`appstreamcli validate-tree --no-net` 与 `desktop-file-validate` 通过。解包后的
+无界面冒烟测试中，`qv2ray --version` 输出 `qv2ray 3.0.0-pre.4`；`QT_QPA_PLATFORM=offscreen`
+启动加载了两个内置 v5 插件、翻译，并完成配置创建和干净退出。Linux/macOS 构建矩阵
+（Qt 6.12.1）、Debian unstable、云上打包以及本轮修改后的 Windows 重新构建均未在本次
+本地验证中运行，不能把本文的实测结论外推到这些平台。
 
 Windows 原生运行时（OpenSSL、cURL、gRPC、Protobuf 及其传递依赖）由
 [`vcpkg.json`](../vcpkg.json) 与 [`vcpkg-configuration.json`](../vcpkg-configuration.json)
@@ -86,6 +98,46 @@ $env:PATH = "$PWD/build/presets/release/vcpkg_installed/x64-windows/bin;" +
 ctest --preset release --output-on-failure
 ```
 
+## Linux 与 Debian 打包
+
+Linux 使用发行版提供的 Qt 6.8+、gRPC、Protobuf、cURL、OpenSSL 与 xkbcommon，不经过
+vcpkg。Debian 的 `libprotobuf-dev` 与 `libcurl4-openssl-dev` 不提供 CMake CONFIG
+包，`cmake/backend.cmake` 与 `cmake/libcurl.cmake` 会回退到 CMake 内置的
+`FindProtobuf` / `FindCURL` 模块；`Q_DECLARE_METATYPE` 也已按 GCC 要求移出
+`Qv2rayPlugin` 命名空间。
+
+Debian 13 (trixie) 直接使用系统 Qt 6.8.2 构建与打包。`debian/control` 声明了全部
+Build-Depends，可用 `mk-build-deps` 安装后再打包：
+
+```sh
+sudo apt-get install devscripts equivs fakeroot
+sudo mk-build-deps --install --remove \
+  --tool "apt-get -o Debug::pkgProblemResolver=yes --no-install-recommends -y" \
+  debian/control
+dpkg-buildpackage -us -uc -b
+lintian --fail-on error ../qv2ray_*.changes
+```
+
+`dpkg-buildpackage` 在源码目录的上级目录生成例如 `qv2ray_3.0.0~pre.4-1_amd64.deb`
+与自动生成的 `qv2ray-dbgsym_3.0.0~pre.4-1_amd64.deb` 等文件。包内包含
+`/usr/bin/qv2ray`、desktop、AppStream metainfo（`com.github.Qv2ray.metainfo.xml`）、
+hicolor 图标、`qv2ray.1` man page 与文档/版权文件；翻译内嵌在可执行文件中
+（`-DQV2RAY_EMBED_TRANSLATIONS=ON`，不安装 `share/qv2ray/lang`）。发布工作流只附加
+主 `.deb` 与 `.sha256`，调试符号保留在 CI 产物中。`debian/rules` 不运行测试
+（`BUILD_TESTING` 默认关闭）；测试请另行配置并执行：
+
+```sh
+cmake --preset release
+cmake --build --preset release --parallel
+ctest --preset release --output-on-failure
+```
+
+CI 的 Debian 工作流在 `debian:trixie` 与 `debian:unstable` 容器中原生构建，直接使用
+目标发行版的 Qt（trixie 6.8.2、unstable 6.11.2），发布时附加
+`Qv2ray-<version>-Debian-<distro>-amd64.deb` 及其 `.sha256`。Ubuntu 24.04 的 Qt 6.4
+低于最低要求，不在支持范围内；`build-qv2ray-cmake.yml` 的 Ubuntu 构建矩阵仍通过
+install-qt-action 使用 Qt 6.12.1。
+
 ## 依赖版本的单一事实来源
 
 | 层次 | 来源 | 约束 |
@@ -95,6 +147,7 @@ ctest --preset release --output-on-failure
 | Qt 6 扩展与兼容补丁 | `3rdparty/QJsonStruct`（`dev` d9970466）、`src/plugin-interface`（`interface-v5` f576dcd7） | 随父仓库 vendored（并登记于 `tools/security/dependency-pins.json`）；QJsonStruct 兼容层、v5 宿主/内置插件及本地 ABI 适配随树保存，不能当作纯上游版本 |
 | Windows 原生运行时 | `vcpkg.json`、`vcpkg-configuration.json`、`packaging/vcpkg-overlay/` | manifest 基线 + overlay；版本写入依赖 pins 与 SBOM |
 | Windows 便携包核心 | `packaging/windows/cores.json` | 锁定 Xray-core / V2Ray-core v5 的版本、下载 URL、SHA-256 与归档内路径；脚本据此生成 SBOM |
+| Debian 打包依赖 | `debian/control`（`mk-build-deps` 按目标发行版解析） | Qt 6.8+、gRPC、Protobuf、cURL、OpenSSL、xkbcommon 等由 Debian trixie/unstable 提供；发行版包版本不写入 Qt-only 的 `ci_toolchain` |
 | SBOM / 漏洞报告 | `sbom.cdx.json`、`.cache/security/osv-report.json` | 由脚本生成，不手工改版本事实 |
 
 迁移依赖时先更新锁定的版本/提交及来源记录，再更新源码或用系统包替换，最后

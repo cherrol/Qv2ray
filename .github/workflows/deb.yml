@@ -1,0 +1,158 @@
+name: Qv2ray Debian packages
+
+on:
+  push:
+    branches:
+      - dev
+  release:
+    # `published` covers stable releases and pre-releases, including
+    # pre-releases that were first saved as drafts.
+    types: [published]
+  workflow_dispatch:
+
+# Release assets are uploaded from this workflow on published releases.
+permissions:
+  contents: write
+
+env:
+  DEBIAN_FRONTEND: noninteractive
+
+jobs:
+  check_commit_msg:
+    outputs:
+      commit_message: ${{ steps.get_message.outputs.message }}
+    name: Check if the workflow has been disabled.
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Get commit message
+        id: get_message
+        run: |
+          message="$(git log --format=%B -n 1 "${{ github.event.after || 'HEAD' }}" | tr '\n' ' ')"
+          {
+            echo 'message<<EOF'
+            echo "${message}"
+            echo 'EOF'
+          } >> "$GITHUB_OUTPUT"
+      - name: Verify release tag matches makespec version
+        if: github.event_name == 'release'
+        env:
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+        run: |
+          expected="v$(cat makespec/VERSION)$(cat makespec/VERSIONSUFFIX)"
+          if [ "${RELEASE_TAG}" != "${expected}" ]; then
+            echo "::error::Release tag ${RELEASE_TAG} does not match makespec version ${expected}"
+            exit 1
+          fi
+
+  build:
+    needs: check_commit_msg
+    if: ${{ !contains( needs.check_commit_msg.outputs.commit_message, '!DEB') }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - distro: trixie
+            container: debian:trixie
+          - distro: unstable
+            container: debian:unstable
+    name: Build Debian package for ${{ matrix.distro }}
+    runs-on: ubuntu-24.04
+    container: ${{ matrix.container }}
+
+    steps:
+      - name: Get the version
+        id: get_version
+        shell: bash
+        run: echo "VERSION=$(echo $GITHUB_REF | sed -E 's#^refs/(tags|heads)/##; s#^v##')" >> "$GITHUB_OUTPUT"
+      - name: Install git, packaging and lint tools
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends \
+            build-essential ca-certificates devscripts equivs fakeroot git lintian
+      - name: Checking out sources
+        uses: actions/checkout@v4
+        with:
+          submodules: "recursive"
+      - name: Install build dependencies
+        run: |
+          mk-build-deps --install --remove \
+            --tool "apt-get -o Debug::pkgProblemResolver=yes --no-install-recommends -y" \
+            debian/control
+          dpkg-checkbuilddeps
+      - name: Verify Debian changelog matches makespec version
+        if: github.event_name == 'release'
+        shell: bash
+        run: |
+          version="$(dpkg-parsechangelog -S Version)"
+          expected="$(cat makespec/VERSION)"
+          suffix="$(cat makespec/VERSIONSUFFIX)"
+          if [ -n "${suffix}" ]; then
+            expected="${expected}~${suffix#-}"
+          fi
+          if [ "${version%-*}" != "${expected}" ]; then
+            echo "::error::Debian changelog version ${version} does not match makespec ${expected}"
+            exit 1
+          fi
+      # debian/rules leaves dh_auto_test empty because the Debian build keeps
+      # BUILD_TESTING off; the CMake build matrix covers the test suite.
+      - name: Build Debian package
+        shell: bash
+        run: |
+          set -euo pipefail
+          dpkg-buildpackage -us -uc -b
+      - name: Run lintian
+        shell: bash
+        run: |
+          set -euo pipefail
+          lintian --fail-on error --color never ../qv2ray_*.changes | tee lintian.log
+      - name: Collect package artifacts
+        id: package
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          # Include the automatically generated -dbgsym package so the copied
+          # .changes file is self-contained; only the main .deb is released.
+          cp ../qv2ray*.deb ../qv2ray_*.changes ../qv2ray_*.buildinfo lintian.log dist/
+          deb="$(find dist -maxdepth 1 -name 'qv2ray_*.deb' -print -quit)"
+          test -n "${deb}"
+          arch="$(dpkg --print-architecture)"
+          echo "deb=${deb}" >> "$GITHUB_OUTPUT"
+          echo "arch=${arch}" >> "$GITHUB_OUTPUT"
+      - name: Prepare release assets
+        id: release_assets
+        if: github.event_name == 'release'
+        shell: bash
+        run: |
+          set -euo pipefail
+          asset_name="Qv2ray-${{ steps.get_version.outputs.VERSION }}-Debian-${{ matrix.distro }}-${{ steps.package.outputs.arch }}.deb"
+          mkdir -p release-assets
+          cp "${{ steps.package.outputs.deb }}" "release-assets/${asset_name}"
+          (cd release-assets && sha256sum "${asset_name}" > "${asset_name}.sha256")
+          echo "deb=release-assets/${asset_name}" >> "$GITHUB_OUTPUT"
+          echo "asset_name=${asset_name}" >> "$GITHUB_OUTPUT"
+          echo "sha256=release-assets/${asset_name}.sha256" >> "$GITHUB_OUTPUT"
+      - name: Upload Debian package artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: qv2ray-debian-${{ matrix.distro }}-${{ github.sha }}
+          path: dist/
+      - name: Upload Debian package to release
+        if: github.event_name == 'release'
+        uses: svenstaro/upload-release-action@v2
+        with:
+          repo_token: ${{ secrets.GITHUB_TOKEN }}
+          file: ${{ steps.release_assets.outputs.deb }}
+          asset_name: ${{ steps.release_assets.outputs.asset_name }}
+          tag: ${{ github.ref }}
+          overwrite: true
+      - name: Upload Debian package checksum to release
+        if: github.event_name == 'release'
+        uses: svenstaro/upload-release-action@v2
+        with:
+          repo_token: ${{ secrets.GITHUB_TOKEN }}
+          file: ${{ steps.release_assets.outputs.sha256 }}
+          asset_name: ${{ steps.release_assets.outputs.asset_name }}.sha256
+          tag: ${{ github.ref }}
+          overwrite: true

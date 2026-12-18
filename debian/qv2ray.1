@@ -1,0 +1,58 @@
+.TH QV2RAY 1 "December 2026" "Qv2ray 3.0.0-pre.4" "User Commands"
+.SH NAME
+qv2ray \- Qt 6 graphical client for Xray-core and V2Ray-core v5
+.SH SYNOPSIS
+.B qv2ray
+[\fIOPTIONS\fR] [\fIqv2ray://URL\fR]
+.SH DESCRIPTION
+.B qv2ray
+is a cross-platform Qt 6 graphical frontend for Xray-core and V2Ray-core v5
+(v2fly). It manages proxy connections, routing rules and subscriptions, and
+can configure the desktop system proxy.
+.PP
+An Xray-core or V2Ray-core v5 executable must be installed separately and
+configured in the application; Qv2ray does not bundle a proxy core.
+.SH OPTIONS
+.TP
+.B \-\-debug
+Enable debug output.
+.TP
+.B \-\-noAPI
+Disable the gRPC API subsystem.
+.TP
+.B \-\-noPlugin
+Disable plugins.
+.TP
+.B \-\-noAutoConnection
+Do not connect to the last used server automatically on startup.
+.TP
+.B \-\-disconnect
+Stop the current connection.
+.TP
+.B \-\-reconnect
+Reconnect the last used connection.
+.TP
+.B \-\-exit
+Exit the running Qv2ray instance.
+.TP
+.B \-\-help
+Show command-line help and exit.
+.TP
+.B \-\-version
+Show the Qv2ray version and exit.
+.SH ENVIRONMENT
+.TP
+.B QV2RAY_CONFIG_PATH
+Use this directory for configuration files instead of the default per-user
+configuration directory.
+.TP
+.B QV2RAY_NO_SCALE_FACTORS
+If set, force the Qt high-DPI scale factor to 1.
+.SH FILES
+.TP
+.I ~/.config/qv2ray/
+Default per-user configuration directory.
+.SH SEE ALSO
+Xray-core and V2Ray-core v5 documentation, and the Qv2ray project page at
+.UR https://github.com/cherrol/Qv2ray
+.UE .

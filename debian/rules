@@ -16,4 +16,9 @@ export DEB_LDFLAGS_MAINT_APPEND = -Wl,--as-needed
 override_dh_auto_configure:
 	dh_auto_configure -- -DQV2RAY_QT6=ON -DQV2RAY_EMBED_TRANSLATIONS=ON -DQV2RAY_DISABLE_AUTO_UPDATE=ON
 
+# Upstream builds its test suite only when configure is run with
+# -DBUILD_TESTING=ON; with the default OFF configuration no "test" target
+# exists for dh_auto_test to invoke. Tests are therefore not run during the
+# package build; they can be built and run separately via CTest on a build
+# directory configured with -DBUILD_TESTING=ON.
 override_dh_auto_test:

@@ -24,7 +24,7 @@ BuildRequires:  libappstream-glib
 BuildRequires:  libuv-devel >= 1.38.1
 %endif
 
-BuildRequires:  cmake >= 3.10.1
+BuildRequires:  cmake >= 3.28
 BuildRequires:  gcc
 BuildRequires:  gcc-c++
 BuildRequires:  libcurl-devel
@@ -98,7 +98,7 @@ grep "%{_datadir}/icons/hicolor/.*" %{__cmake_builddir}/install_manifest.txt >> 
 %if %{with check}
 %check
 desktop-file-validate                 %{buildroot}%{_datadir}/applications/qv2ray.desktop
-appstream-util validate-relax --nonet %{buildroot}%{_metainfodir}/qv2ray.metainfo.xml
+appstream-util validate-relax --nonet %{buildroot}%{_metainfodir}/com.github.Qv2ray.metainfo.xml
 %ctest
 %endif
 
@@ -107,7 +107,7 @@ appstream-util validate-relax --nonet %{buildroot}%{_metainfodir}/qv2ray.metainf
 %license LICENSE
 %doc README.md
 %{_bindir}/qv2ray
-%{_metainfodir}/qv2ray.metainfo.xml
+%{_metainfodir}/com.github.Qv2ray.metainfo.xml
 %{_datadir}/applications/qv2ray.desktop
 %dir %{_datadir}/qv2ray/
 %dir %{_datadir}/qv2ray/lang/

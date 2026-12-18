@@ -1,34 +1,36 @@
 Source: qv2ray
 Section: net
 Priority: optional
-Maintainer: Guobang Bi <ymshenyu@gmail.com>
-Uploaders: Boyuan Yang <byang@debian.org>
-Build-Depends:  debhelper (>= 11),
-                cmake (>= 3.10.1),
-                pkg-config,
-                ninja-build,
-                libcurl4-openssl-dev,
-                libgrpc++-dev (>= 1.16.1-1~),
-                libprotobuf-dev (>= 3.6.1.3-1~),
-                libqt6svg6-dev (>= 6.2~),
-                protobuf-compiler (>= 3.6.1.3-1~),
-                protobuf-compiler-grpc (>= 1.16.1-1~),
-                qt6-base-dev (>= 6.2~),
-                qt6-declarative-dev (>= 6.2~),
-                qt6-tools-dev (>= 6.2~),
-                qt6-tools-dev-tools (>= 6.2~),
-                qt6-l10n-tools (>= 6.2~)
-Standards-Version: 4.5.0
-Homepage: https://github.com/Qv2ray/Qv2ray
-Vcs-Browser: https://salsa.debian.org/debian/qv2ray
-Vcs-Git: https://salsa.debian.org/debian/qv2ray.git
+Maintainer: cherrol <575128052@qq.com>
+Build-Depends: debhelper-compat (= 13),
+               cmake (>= 3.28),
+               libcurl4-openssl-dev,
+               libgrpc++-dev (>= 1.51~),
+               libprotobuf-dev (>= 3.21~),
+               libssl-dev,
+               libxkbcommon-dev,
+               ninja-build,
+               pkgconf,
+               protobuf-compiler (>= 3.21~),
+               protobuf-compiler-grpc (>= 1.51~),
+               qt6-base-dev (>= 6.8~),
+               qt6-l10n-tools (>= 6.8~),
+               qt6-svg-dev (>= 6.8~),
+               qt6-tools-dev (>= 6.8~)
+Standards-Version: 4.7.2
+Homepage: https://github.com/cherrol/Qv2ray
+Vcs-Browser: https://github.com/cherrol/Qv2ray
+Vcs-Git: https://github.com/cherrol/Qv2ray.git
 
 Package: qv2ray
 Architecture: any
 Depends: ${shlibs:Depends}, ${misc:Depends}
-Recommends: xray | v2ray
-Description: Qt frontend for Xray and v2ray (v2fly)
- Project Qv2ray is a flexible cross-platform Qt GUI client for V2Ray-core
- (v2fly) and Xray-core, with Xray-core as the default core.
- It makes everything easier by using GUI editors. It also supports
- ShadowsicksR, Trojan and NaiveProxy by making them plugins.
+Recommends: xray
+Description: Qt 6 frontend for Xray-core and V2Ray-core v5 (v2fly)
+ Qv2ray is a flexible cross-platform Qt 6 graphical client for Xray-core
+ and V2Ray-core v5 (v2fly), with Xray-core as the default core. It makes
+ connection and routing configuration easier by using GUI editors.
+ ShadowsocksR, Trojan and NaiveProxy are supported as plugins.
+ .
+ An Xray-core or V2Ray-core v5 executable must be installed separately;
+ Qv2ray does not bundle a proxy core.

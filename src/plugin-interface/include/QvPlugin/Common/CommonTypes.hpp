@@ -330,15 +330,18 @@ namespace Qv2rayPlugin::Common::_base_types
 namespace Qv2rayPlugin
 {
     using namespace Qv2rayPlugin::Common::_base_types;
-
-    Q_DECLARE_METATYPE(ProfileId)
-    Q_DECLARE_METATYPE(StatisticsObject)
-    Q_DECLARE_METATYPE(ConnectionObject)
-    Q_DECLARE_METATYPE(GroupObject)
-    Q_DECLARE_METATYPE(RoutingObject)
-    Q_DECLARE_METATYPE(ChainSettings)
-    Q_DECLARE_METATYPE(IOConnectionSettings)
-    Q_DECLARE_METATYPE(BalancerSettings)
-    Q_DECLARE_METATYPE(OutboundObject)
-    Q_DECLARE_METATYPE(ProfileContent)
 } // namespace Qv2rayPlugin
+
+// Q_DECLARE_METATYPE must specialize QMetaTypeId in the global namespace. Keep
+// the declarations outside namespace Qv2rayPlugin and spell the type names with
+// their namespace so GCC/Clang accept them as well as MSVC.
+Q_DECLARE_METATYPE(Qv2rayPlugin::ProfileId)
+Q_DECLARE_METATYPE(Qv2rayPlugin::StatisticsObject)
+Q_DECLARE_METATYPE(Qv2rayPlugin::ConnectionObject)
+Q_DECLARE_METATYPE(Qv2rayPlugin::GroupObject)
+Q_DECLARE_METATYPE(Qv2rayPlugin::RoutingObject)
+Q_DECLARE_METATYPE(Qv2rayPlugin::ChainSettings)
+Q_DECLARE_METATYPE(Qv2rayPlugin::IOConnectionSettings)
+Q_DECLARE_METATYPE(Qv2rayPlugin::BalancerSettings)
+Q_DECLARE_METATYPE(Qv2rayPlugin::OutboundObject)
+Q_DECLARE_METATYPE(Qv2rayPlugin::ProfileContent)

@@ -40,7 +40,7 @@ Name=Start without Scaling Factor
 Name[zh_CN]=禁用界面缩放启动
 Name[zh_TW]=禁用介面縮放啟動
 Name[ja]=インターフェーススケーリング使用せずに起動
-Exec=qv2ray --noScaleFactor
+Exec=env QV2RAY_NO_SCALE_FACTORS=1 qv2ray
 
 [Desktop Action noAPI]
 Name=Start without gRPC API

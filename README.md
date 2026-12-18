@@ -7,9 +7,12 @@
   插件接口已迁移至 QvPlugin-Interface v5
 </p>
 
-> **当前状态：** 主线要求 **Qt 6.12 或更新版本**。Windows x64 已完成 Qt 6.12.1 + vcpkg
-> 的本地构建、18 项 CTest 与 GUI 启动验证；Linux、macOS 及跨平台安装包配置已更新，
-> 但未在本次 Windows 验证中实跑。
+> **当前状态：** 主线最低要求 **Qt 6.8**。Windows x64 已完成 Qt 6.12.1 + vcpkg
+> 的本地构建、18 项 CTest 与 GUI 启动验证；Debian 13 (trixie) 已使用系统 Qt 6.8.2
+> 完成配置、构建、20/20 项 CTest、`dpkg-buildpackage` 打包、lintian 零标签校验（含
+> pedantic）、AppStream/desktop 校验以及无界面冒烟启动（加载两个内置 v5 插件）。
+> 构建矩阵与 Windows 安装包仍固定 Qt 6.12.1，Debian 打包使用目标发行版的系统 Qt；
+> 本轮修改后的 Windows 重新构建、macOS、Debian unstable 与云上打包未在本次本地验证中运行。
 
 ## 核心支持
 
@@ -45,7 +48,7 @@ SHA-256，并各自带有匹配的 `geoip.dat`、`geosite.dat`；打包说明见
 
 | 层次 | 当前基线 |
 | --- | --- |
-| UI 与构建 | Qt 6.12.1（最低 6.12）、CMake 4.5.1、Ninja 1.13.2、Python 3.12；Qt 5 分支已删除 |
+| UI 与构建 | Qt 6.8 最低（构建矩阵与 Windows 安装包固定 6.12.1；Debian 打包使用系统 Qt：trixie 6.8.2 / unstable 6.11.2）、CMake 3.28+（矩阵固定 4.5.1）、Ninja 1.13.2（矩阵）、Python 3.12；Qt 5 分支已删除 |
 | Windows 原生运行时 | vcpkg manifest：OpenSSL 4.1.1、cURL 8.24.0、gRPC 1.86.1、Protobuf 7.37.0 等 |
 | 随源码保存的组件 | libuv 1.53.0、uvw 3.4.0、semver-utils 2.0.0、libqrencode 4.1.1、SingleApplication 3.5.6 |
 | 插件接口 | QvPlugin-Interface v5；宿主与内置协议/订阅插件已适配，旧 v3 二进制插件须重新编译 |
@@ -73,6 +76,17 @@ cmake --install --preset release
 Windows 测试需把 Qt 与 vcpkg 的 `bin` 加入 `PATH`，并建议设置短路径 `TEMP`/`TMP`；
 完整步骤、依赖版本来源、SBOM 生成和故障说明见 [构建工具链与依赖供给](docs/build-toolchain.md)。
 
+Linux 使用发行版提供的 Qt 6.8+ 与系统依赖；在 Debian 13 (trixie) 上可直接配置、构建并测试：
+
+```sh
+cmake --preset release
+cmake --build --preset release --parallel
+ctest --preset release --output-on-failure
+```
+
+使用 `dpkg-buildpackage -us -uc -b` 可生成 `.deb`；构建依赖、`lintian` 与打包细节见
+[构建工具链与依赖供给](docs/build-toolchain.md)。
+
 Windows 便携包由 `node packaging/windows/package-portable.mjs` 生成；安装包使用 CMake/CPack
 与 NSIS 构建。SBOM 可用标准库脚本重新生成并校验：
 
@@ -93,11 +107,14 @@ python tools/security/dependency_audit.py check-sbom
 
 ## CI 状态
 
+[![Qv2ray Debian packages](https://github.com/Qv2ray/Qv2ray/actions/workflows/deb.yml/badge.svg)](https://github.com/Qv2ray/Qv2ray/actions/workflows/deb.yml)
 [![Qv2ray Windows Installer](https://github.com/Qv2ray/Qv2ray/actions/workflows/nsis.yml/badge.svg)](https://github.com/Qv2ray/Qv2ray/actions/workflows/nsis.yml)
 [![Qv2ray build matrix - cmake](https://github.com/Qv2ray/Qv2ray/actions/workflows/build-qv2ray-cmake.yml/badge.svg)](https://github.com/Qv2ray/Qv2ray/actions/workflows/build-qv2ray-cmake.yml)
 [![Qv2ray security - SCA and SBOM](https://github.com/Qv2ray/Qv2ray/actions/workflows/security.yml/badge.svg)](https://github.com/Qv2ray/Qv2ray/actions/workflows/security.yml)
 
-上述工作流已更新到 Qt 6.12.1；徽章反映远端 CI 状态，不代表这些平台已在本次本地验证中通过。
+构建矩阵与 Windows 安装包工作流固定 Qt 6.12.1；Debian 打包工作流在 Debian trixie /
+unstable 容器中直接使用发行版的 Qt（6.8.2 / 6.11.2）。徽章反映远端 CI 状态，不代表
+这些平台已在本次本地验证中通过。
 
 Translation Platform: **[Crowdin](https://crowdin.com/project/qv2ray)**
 

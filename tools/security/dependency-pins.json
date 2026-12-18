@@ -2,7 +2,8 @@
   "schema": 1,
   "project": "Qv2ray",
   "ci_toolchain": [
-    { "name": "Qt6", "version": "6.12.1", "purl": "pkg:generic/qt@6.12.1" }
+    { "name": "Qt6 (build matrix and Windows installer)", "version": "6.12.1", "purl": "pkg:generic/qt@6.12.1" },
+    { "name": "Qt6 (Debian trixie package build)", "version": "6.8.2", "purl": "pkg:generic/qt@6.8.2" }
   ],
   "windows_runtime_components": [
     { "name": "abseil", "version": "20260817.0", "purl": "pkg:generic/abseil@20260817.0", "license": "Apache-2.0" },
@@ -95,7 +96,7 @@
     }
   ],
   "notes": [
-    "Qt 6.12.1 (base, Svg and Tools/Linguist) is the active CI and local Windows build pin.",
+    "Qt 6.8 is the minimum supported Qt release. Qt 6.12.1 (base, Svg and Tools/Linguist) remains the pin for the CMake build matrix and Windows installer, while the Debian package workflow builds on Debian 13 (trixie) with its distribution Qt 6.8.2 and on Debian unstable with that suite's Qt (not separately pinned).",
     "verification_environment records the historical Ubuntu 22.04 security-audit baseline (including its distribution Qt 5.15.3 packages); it is retained for advisory comparison, not as a current build requirement.",
     "Windows runtime components are the manifest-mode vcpkg pins resolved from the locked builtin baseline and packaging/vcpkg-overlay; the OpenSSL, gRPC and re2 overlays carry local source-compatibility patches.",
     "The bundled libuv/uvw sources are listed from the git submodule pins in the generated SBOM.",

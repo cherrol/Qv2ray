@@ -1,3 +1,4 @@
 version=4
-opts="mode=git" https://github.com/qv2ray/qv2ray.git \
-   refs/tags/v([\d\.]+) debian uupdate
+opts="filenamemangle=s%(?:.*?)?v?(\d[\d.]*(?:-(?:alpha|beta|pre|rc)\.?\d*)?)\.tar\.gz%<project>-$1.tar.gz%,uversionmangle=s/-(alpha|beta|pre|rc)\./~$1./,pgpmode=none" \
+   https://github.com/cherrol/Qv2ray/tags \
+   (?:.*?/)?v?(\d[\d.]*(?:-(?:alpha|beta|pre|rc)\.?\d*)?)\.tar\.gz

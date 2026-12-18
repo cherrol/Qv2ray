@@ -13,20 +13,31 @@ reports are welcome, but fixes are best-effort.
   of the repository history; vendored snapshots record their upstream release/commit
   and local patches beside the source. Neither is resolved from a mutable branch at
   build time.
-- The CI build matrix uses Qt **6.12.1** (and the pinned CMake 4.5.1 / Ninja
-  1.13.2 wheels). Qt 5 is no longer a supported build target.
+- **Qt 6.8** is the minimum supported Qt release. The CMake build matrix and
+  Windows installer use the pinned Qt **6.12.1** toolchain (with the pinned
+  CMake 4.5.1 / Ninja 1.13.2 wheels), while the Debian package workflow builds on
+  Debian trixie with the distribution's Qt 6.8.2 and on Debian unstable with that
+  suite's Qt. Qt 5 is no longer a supported build target.
 - Windows x64 dependencies are built from the locked [vcpkg manifest](vcpkg.json)
   and [configuration](vcpkg-configuration.json), with reviewed overlays in
   `packaging/vcpkg-overlay/`. The earlier prebuilt `Qv2ray-deps@release` bundle and
   the former prebuilt downloader under `libs/` have been removed. Windows
   dependencies come only from the manifest/overlays or an explicitly
   configured system dependency prefix; unsupported platforms fail configure.
-- The verified build environment for the current migration is Windows x64 with
-  VS 2022, Qt 6.12.1 and the manifest dependencies recorded in
-  `tools/security/dependency-pins.json`. The Ubuntu 22.04 package list in that
-  file is retained as the labelled historical security-audit baseline; it is not
-  a current build requirement. Update the pins when the active CI toolchain
-  changes, then regenerate the SBOM.
+- The verified build environments are Windows x64 with VS 2022, Qt 6.12.1 and the
+  manifest dependencies recorded in `tools/security/dependency-pins.json`, and
+  Debian 13 (trixie) with its Qt 6.8.2, gcc 14.2.0, CMake 3.31.6, Ninja 1.12.1
+  and distribution gRPC 1.51.1 / Protobuf 3.21.12 / cURL 8.14.1 / OpenSSL 3.5.9
+  packages. On Debian trixie the build, all 20 CTest targets, `dpkg-buildpackage`
+  packaging, the zero-tag `lintian` checks (including pedantic),
+  AppStream/desktop validation and a headless smoke launch were verified. Debian
+  unstable is a CI packaging target that uses that suite's Qt (6.11.2 at the time
+  of writing) and is not separately pinned; Debian unstable, macOS, cloud
+  packaging and a post-change Windows rebuild were not executed in this local
+  verification. The Ubuntu 22.04 package list in that file is retained as the
+  labelled historical security-audit baseline; it is not a current build
+  requirement. Update the pins when the active CI toolchain changes, then
+  regenerate the SBOM.
 - Upgrades are proposed weekly by `renovate.json` (git submodules and GitHub
   Actions). Submodule upgrades are never auto-merged: build, run `ctest`, and
   regenerate the SBOM first.
@@ -39,9 +50,9 @@ reports are welcome, but fixes are best-effort.
 | libuv | submodule `840404ce8ba7cc0204be52389a6cfff9f2c90fb6` (v1.53.0) |
 | puresource | submodule `a4872c1fb429ed70eb183c3846bcf791bda75459` |
 | uvw | submodule `d32ddd297034119c57a255325f43706a11d489a6` (v3.4.0, libuv v1.48 bindings) |
-| Active CI Qt | `6.12.1` (base, Svg, Tools/Linguist) |
+| Active CI Qt | `6.12.1` (build matrix and Windows installer; base, Svg, Tools/Linguist); `6.8.2` (Debian trixie package build, distribution Qt); Debian unstable uses its distribution Qt |
 | Windows runtime | [vcpkg manifest](vcpkg.json), baseline `128b6e2fda15c95abecae4d5185bdb97510e2903`, overlay `packaging/vcpkg-overlay/` |
-| Verified build environment | Windows x64, VS 2022 v143, CMake 4.5.1, Ninja 1.13.2, Qt 6.12.1, vcpkg `x64-windows` |
+| Verified build environment | Windows x64, VS 2022 v143, CMake 4.5.1, Ninja 1.13.2, Qt 6.12.1, vcpkg `x64-windows`; Debian 13 (trixie) x86_64, gcc 14.2.0, CMake 3.31.6, Ninja 1.12.1, Qt 6.8.2, distribution gRPC 1.51.1, Protobuf 3.21.12, cURL 8.14.1, OpenSSL 3.5.9 (`.deb` build, zero-tag `lintian`, AppStream/desktop validation and headless smoke verified) |
 | Windows portable bundled cores | [packaging/windows/cores.json](packaging/windows/cores.json): Xray-core `v26.11.9`, V2Ray-core v5 (v2fly) `v5.53.0`; each includes `geoip.dat` and `geosite.dat` |
 | Historical security-audit baseline | Ubuntu 22.04 packages in `tools/security/dependency-pins.json`; retained for advisory comparison only |
 
@@ -128,9 +139,9 @@ python3 tools/security/dependency_audit.py osv --output .cache/security/osv-repo
 
 1. Update the submodule pointer(s), the `vendored_components` source pin(s), or the CI
    version(s); refresh a vendored snapshot's `UPSTREAM.md` and local patches together.
-2. Build with the supported Qt 6.12+ toolchain (currently Windows x64 with Qt
-   6.12.1 is the locally verified configuration) and run the test suite; submodule
-   upgrades must keep the build and `ctest` green.
+2. Build with a supported Qt 6.8+ toolchain (currently Windows x64 with Qt 6.12.1
+   and Debian 13 trixie with Qt 6.8.2 are the locally verified configurations) and
+   run the test suite; submodule upgrades must keep the build and `ctest` green.
 3. Update `tools/security/dependency-pins.json` and the inventory above when the
    build environment changes.
 4. Regenerate `sbom.cdx.json`; for Windows runtime changes update the vcpkg

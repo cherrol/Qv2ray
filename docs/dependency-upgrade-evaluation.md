@@ -3,9 +3,10 @@
 This note began as the `security/2026-12-hardening` evaluation of the remaining
 vendored dependencies: the Qv2ray-maintained forks, `libuv`, `uvw` and
 `SingleApplication`. The migration has since been completed on Windows x64 with
-Qt 6.12.1; `SECURITY.md` and `sbom.cdx.json` remain the authoritative current
-inventory. Earlier interim evaluations on Qt 5 are retained here only as
-historical rationale.
+Qt 6.12.1 and validated for the Linux build, test and Debian package baseline on
+Debian 13 (trixie) with Qt 6.8.2; `SECURITY.md` and `sbom.cdx.json` remain the
+authoritative current inventory. Earlier interim evaluations on Qt 5 are retained
+here only as historical rationale.
 
 ## Outcome
 
@@ -149,16 +150,30 @@ both bundled cores and passes `dependency_audit.py check-sbom`. The archival pac
 smoke launch predates this cleanup; the post-cleanup evidence is the successful
 build/install, tests and archive inspection.
 
-The Qt 6 requirement is now enforced by `CMakeLists.txt`, and the build matrix,
-Windows installer, Debian/RPM metadata and security pins target Qt 6.12.1 with
-the vcpkg Windows runtime. The obsolete Azure Pipelines recipe pinned to macOS
-10.14 and Qt 5.15.1 was removed instead of leaving a second, incompatible build
-path; the CMake Qt 5 fallback branches were removed as well. The automatic DEB
-workflow was retired because its older distribution containers cannot provide
-Qt 6.12.1; the dependency metadata and RPM sources remain for a future packaging
-environment that provides the required Qt and gRPC versions. The updated
-Linux/macOS/package workflows were **not executed** as part of the local Windows
-verification. Producing and smoke-testing those packages and rerunning the OSV
-audit against the new pins remain CI/release follow-ups, not claims of this
-local run. See [`build-toolchain.md`](build-toolchain.md) for reproducible
-commands.
+The Qt 6 requirement is now enforced by `CMakeLists.txt`, with **Qt 6.8** as the
+minimum supported release. The CMake build matrix and Windows installer remain
+pinned to Qt 6.12.1 with the vcpkg Windows runtime, while the restored Debian
+package workflow builds natively on Debian trixie (Qt 6.8.2) and Debian unstable
+(Qt 6.11.2) with each distribution's Qt; Ubuntu 24.04's Qt 6.4 is too old and is
+not targeted. The obsolete Azure Pipelines recipe pinned to macOS 10.14 and
+Qt 5.15.1 was removed instead of leaving a second, incompatible build path; the
+CMake Qt 5 fallback branches were removed as well.
+
+On Debian 13 (trixie) the tree was configured with Qt 6.8.2, gcc 14.2.0,
+CMake 3.31.6, Ninja 1.12.1 and the distribution gRPC 1.51.1 / Protobuf 3.21.12 /
+cURL 8.14.1 / OpenSSL 3.5.9 packages. The test-enabled build compiled 365 targets
+and the packaging build compiled 282 targets, both with 0 errors; all 20 CTest
+targets passed in 2.75 s (Linux adds `kernel_validation` and
+`icmp_sequence` to the 18 Windows tests). This environment also required the GCC
+conformance fix moving `Q_DECLARE_METATYPE` out of the plugin-interface namespace
+and CMake fallbacks from CONFIG to the built-in `FindCURL`/`FindProtobuf` modules
+for the Debian packages. `dpkg-buildpackage -us -uc -b` produced
+`qv2ray_3.0.0~pre.4-1_amd64.deb` (1.8 MB) and its automatically generated
+debug-symbol package; `lintian` reported zero tags (including pedantic),
+`appstreamcli validate-tree --no-net` and `desktop-file-validate` passed, and a
+headless smoke run printed `qv2ray 3.0.0-pre.4`, loaded both built-in v5 plugins
+and translations, created its configuration and exited cleanly. The Debian
+unstable build, the Linux/macOS build matrices (Qt 6.12.1), cloud packaging, the
+Windows rebuild after these changes and a fresh OSV audit against the updated pins
+were **not executed** as part of this local verification. See
+[`build-toolchain.md`](build-toolchain.md) for reproducible commands.

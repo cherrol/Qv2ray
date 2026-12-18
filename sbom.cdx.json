@@ -1,14 +1,14 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.5",
-  "serialNumber": "urn:uuid:951642ab-c627-595d-867b-7f805b56fc30",
+  "serialNumber": "urn:uuid:06fba5d2-fd67-595b-8b54-64a232b3dacd",
   "version": 1,
   "metadata": {
     "component": {
       "type": "application",
       "name": "Qv2ray",
       "version": "3.0.0",
-      "purl": "pkg:github/Qv2ray/Qv2ray@7282ed0835d0cc6d869919fcfaadae06fa0b7b5d",
+      "purl": "pkg:github/Qv2ray/Qv2ray@7d08d73acbd5cebe4a445a0fc066969799851511",
       "licenses": [
         {
           "license": {
@@ -27,7 +27,7 @@
     "properties": [
       {
         "name": "qv2ray:git-commit",
-        "value": "7282ed0835d0cc6d869919fcfaadae06fa0b7b5d"
+        "value": "7d08d73acbd5cebe4a445a0fc066969799851511"
       },
       {
         "name": "qv2ray:sbom-generated-by",
@@ -96,7 +96,19 @@
     },
     {
       "type": "framework",
-      "name": "Qt6",
+      "name": "Qt6 (Debian trixie package build)",
+      "version": "6.8.2",
+      "purl": "pkg:generic/qt@6.8.2",
+      "properties": [
+        {
+          "name": "qv2ray:scope",
+          "value": "ci-toolchain"
+        }
+      ]
+    },
+    {
+      "type": "framework",
+      "name": "Qt6 (build matrix and Windows installer)",
       "version": "6.12.1",
       "purl": "pkg:generic/qt@6.12.1",
       "properties": [

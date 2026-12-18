@@ -4,7 +4,7 @@
   <metadata_license>CC-BY-SA-3.0</metadata_license>
   <project_license>GPL-3.0+</project_license>
   <name>Qv2ray</name>
-  <summary>Qv2ray is a cross-platform Xray/V2Ray graphical frontend written in Qt.</summary>
+  <summary>Qv2ray is a cross-platform Xray/V2Ray graphical frontend written in Qt</summary>
 
   <description>
     <p>
@@ -18,9 +18,11 @@
     <category>Network</category>
   </categories>
 
-  <developer_name>Leroy.H.Y</developer_name>
+  <developer>
+    <name>Leroy.H.Y</name>
+  </developer>
 
-  <launchable type="desktop-id">com.github.Qv2ray.desktop</launchable>
+  <launchable type="desktop-id">qv2ray.desktop</launchable>
 
   <screenshots>
     <screenshot type="default">
@@ -34,14 +36,14 @@
       <description>
         <p>
           New bugfix version.
-          <ul>
-              <li>Prevent messing up vcore logs</li>
-              <li>upstream: solved QTimer issue and golang memory leak issue</li>
-              <li>fix: fixed duplicated scheme:// in GNOME system settings</li>
-              <li>add: added os process signals support</li>
-              <li>add: enable hiding Qv2ray when performing screenshot, fixed #283</li>
-          </ul>
         </p>
+        <ul>
+          <li>Prevent messing up vcore logs</li>
+          <li>upstream: solved QTimer issue and golang memory leak issue</li>
+          <li>fix: fixed duplicated scheme:// in GNOME system settings</li>
+          <li>add: added os process signals support</li>
+          <li>add: enable hiding Qv2ray when performing screenshot, fixed #283</li>
+        </ul>
       </description>
     </release>
   </releases>
