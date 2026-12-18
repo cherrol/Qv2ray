@@ -62,6 +62,7 @@ namespace Qv2ray::ui
 
       public:
         explicit SyntaxHighlighter(bool darkMode, QTextDocument *parent = nullptr);
+        void SetDarkMode(bool darkMode);
 
       protected:
         void highlightBlock(const QString &text) override;

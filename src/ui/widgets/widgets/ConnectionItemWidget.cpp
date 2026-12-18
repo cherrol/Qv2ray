@@ -5,8 +5,10 @@
 #include "utils/QvHelpers.hpp"
 
 #include <QCoreApplication>
+#include <QHBoxLayout>
+#include <QLabel>
 #include <QMouseEvent>
-#include <QStyleFactory>
+#include <QStyle>
 
 #define QV_MODULE_NAME "ConnectionItemWidget"
 
@@ -23,6 +25,26 @@ namespace
 ConnectionItemWidget::ConnectionItemWidget(QWidget *parent) : QWidget(parent), connectionId(NullConnectionId), groupId(NullGroupId)
 {
     setupUi(this);
+    // Connection rows are index widgets: paint their own rounded selection
+    // surface instead of relying on QTreeView's full-width highlight.
+    setAttribute(Qt::WA_StyledBackground, true);
+    setProperty("rowKind", "connection");
+    setProperty("selected", false);
+    setProperty("connected", false);
+    // QLabel defaults to a tight single line. Give the two-line connection
+    // title and data enough vertical room so CJK glyphs are never clipped.
+    verticalLayout_2->setContentsMargins(0, 0, 0, 0);
+    verticalLayout_2->setSpacing(1);
+    horizontalLayout->setSpacing(8);
+    horizontalLayout_2->setContentsMargins(0, 0, 0, 0);
+    horizontalLayout_2->setSpacing(8);
+    connNameLabel->setMinimumHeight(20);
+    latencyLabel->setMinimumHeight(20);
+    connTypeLabel->setMinimumHeight(14);
+    dataLabel->setMinimumHeight(14);
+    horizontalLayout_4->setContentsMargins(12, 5, 12, 5);
+    horizontalLayout_4->setSpacing(0);
+    horizontalLayout_4->setAlignment(Qt::AlignVCenter);
     connect(ConnectionManager, &QvConfigHandler::OnConnected, this, &ConnectionItemWidget::OnConnected);
     connect(ConnectionManager, &QvConfigHandler::OnDisconnected, this, &ConnectionItemWidget::OnDisConnected);
     connect(ConnectionManager, &QvConfigHandler::OnStatsAvailable, this, &ConnectionItemWidget::OnConnectionStatsArrived);
@@ -36,7 +58,11 @@ ConnectionItemWidget::ConnectionItemWidget(const ConnectionGroupPair &id, QWidge
     groupId = id.groupId;
     originalItemName = GetDisplayName(id.connectionId);
     //
-    indentSpacer->changeSize(10, indentSpacer->sizeHint().height());
+    indentSpacer->changeSize(8, 0, QSizePolicy::Fixed, QSizePolicy::Minimum);
+    setObjectName("ConnectionWidget");
+    setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+    setMinimumHeight(56);
+    setMaximumHeight(56);
     //
     auto latency = GetConnectionLatency(id.connectionId);
     if (latency == LATENCY_TEST_VALUE_NODATA)
@@ -63,6 +89,7 @@ ConnectionItemWidget::ConnectionItemWidget(const ConnectionGroupPair &id, QWidge
     //
     if (ConnectionManager->IsConnected(id))
     {
+        setProperty("connected", true);
         emit RequestWidgetFocus(this);
     }
     // Fake trigger
@@ -85,13 +112,28 @@ ConnectionItemWidget::ConnectionItemWidget(const GroupId &id, QWidget *parent) :
     delete doRenameBtn;
     delete renameTxt;
     //
+    // Group headers have their own hierarchy: disclosure arrow, folder mark,
+    // name, then a quiet count badge aligned to the trailing edge.
+    setProperty("rowKind", "group");
+    groupStateLabel->setParent(this);
+    horizontalLayout_4->removeWidget(groupStateLabel);
+    horizontalLayout_4->insertWidget(0, groupStateLabel);
+    horizontalLayout_4->setContentsMargins(8, 4, 8, 4);
+    horizontalLayout_4->setSpacing(6);
+    indentSpacer->changeSize(0, 0, QSizePolicy::Fixed, QSizePolicy::Minimum);
+    groupFolderLabel = new QLabel(this);
+    groupFolderLabel->setObjectName("groupFolderLabel");
+    groupFolderLabel->setFixedSize(18, 18);
+    groupFolderLabel->setAttribute(Qt::WA_TransparentForMouseEvents, true);
+    groupFolderLabel->setPixmap(QIcon(QV2RAY_COLORSCHEME_FILE("folder")).pixmap(18, 18));
+    horizontalLayout_4->insertWidget(1, groupFolderLabel);
+    setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+    setMinimumHeight(40);
+    setMaximumHeight(40);
+    //
     groupId = id;
     originalItemName = GetDisplayName(id);
     RecalculateConnectionsCount();
-    //
-    auto font = connNameLabel->font();
-    font.setBold(true);
-    connNameLabel->setFont(font);
     //
     OnGroupItemRenamed(id, "", originalItemName);
     connect(ConnectionManager, &QvConfigHandler::OnConnectionCreated, this, &ConnectionItemWidget::RecalculateConnectionsCount);
@@ -154,6 +196,39 @@ void ConnectionItemWidget::RefreshGroupStateIcon()
     groupStateLabel->setVisible(true);
 }
 
+void ConnectionItemWidget::SetSelected(bool selected)
+{
+    if (!IsConnection())
+        selected = false;
+    if (rowSelected == selected)
+        return;
+    rowSelected = selected;
+    setProperty("selected", rowSelected);
+    RefreshStyle();
+}
+
+void ConnectionItemWidget::RefreshStyle()
+{
+    style()->unpolish(this);
+    style()->polish(this);
+    update();
+    for (auto *child : findChildren<QWidget *>())
+    {
+        child->style()->unpolish(child);
+        child->style()->polish(child);
+        child->update();
+    }
+}
+
+void ConnectionItemWidget::RefreshTheme()
+{
+    if (groupFolderLabel)
+        groupFolderLabel->setPixmap(QIcon(QV2RAY_COLORSCHEME_FILE("folder")).pixmap(18, 18));
+    if (IsGroup())
+        RefreshGroupStateIcon();
+    RefreshStyle();
+}
+
 void ConnectionItemWidget::mousePressEvent(QMouseEvent *event)
 {
     if (IsGroup() && event->button() == Qt::LeftButton)
@@ -197,7 +272,9 @@ void ConnectionItemWidget::OnConnected(const ConnectionGroupPair &id)
 {
     if (id == ConnectionGroupPair{ connectionId, groupId })
     {
+        setProperty("connected", true);
         connNameLabel->setText("● " + originalItemName);
+        RefreshStyle();
         DEBUG("ConnectionItemWidgetOnConnected signal received for: " + id.connectionId.toString());
         emit RequestWidgetFocus(this);
     }
@@ -207,7 +284,9 @@ void ConnectionItemWidget::OnDisConnected(const ConnectionGroupPair &id)
 {
     if (id == ConnectionGroupPair{ connectionId, groupId })
     {
+        setProperty("connected", false);
         connNameLabel->setText(originalItemName);
+        RefreshStyle();
     }
 }
 
@@ -260,10 +339,9 @@ void ConnectionItemWidget::BeginRename()
     if (IsConnection())
     {
         stackedWidget->setCurrentIndex(1);
-        renameTxt->setStyle(QStyleFactory::create("Fusion"));
-        renameTxt->setStyleSheet("background-color: " + this->palette().color(this->backgroundRole()).name(QColor::HexRgb));
         renameTxt->setText(originalItemName);
         renameTxt->setFocus();
+        renameTxt->selectAll();
     }
 }
 

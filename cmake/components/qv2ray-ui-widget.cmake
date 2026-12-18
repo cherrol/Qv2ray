@@ -67,8 +67,9 @@ set(_QV2RAY_UI_SOURCES
     ${QV2RAY_QWIDGETS_UI_BASEDIR}/common/QJsonModel.hpp
     ${QV2RAY_QWIDGETS_UI_BASEDIR}/common/QJsonModel.cpp
     ${QV2RAY_QWIDGETS_UI_BASEDIR}/styles/StyleManager.cpp
-    ${QV2RAY_QWIDGETS_UI_BASEDIR}/styles/StyleManager.cpp
     ${QV2RAY_QWIDGETS_UI_BASEDIR}/styles/StyleManager.hpp
+    ${QV2RAY_QWIDGETS_UI_BASEDIR}/styles/PineJadeTheme.cpp
+    ${QV2RAY_QWIDGETS_UI_BASEDIR}/styles/PineJadeTheme.hpp
     # Models
     ${QV2RAY_QWIDGETS_UI_BASEDIR}/models/ConnectionModelHelper.cpp
     ${QV2RAY_QWIDGETS_UI_BASEDIR}/models/ConnectionModelHelper.hpp

@@ -9,6 +9,7 @@
 #include "src/plugin-interface/QvPluginInterface.hpp"
 #include "ui/common/autolaunch/QvAutoLaunch.hpp"
 #include "ui/widgets/styles/StyleManager.hpp"
+#include "ui/widgets/styles/PineJadeTheme.hpp"
 #include "ui/widgets/widgets/DnsSettingsWidget.hpp"
 #include "ui/widgets/widgets/RouteSettingsMatrix.hpp"
 #include "utils/HTTPRequestHelper.hpp"
@@ -22,6 +23,7 @@
 #include <QHostInfo>
 #include <QInputDialog>
 #include <QMessageBox>
+#include <QSignalBlocker>
 
 using Qv2ray::common::validation::IsIPv4Address;
 using Qv2ray::common::validation::IsIPv6Address;
@@ -106,7 +108,16 @@ PreferencesWindow::PreferencesWindow(QWidget *parent) : QvDialog("PreferenceWind
     CurrentConfig.loadJson(GlobalConfig.toJson());
     //
     themeCombo->setCurrentText(CurrentConfig.uiConfig.theme);
-    darkThemeCB->setChecked(CurrentConfig.uiConfig.useDarkTheme);
+    if (CurrentConfig.uiConfig.theme == PineJade::LightName || CurrentConfig.uiConfig.theme == PineJade::DarkName)
+    {
+        const bool pineDark = CurrentConfig.uiConfig.theme == PineJade::DarkName;
+        CurrentConfig.uiConfig.useDarkTheme = pineDark;
+        darkThemeCB->setChecked(pineDark);
+    }
+    else
+    {
+        darkThemeCB->setChecked(CurrentConfig.uiConfig.useDarkTheme);
+    }
     darkTrayCB->setChecked(CurrentConfig.uiConfig.useDarkTrayIcon);
     glyphTrayCB->setChecked(CurrentConfig.uiConfig.useGlyphTrayIcon);
     languageComboBox->setCurrentText(CurrentConfig.uiConfig.language);
@@ -651,12 +662,26 @@ void PreferencesWindow::on_themeCombo_currentTextChanged(const QString &arg1)
 {
     LOADINGCHECK
     CurrentConfig.uiConfig.theme = arg1;
+    if (arg1 == PineJade::LightName || arg1 == PineJade::DarkName)
+    {
+        const bool dark = arg1 == PineJade::DarkName;
+        CurrentConfig.uiConfig.useDarkTheme = dark;
+        const QSignalBlocker blocker(darkThemeCB);
+        darkThemeCB->setChecked(dark);
+    }
 }
 
 void PreferencesWindow::on_darkThemeCB_stateChanged(int arg1)
 {
     LOADINGCHECK
     CurrentConfig.uiConfig.useDarkTheme = arg1 == Qt::Checked;
+    if (CurrentConfig.uiConfig.theme == PineJade::LightName || CurrentConfig.uiConfig.theme == PineJade::DarkName)
+    {
+        const QString mode = CurrentConfig.uiConfig.useDarkTheme ? PineJade::DarkName : PineJade::LightName;
+        CurrentConfig.uiConfig.theme = mode;
+        const QSignalBlocker blocker(themeCombo);
+        themeCombo->setCurrentText(mode);
+    }
 }
 
 void PreferencesWindow::on_darkTrayCB_stateChanged(int arg1)

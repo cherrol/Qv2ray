@@ -10,6 +10,8 @@ ConnectionListHelper::ConnectionListHelper(QTreeView *view, QObject *parent) : Q
     parentView = view;
     model = new QStandardItemModel();
     view->setModel(model);
+    connect(parentView->selectionModel(), &QItemSelectionModel::selectionChanged, this, [this]() { SyncSelection(); });
+    connect(parentView->selectionModel(), &QItemSelectionModel::currentChanged, this, [this]() { SyncSelection(); });
 
     connect(parentView, &QTreeView::expanded, this, [this](const QModelIndex &index) {
         const auto *item = model->itemFromIndex(index);
@@ -152,6 +154,36 @@ void ConnectionListHelper::ApplyFilters()
     adjustingExpansion = false;
     for (const auto &groupId : groups.keys())
         SyncGroupAppearance(groupId);
+    SyncSelection();
+}
+
+void ConnectionListHelper::SyncSelection()
+{
+    if (!parentView || !model || !parentView->selectionModel())
+        return;
+    const auto current = parentView->currentIndex();
+    for (auto it = pairs.constBegin(); it != pairs.constEnd(); ++it)
+    {
+        const auto index = model->indexFromItem(it.value());
+        if (auto *widget = qobject_cast<ConnectionItemWidget *>(parentView->indexWidget(index)))
+            widget->SetSelected(parentView->selectionModel()->isSelected(index) || index == current);
+    }
+}
+
+void ConnectionListHelper::RefreshWidgetTheme()
+{
+    for (auto it = pairs.constBegin(); it != pairs.constEnd(); ++it)
+    {
+        const auto index = model->indexFromItem(it.value());
+        if (auto *widget = qobject_cast<ConnectionItemWidget *>(parentView->indexWidget(index)))
+            widget->RefreshTheme();
+    }
+    for (auto it = groups.constBegin(); it != groups.constEnd(); ++it)
+    {
+        const auto index = model->indexFromItem(it.value());
+        if (auto *widget = qobject_cast<ConnectionItemWidget *>(parentView->indexWidget(index)))
+            widget->RefreshTheme();
+    }
 }
 
 void ConnectionListHelper::SyncGroupAppearance(const GroupId &groupId)
@@ -252,6 +284,8 @@ QStandardItem *ConnectionListHelper::addConnectionItem(const ConnectionGroupPair
     //
     auto widget = new ConnectionItemWidget(id, parentView);
     connect(widget, &ConnectionItemWidget::RequestWidgetFocus, [widget, connectionIndex, this]() {
+        if (parentView->selectionModel())
+            parentView->selectionModel()->select(connectionIndex, QItemSelectionModel::ClearAndSelect | QItemSelectionModel::Rows);
         parentView->setCurrentIndex(connectionIndex);
         parentView->scrollTo(connectionIndex);
         parentView->clicked(connectionIndex);

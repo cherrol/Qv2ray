@@ -1,6 +1,7 @@
 #include "components/proxy/QvProxyConfigurator.hpp"
 #include "ui/widgets/Qv2rayWidgetApplication.hpp"
 #include "ui/widgets/common/WidgetUIBase.hpp"
+#include "ui/widgets/styles/PineJadeTheme.hpp"
 #include "utils/QvHelpers.hpp"
 #include "w_MainWindow.hpp"
 
@@ -300,9 +301,25 @@ void MainWindow::CheckSubscriptionsUpdate()
 
 void MainWindow::updateColorScheme()
 {
+    EnsurePineJadeLayout();
     qvAppTrayIcon->setIcon(KernelInstance->CurrentConnection().isEmpty() ? Q_TRAYICON("tray") : Q_TRAYICON("tray-connected"));
     //
-    importConfigButton->setIcon(QIcon(QV2RAY_COLORSCHEME_FILE("add")));
+    if (PineJade::isActive())
+    {
+        const auto &palette = PineJade::palette(PineJade::isDark());
+        // Toolbar actions are text-only so navigation and connection actions share one style.
+        importConfigButton->setIcon(QIcon());
+        newConnectionBtn->setIcon(QIcon());
+        if (filterSearchAction)
+            filterSearchAction->setIcon(PineJade::tintedIcon("search", palette.textTertiary));
+    }
+    else
+    {
+        importConfigButton->setIcon(QIcon(QV2RAY_COLORSCHEME_FILE("add")));
+        newConnectionBtn->setIcon(QIcon());
+        if (filterSearchAction)
+            filterSearchAction->setIcon(QIcon(QV2RAY_COLORSCHEME_FILE("search")));
+    }
     updownImageBox->setStyleSheet("image: url(" + QV2RAY_COLORSCHEME_FILE("netspeed_arrow") + ")");
     updownImageBox_2->setStyleSheet("image: url(" + QV2RAY_COLORSCHEME_FILE("netspeed_arrow") + ")");
     //
@@ -326,6 +343,13 @@ void MainWindow::updateColorScheme()
     filterBtn->setIcon(QIcon(QV2RAY_COLORSCHEME_FILE("filter")));
     UpdateConnectionViewActionIcons();
     UpdateCollapseGroupsButton();
+    if (speedChartWidget)
+    {
+        speedChartWidget->UpdateSpeedPlotSettings();
+        speedChartWidget->replot();
+    }
+    if (vCoreLogHighlighter)
+        vCoreLogHighlighter->SetDarkMode(GlobalConfig.uiConfig.useDarkTheme);
     if (modelHelper)
         modelHelper->RefreshGroupAppearances();
 }

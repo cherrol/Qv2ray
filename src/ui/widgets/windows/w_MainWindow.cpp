@@ -9,6 +9,7 @@
 #include "ui/widgets/editors/w_JsonEditor.hpp"
 #include "ui/widgets/editors/w_OutboundEditor.hpp"
 #include "ui/widgets/editors/w_RoutesEditor.hpp"
+#include "ui/widgets/styles/PineJadeTheme.hpp"
 #include "ui/widgets/widgets/ConnectionInfoWidget.hpp"
 #include "ui/widgets/windows/w_GroupManager.hpp"
 #include "ui/widgets/windows/w_ImportConfig.hpp"
@@ -17,8 +18,12 @@
 #include "utils/QvHelpers.hpp"
 
 #include <QClipboard>
+#include <QFrame>
+#include <QHBoxLayout>
 #include <QInputDialog>
+#include <QLabel>
 #include <QMoveEvent>
+#include <QPixmap>
 #include <QResizeEvent>
 #include <QScrollBar>
 #include <QSignalBlocker>
@@ -250,9 +255,169 @@ void MainWindow::OnRecentConnectionsMenuReadyToShow()
     }
 }
 
+void MainWindow::EnsurePineJadeLayout()
+{
+    auto *rootWidget = QMainWindow::centralWidget();
+    if (!PineJade::isActive() || rootWidget->property("pineJadeLayout").toBool())
+        return;
+    rootWidget->setProperty("pineJadeLayout", true);
+
+    // The original .ui keeps every control in one flat grid. For the Pine & Jade
+    // themes we arrange the same widgets into a top bar, a scrollable card
+    // workspace and a footer, without changing any of their signals or slots.
+    verticalLayout_2->setContentsMargins(0, 0, 0, 0);
+    verticalLayout_2->setSpacing(0);
+
+    // ── Top bar: navigation and connection actions share one left-aligned toolbar ──
+    verticalLayout_2->removeItem(topButtonsLayout);
+    delete topButtonsLayout;
+    auto *topBar = new QFrame(rootWidget);
+    topBar->setObjectName("topBar");
+    topBar->setFixedHeight(64);
+    auto *topRow = new QHBoxLayout(topBar);
+    topRow->setContentsMargins(24, 0, 22, 0);
+    topRow->setSpacing(6);
+    for (auto *button : { subsButton, pluginsBtn, preferencesBtn })
+    {
+        button->setCursor(Qt::PointingHandCursor);
+        button->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Fixed);
+        topRow->addWidget(button, 0, Qt::AlignVCenter);
+    }
+    auto *toolbarDivider = new QFrame(topBar);
+    toolbarDivider->setObjectName("toolbarDivider");
+    toolbarDivider->setFixedSize(1, 22);
+    topRow->addWidget(toolbarDivider, 0, Qt::AlignVCenter);
+    verticalLayout->removeItem(horizontalLayout_3);
+    delete horizontalLayout_3;
+    for (auto *button : { importConfigButton, newConnectionBtn, newComplexConnectionBtn })
+    {
+        button->setCursor(Qt::PointingHandCursor);
+        button->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Fixed);
+        topRow->addWidget(button, 0, Qt::AlignVCenter);
+    }
+    topRow->addStretch(1);
+    verticalLayout_2->insertWidget(0, topBar);
+
+    // ── Sidebar rhythm and search field ──
+    verticalLayout->setContentsMargins(24, 20, 20, 18);
+    verticalLayout->setSpacing(12);
+    horizontalLayout_6->setSpacing(8);
+    connectionFilterTxt->setClearButtonEnabled(true);
+    filterSearchAction = connectionFilterTxt->addAction(QIcon(), QLineEdit::LeadingPosition);
+    connectionFilterTxt->setMinimumWidth(80);
+    // Start with the caret in search so no toolbar button looks pre-selected on launch.
+    connectionFilterTxt->setFocus(Qt::OtherFocusReason);
+    for (auto *button : { locateBtn, collapseGroupsBtn, filterBtn, sortBtn })
+        button->setCursor(Qt::PointingHandCursor);
+    connectionTreeView->setRootIsDecorated(false);
+    connectionTreeView->setIndentation(0);
+    connectionTreeView->setUniformRowHeights(false);
+    connectionTreeView->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    connectionTreeView->setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
+    // ── Right workspace: three aligned cards on the mist canvas ──
+    scrollArea->setMinimumWidth(0);
+    scrollArea->setFrameShape(QFrame::NoFrame);
+    scrollArea->setWidgetResizable(true);
+    scrollArea->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    scrollArea->viewport()->setAutoFillBackground(false);
+    scrollAreaWidgetContents->setAutoFillBackground(false);
+    scrollAreaWidgetContents->setMinimumWidth(0);
+    scrollAreaWidgetContents->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+    verticalLayout_4->setContentsMargins(24, 24, 24, 24);
+    verticalLayout_4->setSpacing(16);
+    connectionInfoFrame->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Maximum);
+    connectionInfoFrame->setMinimumHeight(0);
+    connectionInfoLayout->setContentsMargins(0, 0, 0, 0);
+    connectionInfoLayout->setSpacing(0);
+
+    verticalLayout_4->removeItem(verticalLayout_3);
+    delete verticalLayout_3;
+
+    auto *chartCard = new QFrame(scrollAreaWidgetContents);
+    chartCard->setObjectName("chartCard");
+    chartCard->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
+    auto *chartLayout = new QVBoxLayout(chartCard);
+    chartLayout->setContentsMargins(24, 18, 24, 22);
+    chartLayout->setSpacing(12);
+    auto *chartHeader = new QHBoxLayout();
+    chartHeader->setContentsMargins(0, 0, 0, 0);
+    chartHeader->setSpacing(6);
+    chartHeader->addWidget(chartVisibilityBtn);
+    chartHeader->addStretch(1);
+    chartHeader->addWidget(clearChartBtn);
+    chartVisibilityBtn->setText(chartVisibilityBtn->text().trimmed());
+    chartVisibilityBtn->setCursor(Qt::PointingHandCursor);
+    clearChartBtn->setCursor(Qt::PointingHandCursor);
+    chartLayout->addLayout(chartHeader);
+    chartLayout->addWidget(speedChartHolderWidget, 1);
+    speedChartHolderWidget->setMinimumHeight(180);
+    speedChartHolderWidget->setAttribute(Qt::WA_StyledBackground, true);
+    verticalLayout_4->addWidget(chartCard);
+    verticalLayout_4->setStretch(verticalLayout_4->indexOf(chartCard), 1);
+
+    auto *logCard = new QFrame(scrollAreaWidgetContents);
+    logCard->setObjectName("logCard");
+    logCard->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
+    auto *logLayout = new QVBoxLayout(logCard);
+    logLayout->setContentsMargins(24, 18, 24, 22);
+    logLayout->setSpacing(12);
+    auto *logHeader = new QHBoxLayout();
+    logHeader->setContentsMargins(0, 0, 0, 0);
+    logHeader->setSpacing(6);
+    logHeader->addWidget(logVisibilityBtn);
+    logHeader->addStretch(1);
+    auto *liveBadge = new QLabel(QStringLiteral("●  ") + tr("Live"), logCard);
+    liveBadge->setObjectName("logLiveBadge");
+    logHeader->addWidget(liveBadge);
+    logHeader->addSpacing(6);
+    logHeader->addWidget(clearlogButton);
+    logVisibilityBtn->setText(logVisibilityBtn->text().trimmed());
+    logVisibilityBtn->setCursor(Qt::PointingHandCursor);
+    clearlogButton->setCursor(Qt::PointingHandCursor);
+    logLayout->addLayout(logHeader);
+    logLayout->addWidget(masterLogBrowser, 1);
+    masterLogBrowser->setMinimumHeight(180);
+    masterLogBrowser->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
+    verticalLayout_4->addWidget(logCard);
+    verticalLayout_4->setStretch(verticalLayout_4->indexOf(logCard), 1);
+    verticalLayout_4->setStretch(0, 0);
+
+    // ── Footer: keep the live status and both readings, grouped like a card ──
+    verticalLayout_2->removeItem(horizontalLayout_2);
+    delete horizontalLayout_2;
+    auto *footerBar = new QFrame(rootWidget);
+    footerBar->setObjectName("footerBar");
+    footerBar->setFixedHeight(48);
+    auto *footerRow = new QHBoxLayout(footerBar);
+    footerRow->setContentsMargins(24, 0, 24, 0);
+    footerRow->setSpacing(6);
+    connetionStatusLabel->setObjectName("connectionStatusLabel");
+    connetionStatusLabel->setMinimumWidth(0);
+    connetionStatusLabel->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
+    connetionStatusLabel->setTextFormat(Qt::PlainText);
+    label_5->setObjectName("footerSpeedLabel");
+    label_6->setObjectName("footerDataLabel");
+    netspeedLabel->setMinimumWidth(82);
+    dataamountLabel->setMinimumWidth(82);
+    footerRow->addWidget(connetionStatusLabel);
+    footerRow->addStretch(1);
+    footerRow->addWidget(label_5);
+    footerRow->addWidget(updownImageBox);
+    footerRow->addWidget(netspeedLabel);
+    footerRow->addSpacing(18);
+    footerRow->addWidget(label_6);
+    footerRow->addWidget(updownImageBox_2);
+    footerRow->addWidget(dataamountLabel);
+    verticalLayout_2->addWidget(footerBar);
+    verticalLayout_2->setStretch(0, 0);
+    verticalLayout_2->setStretch(1, 1);
+    verticalLayout_2->setStretch(2, 0);
+}
+
 MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), QvStateObject("MainWindow")
 {
     setupUi(this);
+    EnsurePineJadeLayout();
     uiStateSaveTimer = new QTimer(this);
     uiStateSaveTimer->setSingleShot(true);
     uiStateSaveTimer->setInterval(UI_STATE_SAVE_DELAY_MS);

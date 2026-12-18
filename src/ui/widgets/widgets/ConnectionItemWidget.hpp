@@ -5,6 +5,8 @@
 
 #include <QWidget>
 
+class QLabel;
+
 class ConnectionItemWidget
     : public QWidget
     , private Ui::ConnectionWidget
@@ -42,6 +44,12 @@ class ConnectionItemWidget
     }
     void SetGroupExpanded(bool expanded);
     void RefreshGroupStateIcon();
+    void SetSelected(bool selected);
+    void RefreshTheme();
+    bool IsSelected() const
+    {
+        return rowSelected;
+    }
   signals:
     void RequestWidgetFocus(const ConnectionItemWidget *me);
     void ToggleGroupRequested(const GroupId &groupId);
@@ -63,8 +71,11 @@ class ConnectionItemWidget
 
   private:
     explicit ConnectionItemWidget(QWidget *parent = nullptr);
+    void RefreshStyle();
     QString originalItemName;
     ConnectionId connectionId;
     GroupId groupId;
     bool groupExpanded = true;
+    bool rowSelected = false;
+    QLabel *groupFolderLabel = nullptr;
 };

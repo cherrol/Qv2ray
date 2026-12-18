@@ -77,6 +77,7 @@ class SpeedWidget : public QGraphicsView
     };
 
     quint64 maxYValue();
+    void paintPineJade();
     QList<PointData> dataCollection;
 
     QMap<GraphType, GraphProperties> m_properties;

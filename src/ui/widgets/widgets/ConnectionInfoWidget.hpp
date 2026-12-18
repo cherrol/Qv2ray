@@ -6,6 +6,8 @@
 
 #include <QWidget>
 
+class QLabel;
+
 class ConnectionInfoWidget
     : public QWidget
     , private Ui::ConnectionInfoWidget
@@ -39,6 +41,9 @@ class ConnectionInfoWidget
 
   private:
     void updateColorScheme();
+    void UpdateHeroState();
+    void UpdateLatencyDisplay(int latency);
+    void UpdateLocalProxy();
     QvMessageBusSlotDecl;
     ConnectionId connectionId = NullConnectionId;
     GroupId groupId = NullGroupId;
@@ -46,4 +51,13 @@ class ConnectionInfoWidget
     bool isRealPixmapShown;
     QPixmap qrPixmap;
     QPixmap qrPixmapBlured;
+    QLabel *heroIcon = nullptr;
+    QLabel *heroProtocolLabel = nullptr;
+    QLabel *statusPill = nullptr;
+    QLabel *endpointValueLabel = nullptr;
+    QLabel *localProxyValueLabel = nullptr;
+    QLabel *latencyValueLabel = nullptr;
+    QFrame *heroDivider = nullptr;
+    QFrame *detailsPanel = nullptr;
+    QToolButton *detailsToggleBtn = nullptr;
 };

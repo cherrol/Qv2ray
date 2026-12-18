@@ -107,6 +107,7 @@ class MainWindow
     //
     void OnLogScrollbarValueChanged(int value);
     //
+    void EnsurePineJadeLayout();
     void UpdateActionTranslations();
     static QIcon TrayStatusDotIcon();
     void UpdateTrayStatusIcons();
@@ -129,6 +130,7 @@ class MainWindow
     SpeedWidget *speedChartWidget;
     SyntaxHighlighter *vCoreLogHighlighter;
     ConnectionInfoWidget *infoWidget;
+    QAction *filterSearchAction = nullptr;
     //
     // Declare Actions
 #define DECL_ACTION(parent, name) QAction *name = new QAction(parent)

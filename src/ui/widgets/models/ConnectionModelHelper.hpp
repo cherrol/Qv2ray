@@ -38,6 +38,7 @@ namespace Qv2ray::ui::widgets::models
         bool HasExpandedGroups() const;
         void ToggleGroup(const GroupId &id);
         void RefreshGroupAppearances();
+        void RefreshWidgetTheme();
 
         inline QModelIndex GetConnectionPairIndex(const ConnectionGroupPair &id) const
         {
@@ -62,6 +63,7 @@ namespace Qv2ray::ui::widgets::models
         void OnConnectionLinkedWithGroup(const ConnectionGroupPair &id);
         void ApplyFilters();
         void SyncGroupAppearance(const GroupId &id);
+        void SyncSelection();
 
       private:
         QTreeView *parentView;
