@@ -11,6 +11,19 @@ function(ADD_QV2RAY_TEST TEST_NAME TEST_SOURCE)
         )
 
     add_test(NAME QV2RAY_TEST_${TEST_NAME} COMMAND $<TARGET_FILE:${TEST_NAME}>)
+
+    if(WIN32)
+        # Tests link against the shared Qt runtime without running windeployqt.
+        # Supply it here so running CTest from a clean developer shell never
+        # reaches the Windows loader without Qt6Core.dll (which pops up one
+        # system error dialog per failed test process).
+        set(QV2RAY_TEST_TEMP_DIR "${CMAKE_BINARY_DIR}/test-tmp/${TEST_NAME}")
+        file(MAKE_DIRECTORY "${QV2RAY_TEST_TEMP_DIR}")
+        set_tests_properties(QV2RAY_TEST_${TEST_NAME} PROPERTIES
+            ENVIRONMENT_MODIFICATION
+            "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>;TEMP=set:${QV2RAY_TEST_TEMP_DIR};TMP=set:${QV2RAY_TEST_TEMP_DIR}"
+        )
+    endif()
 endfunction()
 
 ADD_QV2RAY_TEST(parse_ss_url src/core/connection/TestParseSS.cpp)
