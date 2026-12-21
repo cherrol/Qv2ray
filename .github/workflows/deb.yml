@@ -24,7 +24,7 @@ jobs:
     name: Check if the workflow has been disabled.
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Get commit message
         id: get_message
         run: |
@@ -71,7 +71,7 @@ jobs:
           apt-get install -y --no-install-recommends \
             build-essential ca-certificates devscripts equivs fakeroot git lintian
       - name: Checking out sources
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           submodules: "recursive"
       - name: Install build dependencies
@@ -134,7 +134,7 @@ jobs:
           echo "asset_name=${asset_name}" >> "$GITHUB_OUTPUT"
           echo "sha256=release-assets/${asset_name}.sha256" >> "$GITHUB_OUTPUT"
       - name: Upload Debian package artifacts
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: qv2ray-debian-${{ matrix.distro }}-${{ github.sha }}
           path: dist/

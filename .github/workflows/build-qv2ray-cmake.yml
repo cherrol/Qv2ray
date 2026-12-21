@@ -21,7 +21,7 @@ jobs:
     name: Check if the workflow has been disabled.
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Get commit message
         id: get_message
         run: |
@@ -72,21 +72,16 @@ jobs:
         shell: bash
         run: echo "VERSION=$(echo $GITHUB_REF | sed -E 's#^refs/(tags|heads)/##; s#^v##')" >> "$GITHUB_OUTPUT"
       - name: Checking out sources
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           submodules: "recursive"
       - name: Install Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
           python-version: '3.12'
       - name: Pin CMake and Ninja
         run: python -m pip install --disable-pip-version-check "cmake==4.5.1" "ninja==1.13.2"
       # =========================================================================================================
-      - name: Install MSVC compiler
-        if: matrix.platform == 'windows-latest'
-        uses: ilammy/msvc-dev-cmd@v1
-        with:
-          arch: ${{ matrix.arch }}
       - name: Installing Qt - ${{ matrix.arch }}
         uses: jurplel/install-qt-action@v4
         with:
@@ -113,16 +108,20 @@ jobs:
       # --------------------------------------------------------
       - name: Win-${{ matrix.arch }} - Restore vcpkg binary cache
         if: matrix.platform == 'windows-latest'
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: vcpkg-cache
           key: vcpkg-${{ runner.os }}-x64-v143-${{ hashFiles('vcpkg.json', 'vcpkg-configuration.json', 'packaging/vcpkg-triplets/**', 'packaging/vcpkg-overlay/**') }}
       # ========================================================================================================= Generate MakeFile and Build
-      - name: macOS - Set up DMG packager
-        if: matrix.platform == 'macos-15-intel'
-        uses: actions/setup-node@v4
+      - name: Set up Node.js 24 for packaging and MSVC setup
+        if: matrix.platform != 'ubuntu-24.04'
+        uses: actions/setup-node@v7
         with:
-          node-version: "22"
+          node-version: "24"
+      - name: Windows - Configure MSVC developer environment
+        if: matrix.platform == 'windows-latest'
+        shell: pwsh
+        run: node .github/scripts/setup-msvc-env.mjs ${{ matrix.arch }}
       - run: npm install -g appdmg
         if: matrix.platform == 'macos-15-intel'
       - name: macOS - ${{ matrix.qt_version }} - Configure, build and test
@@ -224,7 +223,7 @@ jobs:
           mv Qv2ray*.AppImage Qv2ray.AppImage
       - name: Linux - ${{ matrix.qt_version }} - Uploading Artifact
         if: matrix.platform == 'ubuntu-24.04'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: Qv2ray-${{ github.sha }}.linux-${{ matrix.arch }}.qt${{ matrix.qt_version }}-${{ matrix.build_type }}.AppImage
           path: build/Qv2ray.AppImage
@@ -240,7 +239,7 @@ jobs:
       # --------------------------------------------------------
       - name: macOS - ${{ matrix.qt_version }} - Uploading Artifact
         if: matrix.platform == 'macos-15-intel'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: Qv2ray-${{ github.sha }}.macOS-${{ matrix.arch }}.qt${{ matrix.qt_version }}-${{ matrix.build_type }}.dmg
           path: Qv2ray.dmg
@@ -256,7 +255,7 @@ jobs:
       # --------------------------------------------------------
       - name: Win-${{ matrix.arch }} - ${{ matrix.qt_version }} - Uploading portable artifact
         if: matrix.platform == 'windows-latest'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: Qv2ray-${{ github.sha }}.Windows-${{ matrix.arch }}.qt${{ matrix.qt_version }}-${{ matrix.build_type }}.7z
           path: |

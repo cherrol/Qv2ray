@@ -21,7 +21,7 @@ jobs:
     name: Check if the workflow has been disabled.
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Get commit message
         id: get_message
         run: |
@@ -68,25 +68,24 @@ jobs:
         shell: bash
         run: echo "VERSION=$(echo $GITHUB_REF | sed -E 's#^refs/(tags|heads)/##; s#^v##')" >> "$GITHUB_OUTPUT"
       - name: Checking out sources
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           submodules: 'recursive'
       - name: Install Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
           python-version: "3.12"
           architecture: ${{ matrix.arch }}
       - name: Set up Node for the portable packager
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
-          node-version: "22"
+          node-version: "24"
       - name: Pin CMake and Ninja
         run: python -m pip install --disable-pip-version-check "cmake==4.5.1" "ninja==1.13.2"
       # =========================================================================================================
-      - name: Install MSVC compiler
-        uses: ilammy/msvc-dev-cmd@v1
-        with:
-          arch: ${{ matrix.arch }}
+      - name: Configure MSVC developer environment
+        shell: pwsh
+        run: node .github/scripts/setup-msvc-env.mjs ${{ matrix.arch }}
       - name: Installing Qt - ${{ matrix.arch }}
         uses: jurplel/install-qt-action@v4
         with:
@@ -96,7 +95,7 @@ jobs:
           cache: true
       # =========================================================================================================
       - name: Win-${{ matrix.arch }} - Restore vcpkg binary cache
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: vcpkg-cache
           key: vcpkg-${{ runner.os }}-x64-v143-${{ hashFiles('vcpkg.json', 'vcpkg-configuration.json', 'packaging/vcpkg-triplets/**', 'packaging/vcpkg-overlay/**') }}
@@ -176,7 +175,7 @@ jobs:
             done
           done
       - name: Win-${{ matrix.arch }} - ${{ matrix.qt_version }} - Uploading installer artifacts
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: Qv2ray-${{ github.sha }}.Windows-${{ matrix.arch }}.qt${{ matrix.qt_version }}.exe
           path: |
