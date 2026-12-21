@@ -191,6 +191,21 @@ jobs:
         if: failure() && matrix.platform == 'windows-latest'
         shell: bash
         run: |
+          {
+            echo "### Windows configure/build failure"
+            echo ""
+            echo '```text'
+            for log in build/configure.log build/build.log build/vcpkg-manifest-install.log; do
+              [ -f "$log" ] || continue
+              echo "--- $log (last 250 lines) ---"
+              tail -n 250 "$log"
+            done
+            echo "--- vcpkg tool ---"
+            "$VCPKG_INSTALLATION_ROOT/vcpkg.exe" version 2>&1 || true
+            git -C "$VCPKG_INSTALLATION_ROOT" rev-parse HEAD 2>&1 || true
+            git -C "$VCPKG_INSTALLATION_ROOT" status --short 2>&1 || true
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
           for log in build/configure.log build/build.log; do
             [ -f "$log" ] || continue
             tail -n 30 "$log" | while IFS= read -r line; do
@@ -210,10 +225,31 @@ jobs:
             -DCMAKE_BUILD_TYPE=${{ matrix.build_type }} \
             -DQV2RAY_QT6=ON \
             -DBUILD_TESTING=ON \
-            -DQV2RAY_TRANSLATION_PATH='QApplication::applicationDirPath()+"/../share/qv2ray/lang"'
-          cmake --build . --parallel $(nproc)
-          ctest --test-dir . --output-on-failure
-          cmake --install .
+            -DQV2RAY_TRANSLATION_PATH='QApplication::applicationDirPath()+"/../share/qv2ray/lang"' 2>&1 | tee configure.log
+          cmake --build . --parallel $(nproc) 2>&1 | tee build.log
+          ctest --test-dir . --output-on-failure 2>&1 | tee test.log
+          cmake --install . 2>&1 | tee install.log
+      - name: Linux - ${{ matrix.qt_version }} - Report build failure
+        if: failure() && matrix.platform == 'ubuntu-24.04'
+        shell: bash
+        run: |
+          {
+            echo "### Linux configure/build failure"
+            echo ""
+            echo '```text'
+            for log in build/configure.log build/build.log build/test.log build/install.log; do
+              [ -f "$log" ] || continue
+              echo "--- $log (last 250 lines) ---"
+              tail -n 250 "$log"
+            done
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          for log in build/configure.log build/build.log build/test.log; do
+            [ -f "$log" ] || continue
+            tail -n 30 "$log" | while IFS= read -r line; do
+              echo "::error::$line"
+            done
+          done
       # ========================================================================================================= Deployments
       - name: Linux - ${{ matrix.qt_version }} - Generating AppImage
         if: matrix.platform == 'ubuntu-24.04'
