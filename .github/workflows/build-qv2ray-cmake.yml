@@ -99,7 +99,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
             pkg-config libprotobuf-dev protobuf-compiler protobuf-compiler-grpc \
-            libgrpc++-dev libcurl4-openssl-dev libssl-dev \
+            libgrpc++-dev libgrpc-dev libcurl4-openssl-dev libssl-dev \
             libgl1-mesa-dev libegl1-mesa-dev libx11-xcb-dev libxkbcommon-dev \
             libxkbcommon-x11-0 libxkbcommon-x11-dev libxcb-cursor0 libxcb-icccm4 \
             libxcb-image0 libxcb-keysyms1 libxcb-randr0 libxcb-render-util0 \
@@ -212,6 +212,16 @@ jobs:
               echo "::error::$line"
             done
           done
+      - name: Windows - Report failure cause
+        if: failure() && matrix.platform == 'windows-latest'
+        shell: bash
+        run: |
+          for log in build/vcpkg-manifest-install.log build/configure.log; do
+            [ -f "$log" ] || continue
+            grep -n -i -E 'error:|CMake Error|Could not find|Could NOT find|cannot find|no such|does not exist|unable to|failed|mismatch|unsupported' "$log" | tail -n 10 | while IFS= read -r line; do
+              echo "::error title=$log::$line"
+            done
+          done
       # --------------------------------------------------------
       - name: Linux - ${{ matrix.qt_version }} - Configure, build and test
         if: matrix.platform == 'ubuntu-24.04'
@@ -248,6 +258,16 @@ jobs:
             [ -f "$log" ] || continue
             tail -n 30 "$log" | while IFS= read -r line; do
               echo "::error::$line"
+            done
+          done
+      - name: Linux - ${{ matrix.qt_version }} - Report failure cause
+        if: failure() && matrix.platform == 'ubuntu-24.04'
+        shell: bash
+        run: |
+          for log in build/configure.log build/build.log build/test.log build/install.log; do
+            [ -f "$log" ] || continue
+            grep -n -i -E 'CMake Error|Could not find|Could NOT find|error:|fatal error|FAILED|not found|No such file|undefined reference' "$log" | tail -n 10 | while IFS= read -r line; do
+              echo "::error title=$log::$line"
             done
           done
       # ========================================================================================================= Deployments
