@@ -87,7 +87,10 @@ jobs:
         with:
           version: ${{ matrix.qt_version }}
           arch: ${{ matrix.qtarch }}
-          modules: 'qtsvg qttools'
+          # Qt 6.12 ships qtsvg/qttools in the base package. Pin an upstream
+          # aqtinstall commit with Qt 6.12 per-architecture Windows repository
+          # support (PR #1048) until a release includes it.
+          aqtsource: 'git+https://github.com/miurahr/aqtinstall.git@4c759852b1108cc801d8e24979136b895b5155d4'
           cache: true
       # =========================================================================================================
       - name: Linux - Build preparation

@@ -138,6 +138,12 @@ CI 的 Debian 工作流在 `debian:trixie` 与 `debian:unstable` 容器中原生
 低于最低要求，不在支持范围内；`build-qv2ray-cmake.yml` 的 Ubuntu 构建矩阵仍通过
 install-qt-action 使用 Qt 6.12.1。
 
+Qt 6.12 的桌面基础包已内置 Qt Svg 与 Qt Linguist Tools，不再作为独立 `modules`
+选择；其 Windows 仓库也改为按架构拆分目录。在上游 aqtinstall 发布包含该布局支持的
+版本前，`build-qv2ray-cmake.yml` 与 `nsis.yml` 均通过 install-qt-action 的
+`aqtsource` 固定到提交 `4c759852b1108cc801d8e24979136b895b5155d4`。升级 Qt 或移除
+该固定时需同步修改两个工作流，并验证 Windows、Linux 与 macOS 构建。
+
 ## 依赖版本的单一事实来源
 
 | 层次 | 来源 | 约束 |
