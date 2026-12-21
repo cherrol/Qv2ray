@@ -65,6 +65,8 @@ Windows 原生运行时（OpenSSL、cURL、gRPC、Protobuf 及其传递依赖）
 管理，基线锁定在 `128b6e2fda15c95abecae4d5185bdb97510e2903`。vcpkg 使用
 `packaging/vcpkg-triplets/x64-windows.cmake`（VS 2022 v143、动态 CRT、动态库）
 和 `packaging/vcpkg-overlay/` 中的 OpenSSL 4.1.1、gRPC 1.86.1、re2 兼容补丁。
+两个 Windows 工作流会在配置前从清单读取 `builtin-baseline`，并将该提交抓取到
+runner 预装的浅克隆 vcpkg 中，避免因基线提交不在本地历史而解析失败。
 在有网络和 vcpkg 的环境中，从 Visual Studio Developer Command Prompt 首次配置：
 
 ```powershell
@@ -103,8 +105,10 @@ ctest --preset release --output-on-failure
 Linux 使用发行版提供的 Qt 6.8+、gRPC、Protobuf、cURL、OpenSSL 与 xkbcommon，不经过
 vcpkg。Debian 的 `libprotobuf-dev` 与 `libcurl4-openssl-dev` 不提供 CMake CONFIG
 包，`cmake/backend.cmake` 与 `cmake/libcurl.cmake` 会回退到 CMake 内置的
-`FindProtobuf` / `FindCURL` 模块；`Q_DECLARE_METATYPE` 也已按 GCC 要求移出
-`Qv2rayPlugin` 命名空间。
+`FindProtobuf` / `FindCURL` 模块；Ubuntu 24.04 的 `libssl-dev` 同样不提供
+`OpenSSLConfig.cmake`，根配置优先查找 OpenSSL 的 CONFIG 包，缺失时回退到内置的
+`FindOpenSSL` 模块并校验 `OpenSSL::Crypto` 目标存在。`Q_DECLARE_METATYPE` 也已按
+GCC 要求移出 `Qv2rayPlugin` 命名空间。
 
 Debian 13 (trixie) 直接使用系统 Qt 6.8.2 构建与打包。`debian/control` 声明了全部
 Build-Depends，可用 `mk-build-deps` 安装后再打包：

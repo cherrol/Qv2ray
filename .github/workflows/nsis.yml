@@ -102,6 +102,15 @@ jobs:
         with:
           path: vcpkg-cache
           key: vcpkg-${{ runner.os }}-x64-v143-${{ hashFiles('vcpkg.json', 'vcpkg-configuration.json', 'packaging/vcpkg-triplets/**', 'packaging/vcpkg-overlay/**') }}
+      - name: Windows - Fetch pinned vcpkg baseline
+        shell: pwsh
+        run: |
+          # The runner's preinstalled vcpkg is a shallow clone; make the
+          # manifest's builtin-baseline commit available before configure.
+          $baseline = (Get-Content vcpkg.json -Raw | ConvertFrom-Json).'builtin-baseline'
+          git -C "$env:VCPKG_INSTALLATION_ROOT" fetch --depth=1 origin $baseline
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          git -C "$env:VCPKG_INSTALLATION_ROOT" rev-parse --verify "$baseline^{commit}"
       # ========================================================================================================= Generate MakeFile and Build
       - name: Win-${{ matrix.arch }} - ${{ matrix.qt_version }} - Configure, build and test
         shell: bash

@@ -318,7 +318,16 @@ add_library(qv2ray_baselib STATIC
     ${CMAKE_CURRENT_SOURCE_DIR}/src/plugin-interface/include/QvPlugin/Handlers/KernelHandler.hpp
     )
 
-find_package(OpenSSL CONFIG REQUIRED)
+# Prefer a CMake package config (vcpkg, Homebrew, Debian trixie), but fall back
+# to CMake's FindOpenSSL module for distro packages such as Ubuntu 24.04's
+# libssl-dev, which provides headers, libraries and pkg-config metadata only.
+find_package(OpenSSL CONFIG QUIET)
+if(NOT TARGET OpenSSL::Crypto)
+    find_package(OpenSSL MODULE REQUIRED)
+endif()
+if(NOT TARGET OpenSSL::Crypto)
+    message(FATAL_ERROR "OpenSSL was found without its OpenSSL::Crypto imported target")
+endif()
 
 target_link_libraries(qv2ray_baselib
     PUBLIC Qv2ray::QvPluginInterface
