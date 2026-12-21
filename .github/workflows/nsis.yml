@@ -105,12 +105,15 @@ jobs:
       - name: Windows - Fetch pinned vcpkg baseline
         shell: pwsh
         run: |
-          # The runner's preinstalled vcpkg is a shallow clone; make the
-          # manifest's builtin-baseline commit available before configure.
+          # The runner's preinstalled vcpkg checkout is shallow and may lag
+          # behind the manifest's baseline. Fetch the pinned commit and check
+          # it out so the version database matches vcpkg.json during configure.
           $baseline = (Get-Content vcpkg.json -Raw | ConvertFrom-Json).'builtin-baseline'
           git -C "$env:VCPKG_INSTALLATION_ROOT" fetch --depth=1 origin $baseline
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          git -C "$env:VCPKG_INSTALLATION_ROOT" rev-parse --verify "$baseline^{commit}"
+          git -C "$env:VCPKG_INSTALLATION_ROOT" checkout --detach --force $baseline
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          git -C "$env:VCPKG_INSTALLATION_ROOT" rev-parse --verify HEAD
       # ========================================================================================================= Generate MakeFile and Build
       - name: Win-${{ matrix.arch }} - ${{ matrix.qt_version }} - Configure, build and test
         shell: bash

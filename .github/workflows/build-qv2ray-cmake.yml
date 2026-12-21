@@ -119,12 +119,15 @@ jobs:
         if: matrix.platform == 'windows-latest'
         shell: pwsh
         run: |
-          # The runner's preinstalled vcpkg is a shallow clone; make the
-          # manifest's builtin-baseline commit available before configure.
+          # The runner's preinstalled vcpkg checkout is shallow and may lag
+          # behind the manifest's baseline. Fetch the pinned commit and check
+          # it out so the version database matches vcpkg.json during configure.
           $baseline = (Get-Content vcpkg.json -Raw | ConvertFrom-Json).'builtin-baseline'
           git -C "$env:VCPKG_INSTALLATION_ROOT" fetch --depth=1 origin $baseline
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          git -C "$env:VCPKG_INSTALLATION_ROOT" rev-parse --verify "$baseline^{commit}"
+          git -C "$env:VCPKG_INSTALLATION_ROOT" checkout --detach --force $baseline
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          git -C "$env:VCPKG_INSTALLATION_ROOT" rev-parse --verify HEAD
       # ========================================================================================================= Generate MakeFile and Build
       - name: Set up Node.js 24 for packaging and MSVC setup
         if: matrix.platform != 'ubuntu-24.04'
@@ -264,12 +267,19 @@ jobs:
         if: failure() && matrix.platform == 'ubuntu-24.04'
         shell: bash
         run: |
-          for log in build/configure.log build/build.log build/test.log build/install.log; do
-            [ -f "$log" ] || continue
-            grep -n -i -E 'CMake Error|Could not find|Could NOT find|error:|fatal error|FAILED|not found|No such file|undefined reference' "$log" | tail -n 10 | while IFS= read -r line; do
-              echo "::error title=$log::$line"
+          if [ -f build/configure.log ] && grep -q 'CMake Error' build/configure.log; then
+            grep -n -A 20 -m 1 'CMake Error' build/configure.log | head -n 10 | while IFS= read -r line; do
+              echo "::error title=build/configure.log::$line"
             done
-          done
+          elif [ -f build/build.log ]; then
+            grep -n -i -E 'error:|fatal error|undefined reference|collect2: error|FAILED' build/build.log | tail -n 10 | while IFS= read -r line; do
+              echo "::error title=build/build.log::$line"
+            done
+          elif [ -f build/test.log ]; then
+            grep -n -E 'FAILED|Errors while running CTest|The following tests FAILED|error:' build/test.log | tail -n 10 | while IFS= read -r line; do
+              echo "::error title=build/test.log::$line"
+            done
+          fi
       # ========================================================================================================= Deployments
       - name: Linux - ${{ matrix.qt_version }} - Generating AppImage
         if: matrix.platform == 'ubuntu-24.04'
