@@ -1,13 +1,25 @@
 find_package(gRPC CONFIG REQUIRED)
 # Prefer the Protobuf CMake package config (vcpkg/upstream), but fall back to
 # CMake's FindProtobuf module for distro packages such as Debian's
-# libprotobuf-dev, which does not install ProtobufConfig.cmake. The module also
-# provides the protobuf_generate_cpp() helper used below.
+# libprotobuf-dev, which does not install ProtobufConfig.cmake.
+# Use the modern protobuf_generate() helper available in both paths;
+# protobuf_generate_cpp() only exists in the module and in config packages
+# explicitly built with protobuf_MODULE_COMPATIBLE=ON (off by default upstream
+# and in Homebrew/vcpkg).
 find_package(Protobuf CONFIG QUIET)
 if(NOT Protobuf_FOUND)
     find_package(Protobuf MODULE REQUIRED)
 endif()
-protobuf_generate_cpp(PROTO_SRCS PROTO_HDRS ${CMAKE_SOURCE_DIR}/assets/v2ray_geosite.proto)
+protobuf_generate(
+    OUT_VAR PROTO_GENERATED
+    LANGUAGE cpp
+    PROTOS "${CMAKE_SOURCE_DIR}/assets/v2ray_geosite.proto"
+    IMPORT_DIRS "${CMAKE_SOURCE_DIR}/assets"
+    )
+set(PROTO_SRCS ${PROTO_GENERATED})
+list(FILTER PROTO_SRCS INCLUDE REGEX "\\.pb\\.cc$")
+list(FILTER PROTO_GENERATED INCLUDE REGEX "\\.pb\\.h$")
+set(PROTO_HDRS ${PROTO_GENERATED})
 set(QV2RAY_BACKEND_LIBRARY gRPC::grpc++)
 
 set(API_PROTO "${CMAKE_SOURCE_DIR}/assets/v2ray_api.proto")

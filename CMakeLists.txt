@@ -213,10 +213,7 @@ endif()
 # ==================================================================================
 # Embed Translations, Translation Search Path
 # ==================================================================================
-set(QV2RAY_TRANSLATION_PATH "unset" CACHE STRING "Qv2ray translations path")
-if(QV2RAY_TRANSLATION_PATH AND NOT QV2RAY_TRANSLATION_PATH STREQUAL "unset")
-    add_definitions(-DQV2RAY_TRANSLATION_PATH="${QV2RAY_TRANSLATION_PATH}")
-endif()
+set(QV2RAY_TRANSLATION_PATH "unset" CACHE STRING "Qv2ray translations path (C++ expression)")
 if(QV2RAY_EMBED_TRANSLATIONS)
     add_definitions(-DQV2RAY_EMBED_TRANSLATIONS)
     configure_file(translations/translations.qrc ${CMAKE_BINARY_DIR} COPYONLY)
@@ -317,6 +314,15 @@ add_library(qv2ray_baselib STATIC
     # Required so AUTOMOC generates the v5 kernel signal meta-object.
     ${CMAKE_CURRENT_SOURCE_DIR}/src/plugin-interface/include/QvPlugin/Handlers/KernelHandler.hpp
     )
+
+# QvTranslator.cpp uses QV2RAY_TRANSLATION_PATH as a C++ expression. Pass it
+# through target_compile_definitions() so its embedded string literals are not
+# wrapped in a second pair of quotes by add_definitions().
+if(QV2RAY_TRANSLATION_PATH AND NOT QV2RAY_TRANSLATION_PATH STREQUAL "unset")
+    target_compile_definitions(qv2ray_baselib PRIVATE
+        "QV2RAY_TRANSLATION_PATH=${QV2RAY_TRANSLATION_PATH}"
+        )
+endif()
 
 # Prefer a CMake package config (vcpkg, Homebrew, Debian trixie), but fall back
 # to CMake's FindOpenSSL module for distro packages such as Ubuntu 24.04's

@@ -47,8 +47,9 @@ jobs:
     if: ${{ !contains( needs.check_commit_msg.outputs.commit_message, '!CMAKE') }}
     strategy:
       fail-fast: false
+      # windows-latest now targets VS 2026; the vcpkg triplet pins VS 2022 (v143).
       matrix:
-        platform: [ubuntu-24.04, macos-15-intel, windows-latest]
+        platform: [ubuntu-24.04, macos-15-intel, windows-2022]
         arch: [x64]
         build_type: [RelWithDebInfo, Release]
         qt_version: [6.12.1]
@@ -57,7 +58,7 @@ jobs:
             qtarch: linux_gcc_64
           - platform: macos-15-intel
             qtarch: clang_64
-          - platform: windows-latest
+          - platform: windows-2022
             qtarch: win64_msvc2022_64
 
     runs-on: ${{ matrix.platform }}
@@ -110,13 +111,13 @@ jobs:
         run: brew install protobuf grpc openssl pkg-config curl
       # --------------------------------------------------------
       - name: Win-${{ matrix.arch }} - Restore vcpkg binary cache
-        if: matrix.platform == 'windows-latest'
+        if: matrix.platform == 'windows-2022'
         uses: actions/cache@v6
         with:
           path: vcpkg-cache
           key: vcpkg-${{ runner.os }}-x64-v143-${{ hashFiles('vcpkg.json', 'vcpkg-configuration.json', 'packaging/vcpkg-triplets/**', 'packaging/vcpkg-overlay/**') }}
       - name: Windows - Fetch pinned vcpkg baseline
-        if: matrix.platform == 'windows-latest'
+        if: matrix.platform == 'windows-2022'
         shell: pwsh
         run: |
           # The runner's preinstalled vcpkg checkout is shallow and may lag
@@ -135,7 +136,7 @@ jobs:
         with:
           node-version: "24"
       - name: Windows - Configure MSVC developer environment
-        if: matrix.platform == 'windows-latest'
+        if: matrix.platform == 'windows-2022'
         shell: pwsh
         run: node .github/scripts/setup-msvc-env.mjs ${{ matrix.arch }}
       - run: npm install -g appdmg
@@ -162,7 +163,7 @@ jobs:
       # --------------------------------------------------------
       - name: Windows - ${{ matrix.qt_version }} - Configure, build and test
         shell: bash
-        if: matrix.platform == 'windows-latest'
+        if: matrix.platform == 'windows-2022'
         env:
           CC: cl.exe
           CXX: cl.exe
@@ -182,7 +183,7 @@ jobs:
           cmake --install .
       - name: Windows - ${{ matrix.qt_version }} - Package portable build with verified cores
         shell: bash
-        if: matrix.platform == 'windows-latest'
+        if: matrix.platform == 'windows-2022'
         run: |
           set -euo pipefail
           node packaging/windows/package-portable.mjs \
@@ -191,7 +192,7 @@ jobs:
             --cache "$PWD/build/core-downloads" \
             --stage "$PWD/build/portable-staging"
       - name: Windows - Report build failure
-        if: failure() && matrix.platform == 'windows-latest'
+        if: failure() && matrix.platform == 'windows-2022'
         shell: bash
         run: |
           {
@@ -216,7 +217,7 @@ jobs:
             done
           done
       - name: Windows - Report failure cause
-        if: failure() && matrix.platform == 'windows-latest'
+        if: failure() && matrix.platform == 'windows-2022'
         shell: bash
         run: |
           for log in build/vcpkg-manifest-install.log build/configure.log; do
@@ -333,7 +334,7 @@ jobs:
           overwrite: true
       # --------------------------------------------------------
       - name: Win-${{ matrix.arch }} - ${{ matrix.qt_version }} - Uploading portable artifact
-        if: matrix.platform == 'windows-latest'
+        if: matrix.platform == 'windows-2022'
         uses: actions/upload-artifact@v7
         with:
           name: Qv2ray-${{ github.sha }}.Windows-${{ matrix.arch }}.qt${{ matrix.qt_version }}-${{ matrix.build_type }}.7z
@@ -342,7 +343,7 @@ jobs:
             build/artifacts/Qv2ray-*-Windows-x64.7z.sha256
       - name: Win-${{ matrix.arch }} - ${{ matrix.qt_version }} - Upload portable archive to release
         uses: svenstaro/upload-release-action@v2
-        if: github.event_name == 'release' && matrix.platform == 'windows-latest' && matrix.qt_version == '6.12.1' && matrix.build_type == 'Release'
+        if: github.event_name == 'release' && matrix.platform == 'windows-2022' && matrix.qt_version == '6.12.1' && matrix.build_type == 'Release'
         with:
           repo_token: ${{ secrets.GITHUB_TOKEN }}
           file: build/artifacts/Qv2ray-${{ steps.get_version.outputs.VERSION }}-Windows-x64.7z
@@ -351,7 +352,7 @@ jobs:
           overwrite: true
       - name: Win-${{ matrix.arch }} - ${{ matrix.qt_version }} - Upload portable checksum to release
         uses: svenstaro/upload-release-action@v2
-        if: github.event_name == 'release' && matrix.platform == 'windows-latest' && matrix.qt_version == '6.12.1' && matrix.build_type == 'Release'
+        if: github.event_name == 'release' && matrix.platform == 'windows-2022' && matrix.qt_version == '6.12.1' && matrix.build_type == 'Release'
         with:
           repo_token: ${{ secrets.GITHUB_TOKEN }}
           file: build/artifacts/Qv2ray-${{ steps.get_version.outputs.VERSION }}-Windows-x64.7z.sha256
