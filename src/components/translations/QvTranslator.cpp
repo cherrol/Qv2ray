@@ -1,5 +1,8 @@
 #include "QvTranslator.hpp"
 
+#ifdef QV2RAY_TRANSLATION_PATH
+#include <QApplication>
+#endif
 #include "base/Qv2rayBase.hpp"
 #include "utils/QvHelpers.hpp"
 
