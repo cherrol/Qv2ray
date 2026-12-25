@@ -295,6 +295,12 @@ jobs:
           export APPIMAGE_EXTRACT_AND_RUN=1
           export PATH="$PWD/tools:$PATH"
           export QMAKE="$(command -v qmake6 || command -v qmake)"
+          # linuxdeploy symlinks the installed app translations into this directory
+          # before its deferred copy of Qt's own translations creates it.
+          mkdir -p AppDir/usr/translations
+          # linuxdeploy selects the SVG icon; also provide a raster icon at the
+          # AppDir root so appimagetool can generate a valid .DirIcon.
+          cp AppDir/usr/share/icons/hicolor/256x256/apps/qv2ray.png AppDir/qv2ray.png
           linuxdeploy --appdir AppDir \
             --executable AppDir/usr/bin/qv2ray \
             --desktop-file AppDir/usr/share/applications/qv2ray.desktop \

@@ -191,7 +191,9 @@ int main(int argc, char *argv[])
         target_link_libraries(${TARGET_NAME}_exec PRIVATE ${TARGET_NAME})
     endif()
 
-    if(APPLE AND NOT QVPLUGIN_NO_RPATH)
+    # Static plugins are archives linked into qv2ray, not Mach-O bundles, so
+    # install_name_tool cannot add an LC_RPATH to them.
+    if(APPLE AND NOT QVPLUGIN_NO_RPATH AND NOT QVPLUGIN_STATIC)
         add_custom_command(TARGET ${TARGET_NAME}
             POST_BUILD
             COMMAND
