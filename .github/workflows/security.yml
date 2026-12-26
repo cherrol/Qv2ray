@@ -1,12 +1,10 @@
 name: Security - SCA and SBOM
 
 on:
-  push:
-    branches: [dev, master, 'security/**']
-  pull_request:
-    branches: [dev, master]
-  schedule:
-    - cron: "0 3 * * 1"
+  release:
+    # `published` covers stable releases and pre-releases, including
+    # pre-releases that were first saved as drafts.
+    types: [published]
   workflow_dispatch:
 
 permissions:

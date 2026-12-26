@@ -1,9 +1,6 @@
 name: Qv2ray Windows Installer
 
 on:
-  push:
-    branches-ignore:
-      - l10n_dev
   release:
     # `published` covers stable releases and pre-releases, including
     # pre-releases that were first saved as drafts.
