@@ -45,6 +45,8 @@ namespace
     {
 #ifdef Q_OS_WIN
         return QStringLiteral("core/xray/xray") + QV2RAY_EXECUTABLE_SUFFIX;
+#elif defined(QV2RAY_BUNDLED_CORES)
+        return QStringLiteral("../share/qv2ray/core/xray/xray") + QV2RAY_EXECUTABLE_SUFFIX;
 #else
         return QStringLiteral("vcore/xray") + QV2RAY_EXECUTABLE_SUFFIX;
 #endif
@@ -397,4 +399,43 @@ TEST_CASE("Configuration startup selects and persists the core implementation", 
         REQUIRE(Qv2ray::core::config::LocateConfiguration());
         REQUIRE(GlobalConfig.kernelConfig.coreType == CORE_XRAY);
     }
+
+#if defined(Q_OS_LINUX) && defined(QV2RAY_BUNDLED_CORES)
+    SECTION("bundled AppImage core paths follow the current mount")
+    {
+        const auto oldMount = QStringLiteral("/tmp/appimage_extracted_49d0b922e9de81b28be8f5c38ab30a44");
+        const QJsonObject kernel{ { "coreType", static_cast<int>(CORE_XRAY) },
+                                  { "v2CorePath_linux", oldMount + QStringLiteral("/usr/bin/../share/qv2ray/core/xray/xray") },
+                                  { "v2AssetsPath_linux", oldMount + QStringLiteral("/usr/bin/../share/qv2ray/core/xray/") } };
+        StringToFile(JsonToString(QJsonObject{ { "config_version", QV2RAY_CONFIG_VERSION }, { "kernelConfig", kernel } }),
+                     configDir.filePath("Qv2ray.conf"));
+
+        REQUIRE(Qv2ray::core::config::LocateConfiguration());
+        // The test executable lives in build/test rather than <bundle>/usr/bin,
+        // so derive the bundle root that RebaseBundledCorePath uses explicitly.
+        const auto bundleRoot = QDir::cleanPath(QCoreApplication::applicationDirPath() + QStringLiteral("/../.."));
+        const auto expectedCore = QDir::cleanPath(bundleRoot + QStringLiteral("/usr/share/qv2ray/core/xray/xray"));
+        const auto expectedAssets = QDir::cleanPath(bundleRoot + QStringLiteral("/usr/share/qv2ray/core/xray"));
+        REQUIRE(QDir::cleanPath(GlobalConfig.kernelConfig.KernelPath()) == expectedCore);
+        REQUIRE(QDir::cleanPath(GlobalConfig.kernelConfig.AssetsPath()) == expectedAssets);
+
+        const auto persisted = JsonFromString(StringFromFile(QV2RAY_CONFIG_FILE))["kernelConfig"].toObject();
+        REQUIRE(QDir::cleanPath(persisted["v2CorePath_linux"].toString()) == expectedCore);
+        REQUIRE(QDir::cleanPath(persisted["v2AssetsPath_linux"].toString()) == expectedAssets);
+    }
+
+    SECTION("FUSE AppImage and bundled v2fly paths are rebased, custom paths are kept")
+    {
+        const auto fuseMount = QStringLiteral("/tmp/.mount_Qv2rayAbC123");
+        const auto appDir = QStringLiteral("/opt/Qv2ray.AppDir/usr/bin");
+        const auto rebasedV2fly = Qv2ray::core::config::RebaseBundledCorePath(fuseMount + QStringLiteral("/usr/share/qv2ray/core/v2ray-v5/v2ray"), appDir);
+        REQUIRE(rebasedV2fly == QStringLiteral("/opt/Qv2ray.AppDir/usr/share/qv2ray/core/v2ray-v5/v2ray"));
+        const auto rebasedAssets = Qv2ray::core::config::RebaseBundledCorePath(fuseMount + QStringLiteral("/usr/share/qv2ray/core/xray/"), appDir);
+        REQUIRE(rebasedAssets == QStringLiteral("/opt/Qv2ray.AppDir/usr/share/qv2ray/core/xray/"));
+        REQUIRE(Qv2ray::core::config::RebaseBundledCorePath(QStringLiteral("/opt/custom/from-user/xray"), appDir) ==
+                QStringLiteral("/opt/custom/from-user/xray"));
+        REQUIRE(Qv2ray::core::config::RebaseBundledCorePath(QStringLiteral("/opt/Qv2ray/usr/share/qv2ray/core/xray/xray"), appDir) ==
+                QStringLiteral("/opt/Qv2ray/usr/share/qv2ray/core/xray/xray"));
+    }
+#endif
 }

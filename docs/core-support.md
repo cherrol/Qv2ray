@@ -6,25 +6,31 @@ V2Ray-core v5 (v2fly) is the only selectable alternative. Legacy V2Ray-core v4
 support has been removed from the source, settings migration, validation and
 packaging.
 
-## Bundled Windows portable cores
+## Bundled portable cores
 
-The Windows x64 portable archive is the exception to the user-supplied rule. It
-is built by [`packaging/windows/package-portable.mjs`](../packaging/windows/package-portable.mjs)
-from the pinned [`packaging/windows/cores.json`](../packaging/windows/cores.json)
-manifest and contains:
+The Windows x64 portable archive and the Linux x64 portable packages
+(`.AppImage` / `.tar.zst`) are exceptions to the user-supplied rule. They are
+built by [`packaging/windows/package-portable.mjs`](../packaging/windows/package-portable.mjs)
+and [`packaging/linux/package-portable.mjs`](../packaging/linux/package-portable.mjs)
+from their pinned core manifests:
 
-| Implementation | Pinned release | Executable in the archive |
-|---|---|---|
-| Xray-core (default) | `v26.11.9` | `core/xray/xray.exe` |
-| V2Ray-core v5 (v2fly) | `v5.53.0` | `core/v2ray-v5/v2ray.exe` |
+| Platform | Implementation | Pinned release | Executable in the package |
+|---|---|---|---|
+| Windows x64 | Xray-core (default) | `v26.11.9` | `core/xray/xray.exe` |
+| Windows x64 | V2Ray-core v5 (v2fly) | `v5.53.0` | `core/v2ray-v5/v2ray.exe` |
+| Linux x64 | Xray-core (default) | `v26.11.9` | `usr/share/qv2ray/core/xray/xray` |
+| Linux x64 | V2Ray-core v5 (v2fly) | `v5.53.0` | `usr/share/qv2ray/core/v2ray-v5/v2ray` |
 
 Each directory also contains the matching `geoip.dat` and `geosite.dat`. The
 archives are checksum-verified during packaging, and the Windows `.7z` and NSIS
 installer both come from the same installed runtime tree. There is no
 `core/v2ray-v4` directory and no legacy v4 entry in `cores.json`. See
 [`packaging/windows/README.md`](../packaging/windows/README.md) for the selection
-steps and update procedure. Other platforms and ordinary source builds still
-need a core supplied by the user or packager.
+steps and update procedure. The Linux AppImage and `.tar.zst` come from the same
+staged runtime tree as well; their core paths are relative to that tree. See
+[`packaging/linux/README.md`](../packaging/linux/README.md) for the checksum
+pins, package layout and update procedure. macOS, Debian packages and ordinary
+source builds still need a core supplied by the user or packager.
 
 ## Defaults
 
@@ -45,6 +51,18 @@ New configurations using the user-managed default location expect:
 ```
 
 `<configdir>` is Qv2ray's configuration directory (shown in the About page).
+
+The Linux portable workflow compiles with `-DQV2RAY_BUNDLED_CORES=ON`. With that
+option, a **new** configuration defaults its core executable to
+`<appdir>/usr/share/qv2ray/core/xray/xray` and its core assets to
+`<appdir>/usr/share/qv2ray/core/xray/`, where `<appdir>` is the extracted tar
+directory or the AppImage mount. Existing configurations are not migrated in
+general. However, if a saved core or assets path points inside an AppImage's
+temporary mount (`.mount_*` or `appimage_extracted_*`), startup rebases that
+bundled path to the current AppImage mount and persists the update. Other saved
+paths, including user-selected cores and fixed tar.zst paths, are kept
+unchanged. The bundled v2fly executable can be selected
+manually under **Preferences → Kernel Settings**.
 
 ## Installing Xray-core
 

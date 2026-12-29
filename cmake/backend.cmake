@@ -1,4 +1,10 @@
-find_package(gRPC CONFIG REQUIRED)
+# Prefer upstream's CMake package config. Older distro packages (for example
+# Ubuntu 22.04's gRPC 1.30) only ship pkg-config metadata; FindgRPC.cmake
+# supplies the small target surface used below in that case.
+find_package(gRPC CONFIG QUIET)
+if(NOT gRPC_FOUND)
+    find_package(gRPC MODULE REQUIRED)
+endif()
 # Prefer the Protobuf CMake package config (vcpkg/upstream), but fall back to
 # CMake's FindProtobuf module for distro packages such as Debian's
 # libprotobuf-dev, which does not install ProtobufConfig.cmake.
@@ -20,7 +26,20 @@ set(PROTO_SRCS ${PROTO_GENERATED})
 list(FILTER PROTO_SRCS INCLUDE REGEX "\\.pb\\.cc$")
 list(FILTER PROTO_GENERATED INCLUDE REGEX "\\.pb\\.h$")
 set(PROTO_HDRS ${PROTO_GENERATED})
-set(QV2RAY_BACKEND_LIBRARY gRPC::grpc++)
+# qv2ray_baselib directly compiles and uses protobuf-generated code as well as
+# gRPC-generated code. Link protobuf explicitly: distro pkg-config metadata for
+# grpc++ moves protobuf to Libs.private, so relying on transitive linkage leaves
+# the final link without libprotobuf.
+if(TARGET protobuf::libprotobuf)
+    set(QV2RAY_PROTOBUF_LIBRARY protobuf::libprotobuf)
+elseif(TARGET Protobuf::libprotobuf)
+    set(QV2RAY_PROTOBUF_LIBRARY Protobuf::libprotobuf)
+elseif(Protobuf_LIBRARIES)
+    set(QV2RAY_PROTOBUF_LIBRARY ${Protobuf_LIBRARIES})
+else()
+    message(FATAL_ERROR "Protobuf was found without a linkable library")
+endif()
+set(QV2RAY_BACKEND_LIBRARY gRPC::grpc++ ${QV2RAY_PROTOBUF_LIBRARY})
 
 set(API_PROTO "${CMAKE_SOURCE_DIR}/assets/v2ray_api.proto")
 set(API_PROTO_PATH "${CMAKE_SOURCE_DIR}/assets")

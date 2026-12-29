@@ -46,12 +46,12 @@ jobs:
       fail-fast: false
       # windows-latest now targets VS 2026; the vcpkg triplet pins VS 2022 (v143).
       matrix:
-        platform: [ubuntu-24.04, macos-15-intel, windows-2022]
+        platform: [ubuntu-22.04, macos-15-intel, windows-2022]
         arch: [x64]
         build_type: [RelWithDebInfo, Release]
         qt_version: [6.12.1]
         include:
-          - platform: ubuntu-24.04
+          - platform: ubuntu-22.04
             qtarch: linux_gcc_64
           - platform: macos-15-intel
             qtarch: clang_64
@@ -90,9 +90,15 @@ jobs:
           # support (PR #1048) until a release includes it.
           aqtsource: 'git+https://github.com/miurahr/aqtinstall.git@4c759852b1108cc801d8e24979136b895b5155d4'
           cache: true
+      - name: Linux - Install Qt Declarative runtime for lrelease
+        if: matrix.platform == 'ubuntu-22.04'
+        run: |
+          # Qt 6.12's lrelease links libQt6Qml; it is a separate archive from qtbase.
+          aqt install-qt linux desktop "${{ matrix.qt_version }}" "${{ matrix.qtarch }}" \
+            -O "$(dirname "$(dirname "$QT_ROOT_DIR")")" --archives qtdeclarative
       # =========================================================================================================
       - name: Linux - Build preparation
-        if: matrix.platform == 'ubuntu-24.04'
+        if: matrix.platform == 'ubuntu-22.04'
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
@@ -102,7 +108,8 @@ jobs:
             libxkbcommon-x11-0 libxkbcommon-x11-dev libxcb-cursor0 libxcb-icccm4 \
             libxcb-image0 libxcb-keysyms1 libxcb-randr0 libxcb-render-util0 \
             libxcb-shape0 libxcb-xfixes0 libxcb-xinerama0 libxcb-xinput0 \
-            libxcb-xkb1 libdbus-1-3 libfontconfig1
+            libxcb-xkb1 libdbus-1-3 libfontconfig1 unzip zstd patchelf \
+            desktop-file-utils
       - name: macOS - Install native dependency packages
         if: matrix.platform == 'macos-15-intel'
         run: brew install protobuf grpc openssl pkg-config curl
@@ -128,7 +135,6 @@ jobs:
           git -C "$env:VCPKG_INSTALLATION_ROOT" rev-parse --verify HEAD
       # ========================================================================================================= Generate MakeFile and Build
       - name: Set up Node.js 24 for packaging and MSVC setup
-        if: matrix.platform != 'ubuntu-24.04'
         uses: actions/setup-node@v7
         with:
           node-version: "24"
@@ -225,7 +231,7 @@ jobs:
           done
       # --------------------------------------------------------
       - name: Linux - ${{ matrix.qt_version }} - Configure, build and test
-        if: matrix.platform == 'ubuntu-24.04'
+        if: matrix.platform == 'ubuntu-22.04'
         shell: bash
         run: |
           set -euo pipefail
@@ -236,12 +242,13 @@ jobs:
             -DCMAKE_BUILD_TYPE=${{ matrix.build_type }} \
             -DQV2RAY_QT6=ON \
             -DBUILD_TESTING=ON \
+            -DQV2RAY_BUNDLED_CORES=ON \
             -DQV2RAY_TRANSLATION_PATH='QApplication::applicationDirPath()+"/../share/qv2ray/lang"' 2>&1 | tee configure.log
           cmake --build . --parallel $(nproc) 2>&1 | tee build.log
           ctest --test-dir . --output-on-failure 2>&1 | tee test.log
           cmake --install . 2>&1 | tee install.log
       - name: Linux - ${{ matrix.qt_version }} - Report build failure
-        if: failure() && matrix.platform == 'ubuntu-24.04'
+        if: failure() && matrix.platform == 'ubuntu-22.04'
         shell: bash
         run: |
           {
@@ -262,7 +269,7 @@ jobs:
             done
           done
       - name: Linux - ${{ matrix.qt_version }} - Report failure cause
-        if: failure() && matrix.platform == 'ubuntu-24.04'
+        if: failure() && matrix.platform == 'ubuntu-22.04'
         shell: bash
         run: |
           if [ -f build/configure.log ] && grep -q 'CMake Error' build/configure.log; then
@@ -279,44 +286,53 @@ jobs:
             done
           fi
       # ========================================================================================================= Deployments
-      - name: Linux - ${{ matrix.qt_version }} - Generating AppImage
-        if: matrix.platform == 'ubuntu-24.04'
+      - name: Linux - ${{ matrix.qt_version }} - Build AppImage and portable tarball
+        if: matrix.platform == 'ubuntu-22.04'
         shell: bash
         run: |
           set -euo pipefail
-          cd build
-          mkdir -p tools
-          wget -q -O tools/linuxdeploy https://github.com/linuxdeploy/linuxdeploy/releases/download/continuous/linuxdeploy-x86_64.AppImage
-          wget -q -O tools/linuxdeploy-plugin-qt https://github.com/linuxdeploy/linuxdeploy-plugin-qt/releases/download/continuous/linuxdeploy-plugin-qt-x86_64.AppImage
-          chmod +x tools/linuxdeploy tools/linuxdeploy-plugin-qt
-          export APPIMAGE_EXTRACT_AND_RUN=1
-          export PATH="$PWD/tools:$PATH"
           export QMAKE="$(command -v qmake6 || command -v qmake)"
-          # linuxdeploy symlinks the installed app translations into this directory
-          # before its deferred copy of Qt's own translations creates it.
-          mkdir -p AppDir/usr/translations
-          # linuxdeploy selects the SVG icon; also provide a raster icon at the
-          # AppDir root so appimagetool can generate a valid .DirIcon.
-          cp AppDir/usr/share/icons/hicolor/256x256/apps/qv2ray.png AppDir/qv2ray.png
-          linuxdeploy --appdir AppDir \
-            --executable AppDir/usr/bin/qv2ray \
-            --desktop-file AppDir/usr/share/applications/qv2ray.desktop \
-            --icon-file AppDir/usr/share/icons/hicolor/scalable/apps/qv2ray.svg \
-            --plugin qt --output appimage
-          mv Qv2ray*.AppImage Qv2ray.AppImage
-      - name: Linux - ${{ matrix.qt_version }} - Uploading Artifact
-        if: matrix.platform == 'ubuntu-24.04'
+          node packaging/linux/package-portable.mjs \
+            --version "${{ steps.get_version.outputs.VERSION }}" \
+            --appdir build/AppDir \
+            --output build/artifacts \
+            --cache build/linux-downloads \
+            --stage build/linux-staging
+      - name: Linux - ${{ matrix.qt_version }} - Uploading Artifacts
+        if: matrix.platform == 'ubuntu-22.04'
         uses: actions/upload-artifact@v7
         with:
-          name: Qv2ray-${{ github.sha }}.linux-${{ matrix.arch }}.qt${{ matrix.qt_version }}-${{ matrix.build_type }}.AppImage
-          path: build/Qv2ray.AppImage
-      - name: Linux - ${{ matrix.qt_version }} - Upload binaries to release
+          name: Qv2ray-${{ github.sha }}.linux-${{ matrix.arch }}.qt${{ matrix.qt_version }}-${{ matrix.build_type }}.portable
+          path: |
+            build/artifacts/Qv2ray-*-linux-x64.AppImage
+            build/artifacts/Qv2ray-*-linux-x64.tar.zst
+            build/artifacts/Qv2ray-*-linux-x64.sha256
+          if-no-files-found: error
+      - name: Linux - ${{ matrix.qt_version }} - Upload AppImage to release
         uses: svenstaro/upload-release-action@v2
-        if: github.event_name == 'release' && matrix.platform == 'ubuntu-24.04' && matrix.qt_version == '6.12.1' && matrix.build_type == 'Release'
+        if: github.event_name == 'release' && matrix.platform == 'ubuntu-22.04' && matrix.qt_version == '6.12.1' && matrix.build_type == 'Release'
         with:
           repo_token: ${{ secrets.GITHUB_TOKEN }}
-          file: build/Qv2ray.AppImage
+          file: build/artifacts/Qv2ray-${{ steps.get_version.outputs.VERSION }}-linux-${{ matrix.arch }}.AppImage
           asset_name: Qv2ray-${{ steps.get_version.outputs.VERSION }}-linux-${{ matrix.arch }}.AppImage
+          tag: ${{ github.ref }}
+          overwrite: true
+      - name: Linux - ${{ matrix.qt_version }} - Upload portable archive to release
+        uses: svenstaro/upload-release-action@v2
+        if: github.event_name == 'release' && matrix.platform == 'ubuntu-22.04' && matrix.qt_version == '6.12.1' && matrix.build_type == 'Release'
+        with:
+          repo_token: ${{ secrets.GITHUB_TOKEN }}
+          file: build/artifacts/Qv2ray-${{ steps.get_version.outputs.VERSION }}-linux-${{ matrix.arch }}.tar.zst
+          asset_name: Qv2ray-${{ steps.get_version.outputs.VERSION }}-linux-${{ matrix.arch }}.tar.zst
+          tag: ${{ github.ref }}
+          overwrite: true
+      - name: Linux - ${{ matrix.qt_version }} - Upload checksums to release
+        uses: svenstaro/upload-release-action@v2
+        if: github.event_name == 'release' && matrix.platform == 'ubuntu-22.04' && matrix.qt_version == '6.12.1' && matrix.build_type == 'Release'
+        with:
+          repo_token: ${{ secrets.GITHUB_TOKEN }}
+          file: build/artifacts/Qv2ray-${{ steps.get_version.outputs.VERSION }}-linux-${{ matrix.arch }}.sha256
+          asset_name: Qv2ray-${{ steps.get_version.outputs.VERSION }}-linux-${{ matrix.arch }}.sha256
           tag: ${{ github.ref }}
           overwrite: true
       # --------------------------------------------------------

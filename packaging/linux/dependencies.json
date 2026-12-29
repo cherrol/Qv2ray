@@ -1,0 +1,47 @@
+{
+  "description": "Pinned official Linux x64 dependencies bundled by the Qv2ray universal package.",
+  "architecture": "x64",
+  "cores": [
+    {
+      "id": "xray",
+      "name": "Xray-core",
+      "version": "v26.11.9",
+      "url": "https://github.com/XTLS/Xray-core/releases/download/v26.11.9/Xray-linux-64.zip",
+      "sha256": "b651f7e1d9966ee2c1b1ee1bf8b52c72771824d3065dce96bbc8bcc19ed95f82",
+      "destination": "usr/share/qv2ray/core/xray",
+      "executable": "xray",
+      "assets": ["geoip.dat", "geosite.dat"]
+    },
+    {
+      "id": "v2ray-v5",
+      "name": "V2Ray-core v5 (v2fly)",
+      "version": "v5.53.0",
+      "url": "https://github.com/v2fly/v2ray-core/releases/download/v5.53.0/v2ray-linux-64.zip",
+      "sha256": "6bbb8aee65a57d0b12599b4b7c842b3ad0daca4436e661d94015c447cb31b4fa",
+      "destination": "usr/share/qv2ray/core/v2ray-v5",
+      "executable": "v2ray",
+      "assets": ["geoip.dat", "geosite.dat"],
+      "license": {
+        "url": "https://raw.githubusercontent.com/v2fly/v2ray-core/v5.53.0/LICENSE",
+        "sha256": "2e5a471f6c46964adc8ebd188dd43cc2a41ad5cefb2f9589a06bdb49f40199f1",
+        "filename": "LICENSE"
+      }
+    }
+  ],
+  "tools": [
+    {
+      "id": "linuxdeploy",
+      "name": "linuxdeploy AppDir bundler",
+      "version": "continuous build 375 (07333c6)",
+      "url": "https://github.com/linuxdeploy/linuxdeploy/releases/download/continuous/linuxdeploy-x86_64.AppImage",
+      "sha256": "36afdc02a991409fc418c110ecc23b1d0e89b792b437551d64a165c585efb0a1"
+    },
+    {
+      "id": "linuxdeploy-plugin-qt",
+      "name": "linuxdeploy Qt plugin",
+      "version": "continuous (pinned archive)",
+      "url": "https://github.com/linuxdeploy/linuxdeploy-plugin-qt/releases/download/continuous/linuxdeploy-plugin-qt-x86_64.AppImage",
+      "sha256": "cfc1055b2b9dbc08412b579f20990b7b41a17b61beaa5847dc9477c96c9e9617"
+    }
+  ]
+}

@@ -51,8 +51,9 @@ QStringList Qv2rayApplicationInterface::GetAssetsPaths(const QString &dirName) c
     list << QStandardPaths::locateAll(QStandardPaths::AppConfigLocation, dirName, QStandardPaths::LocateDirectory);
 
 #ifdef Q_OS_UNIX
-    if (qEnvironmentVariableIsSet("APPIMAGE"))
-        list << makeAbs(QCoreApplication::applicationDirPath() + "/../share/qv2ray/" + dirName);
+    // Relocatable AppDir/tarball packages keep resources beside usr/bin.
+    // Installed builds resolve the same relative path to /usr/share/qv2ray.
+    list << makeAbs(QCoreApplication::applicationDirPath() + "/../share/qv2ray/" + dirName);
 
     if (qEnvironmentVariableIsSet("SNAP"))
         list << makeAbs(qEnvironmentVariable("SNAP") + "/usr/share/qv2ray/" + dirName);

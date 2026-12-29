@@ -77,6 +77,38 @@ namespace Qv2ray::core::config
         }
     } // namespace
 
+#if defined(Q_OS_LINUX) && defined(QV2RAY_BUNDLED_CORES)
+    QString RebaseBundledCorePath(const QString &savedPath, const QString &applicationDirPath)
+    {
+        if (savedPath.isEmpty())
+            return savedPath;
+
+        // FUSE mounts use /tmp/.mount_<name><suffix>; extract-and-run uses
+        // /tmp/appimage_extracted_<hash>. Both directories live outside the
+        // persistent user configuration and can differ on the next launch.
+        static const auto coreMarker = QStringLiteral("/usr/share/qv2ray/core/");
+        const auto cleaned = QDir::cleanPath(savedPath);
+        const auto markerIndex = cleaned.lastIndexOf(coreMarker);
+        if (markerIndex < 0)
+            return savedPath;
+
+        const auto oldBundleRoot = cleaned.left(markerIndex);
+        const auto mountName = oldBundleRoot.mid(oldBundleRoot.lastIndexOf('/') + 1);
+        if (!mountName.startsWith(QStringLiteral(".mount_")) && !mountName.startsWith(QStringLiteral("appimage_extracted_")))
+            return savedPath;
+
+        // Rebase only the portable bundle's own core/assets paths. User-selected
+        // cores elsewhere and paths from fixed-location/tar installs stay intact.
+        const auto relativePath = cleaned.mid(markerIndex + 1);
+        // applicationDirPath is <bundleRoot>/usr/bin, while relativePath starts
+        // with "usr/", so the bundle root is two directories above the binary.
+        auto rebased = QDir::cleanPath(applicationDirPath + "/../../" + relativePath);
+        if (savedPath.endsWith('/') && !rebased.endsWith('/'))
+            rebased += '/';
+        return rebased;
+    }
+#endif
+
     void SaveGlobalSettings()
     {
         const auto str = JsonToString(GlobalConfig.toJson());
@@ -373,6 +405,13 @@ namespace Qv2ray::core::config
             // before saving or opening the UI.
             if (GlobalConfig.kernelConfig.coreType != CORE_XRAY && GlobalConfig.kernelConfig.coreType != CORE_V2RAY_V5)
                 GlobalConfig.kernelConfig.coreType = CORE_XRAY;
+#if defined(Q_OS_LINUX) && defined(QV2RAY_BUNDLED_CORES)
+            // A portable package can be launched from a different AppImage mount
+            // each time. Rebase its saved bundled paths before persisting them.
+            const auto applicationDir = QCoreApplication::applicationDirPath();
+            GlobalConfig.kernelConfig.v2CorePath_linux = RebaseBundledCorePath(GlobalConfig.kernelConfig.v2CorePath_linux, applicationDir);
+            GlobalConfig.kernelConfig.v2AssetsPath_linux = RebaseBundledCorePath(GlobalConfig.kernelConfig.v2AssetsPath_linux, applicationDir);
+#endif
             SaveGlobalSettings();
             return true;
         }

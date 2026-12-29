@@ -64,6 +64,9 @@ using namespace Qv2ray::base::objects::transfer;
 #ifdef Q_OS_WIN
 #define QV2RAY_DEFAULT_VASSETS_PATH (QCoreApplication::applicationDirPath() + "/core/xray/")
 #define QV2RAY_DEFAULT_VCORE_PATH (QCoreApplication::applicationDirPath() + "/core/xray/xray" QV2RAY_EXECUTABLE_SUFFIX)
+#elif defined(Q_OS_LINUX) && defined(QV2RAY_BUNDLED_CORES)
+#define QV2RAY_DEFAULT_VASSETS_PATH (QCoreApplication::applicationDirPath() + "/../share/qv2ray/core/xray/")
+#define QV2RAY_DEFAULT_VCORE_PATH (QCoreApplication::applicationDirPath() + "/../share/qv2ray/core/xray/xray" QV2RAY_EXECUTABLE_SUFFIX)
 #else
 #define QV2RAY_DEFAULT_VASSETS_PATH (QV2RAY_CONFIG_DIR + "vcore/")
 #define QV2RAY_DEFAULT_VCORE_PATH (QV2RAY_CONFIG_DIR + "vcore/xray" QV2RAY_EXECUTABLE_SUFFIX)

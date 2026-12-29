@@ -118,6 +118,9 @@ QVLOG(QV2RAY_DEFAULT_VCORE_PATH)
 set(QV2RAY_DEFAULT_CORE_TYPE "auto" CACHE STRING "Default core implementation for new configs: auto, xray, v2ray-v5")
 QVLOG(QV2RAY_DEFAULT_CORE_TYPE)
 
+option(QV2RAY_BUNDLED_CORES "Default new Linux configurations to the Xray core bundled with the portable package" OFF)
+QVLOG(QV2RAY_BUNDLED_CORES)
+
 option(QV2RAY_DISABLE_AUTO_UPDATE "Disable Update Checker" OFF)
 QVLOG(QV2RAY_DISABLE_AUTO_UPDATE)
 
@@ -208,6 +211,9 @@ if(QV2RAY_DEFAULT_VASSETS_PATH AND NOT QV2RAY_DEFAULT_VASSETS_PATH STREQUAL "uns
 endif()
 if(QV2RAY_DEFAULT_CORE_TYPE AND NOT QV2RAY_DEFAULT_CORE_TYPE STREQUAL "unset")
     add_definitions(-DQV2RAY_DEFAULT_CORE_TYPE="${QV2RAY_DEFAULT_CORE_TYPE}")
+endif()
+if(QV2RAY_BUNDLED_CORES)
+    add_definitions(-DQV2RAY_BUNDLED_CORES)
 endif()
 
 # ==================================================================================

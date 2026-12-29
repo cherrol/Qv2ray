@@ -107,7 +107,9 @@ vcpkg。Debian 的 `libprotobuf-dev` 与 `libcurl4-openssl-dev` 不提供 CMake 
 包，`cmake/backend.cmake` 与 `cmake/libcurl.cmake` 会回退到 CMake 内置的
 `FindProtobuf` / `FindCURL` 模块；Ubuntu 24.04 的 `libssl-dev` 同样不提供
 `OpenSSLConfig.cmake`，根配置优先查找 OpenSSL 的 CONFIG 包，缺失时回退到内置的
-`FindOpenSSL` 模块并校验 `OpenSSL::Crypto` 目标存在。`Q_DECLARE_METATYPE` 也已按
+`FindOpenSSL` 模块并校验 `OpenSSL::Crypto` 目标存在。Ubuntu 22.04 的 `libgrpc++-dev`
+也没有 CMake CONFIG 包，此时 `cmake/backend.cmake` 回退到 `cmake/FindgRPC.cmake`，
+通过 pkg-config 找到 `grpc++` 并定位 `grpc_cpp_plugin`。`Q_DECLARE_METATYPE` 也已按
 GCC 要求移出 `Qv2rayPlugin` 命名空间。
 
 Debian 13 (trixie) 直接使用系统 Qt 6.8.2 构建与打包。`debian/control` 声明了全部
@@ -139,13 +141,32 @@ ctest --preset release --output-on-failure
 CI 的 Debian 工作流在 `debian:trixie` 与 `debian:unstable` 容器中原生构建，直接使用
 目标发行版的 Qt（trixie 6.8.2、unstable 6.11.2），发布时附加
 `Qv2ray-<version>-Debian-<distro>-amd64.deb` 及其 `.sha256`。Ubuntu 24.04 的 Qt 6.4
-低于最低要求，不在支持范围内；`build-qv2ray-cmake.yml` 的 Ubuntu 构建矩阵仍通过
-install-qt-action 使用 Qt 6.12.1。
+低于最低要求，不在支持范围内。`build-qv2ray-cmake.yml` 的 Linux 矩阵则运行在
+Ubuntu 22.04 上，通过 install-qt-action 使用 Qt 6.12.1；选择它作为通用包的构建
+基线是为了以较旧的 glibc 2.35 产出可在更多现代发行版上启动的二进制。glibc 明显
+更旧的发行版不在该产物承诺范围内。
+
+Linux 矩阵的打包步骤通过 `node packaging/linux/package-portable.mjs` 从已安装的
+`build/AppDir` 生成随包携带 Qt 等运行时的 `Qv2ray-<version>-linux-x64.AppImage` 与
+`Qv2ray-<version>-linux-x64.tar.zst`，以及同时覆盖两者的 `.sha256`。两个核心
+（Xray-core `v26.11.9`、V2Ray-core v5 `v5.53.0`）和 linuxdeploy/Qt 打包工具从
+`packaging/linux/dependencies.json` 的固定 URL 与 SHA-256 下载校验；Qt 自带库、
+OpenSSL、gRPC/Protobuf、平台插件、翻译与核心一起进入包内。glibc 与宿主图形运行库
+（OpenGL/EGL/GLX、X11/xcb、fontconfig/freetype 等）仍需系统提供，所以不是脱离
+发行版图形栈的完全自包含包。tar.zst 为无法挂载 AppImage 或没有 FUSE 的系统提供
+解压即用的同一运行时。Linux 便携构建启用 `-DQV2RAY_BUNDLED_CORES=ON`，新建配置默认
+使用包内 Xray；已有配置不会整体迁移，但 AppImage 启动时会把配置中指向旧临时挂载目录
+的内置核心/资源路径重定位并保存到当前挂载，自定义路径保持不变。完整触发方式、运行方法、
+基线边界与 pin 更新步骤见
+[Linux 通用便携包](../packaging/linux/README.md)。
 
 Qt 6.12 的桌面基础包已内置 Qt Svg 与 Qt Linguist Tools，不再作为独立 `modules`
-选择；其 Windows 仓库也改为按架构拆分目录。在上游 aqtinstall 发布包含该布局支持的
-版本前，`build-qv2ray-cmake.yml` 与 `nsis.yml` 均通过 install-qt-action 的
-`aqtsource` 固定到提交 `4c759852b1108cc801d8e24979136b895b5155d4`。升级 Qt 或移除
+选择；其 Windows 仓库也改为按架构拆分目录。但 Qt 6.12.1 的 `lrelease` 动态链接
+`libQt6Qml.so.6`，仅装基础归档时生成 `.qm` 会失败；Linux 工作流因此额外用 aqt
+安装 `qtdeclarative` 归档，本地用 aqtinstall 构建时也要安装它。在上游 aqtinstall
+发布包含该布局支持的版本前，`build-qv2ray-cmake.yml` 与 `nsis.yml` 均通过
+install-qt-action 的 `aqtsource` 固定到提交
+`4c759852b1108cc801d8e24979136b895b5155d4`。升级 Qt 或移除
 该固定时需同步修改两个工作流，并验证 Windows、Linux 与 macOS 构建。
 
 ## 依赖版本的单一事实来源
@@ -157,6 +178,7 @@ Qt 6.12 的桌面基础包已内置 Qt Svg 与 Qt Linguist Tools，不再作为�
 | Qt 6 扩展与兼容补丁 | `3rdparty/QJsonStruct`（`dev` d9970466）、`src/plugin-interface`（`interface-v5` f576dcd7） | 随父仓库 vendored（并登记于 `tools/security/dependency-pins.json`）；QJsonStruct 兼容层、v5 宿主/内置插件及本地 ABI 适配随树保存，不能当作纯上游版本 |
 | Windows 原生运行时 | `vcpkg.json`、`vcpkg-configuration.json`、`packaging/vcpkg-overlay/` | manifest 基线 + overlay；版本写入依赖 pins 与 SBOM |
 | Windows 便携包核心 | `packaging/windows/cores.json` | 锁定 Xray-core / V2Ray-core v5 的版本、下载 URL、SHA-256 与归档内路径；脚本据此生成 SBOM |
+| Linux 通用包核心与打包工具 | `packaging/linux/dependencies.json` | 锁定 Linux x64 的 Xray-core / V2Ray-core v5 以及 linuxdeploy / Qt 插件的归档 URL、SHA-256 和包内路径 |
 | Debian 打包依赖 | `debian/control`（`mk-build-deps` 按目标发行版解析） | Qt 6.8+、gRPC、Protobuf、cURL、OpenSSL、xkbcommon 等由 Debian trixie/unstable 提供；发行版包版本不写入 Qt-only 的 `ci_toolchain` |
 | SBOM / 漏洞报告 | `sbom.cdx.json`、`.cache/security/osv-report.json` | 由脚本生成，不手工改版本事实 |
 
