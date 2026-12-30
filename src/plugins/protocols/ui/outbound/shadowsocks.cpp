@@ -5,11 +5,11 @@
 #include <QFormLayout>
 #include <QPushButton>
 
-ShadowsocksOutboundEditor::ShadowsocksOutboundEditor(QWidget *parent) : Qv2rayPlugin::QvPluginEditor(parent)
+ShadowsocksOutboundEditor::ShadowsocksOutboundEditor(QWidget *parent) : qxrayPlugin::QvPluginEditor(parent)
 {
     setupUi(this);
-    setProperty("QV2RAY_INTERNAL_HAS_STREAMSETTINGS", true);
-    setProperty("QV2RAY_INTERNAL_HAS_FORWARD_PROXY", true);
+    setProperty("qxray_INTERNAL_HAS_STREAMSETTINGS", true);
+    setProperty("qxray_INTERNAL_HAS_FORWARD_PROXY", true);
     generatePSKButton = new QPushButton(tr("Generate PSK"), this);
     generatePSKButton->setObjectName(QStringLiteral("ss_generatePSKButton"));
     generatePSKButton->setToolTip(tr("Generate a random Base64 PSK of the length required by the selected Shadowsocks 2022 method"));
@@ -44,7 +44,7 @@ void ShadowsocksOutboundEditor::on_ss_encryptionMethod_currentTextChanged(const 
 
 void ShadowsocksOutboundEditor::updatePSKState()
 {
-    namespace ss2022 = Qv2ray::base::shadowsocks;
+    namespace ss2022 = qxray::base::shadowsocks;
     if (generatePSKButton)
         generatePSKButton->setEnabled(ss2022::IsSS2022Method(shadowsocks.method));
     const bool is2022 = ss2022::IsSS2022Method(shadowsocks.method);
@@ -72,11 +72,11 @@ void ShadowsocksOutboundEditor::updatePSKState()
 
 void ShadowsocksOutboundEditor::generatePSK()
 {
-    if (!Qv2ray::base::shadowsocks::IsSS2022Method(shadowsocks.method))
+    if (!qxray::base::shadowsocks::IsSS2022Method(shadowsocks.method))
         return;
     QString password;
     QString error;
-    if (!Qv2ray::base::shadowsocks::GeneratePSK(shadowsocks.method, password, &error))
+    if (!qxray::base::shadowsocks::GeneratePSK(shadowsocks.method, password, &error))
     {
         ss_passwordTxt->setToolTip(error);
         return;

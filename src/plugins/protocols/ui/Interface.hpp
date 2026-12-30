@@ -17,19 +17,19 @@
 #include "outbound/vless.hpp"
 #include "outbound/vmess.hpp"
 
-class ProtocolGUIInterface : public Qv2rayPlugin::Gui::Qv2rayGUIInterface
+class ProtocolGUIInterface : public qxrayPlugin::Gui::qxrayGUIInterface
 {
   public:
     explicit ProtocolGUIInterface(){};
     ~ProtocolGUIInterface(){};
-    QList<Qv2rayPlugin::PLUGIN_GUI_COMPONENT_TYPE> GetComponents() const override
+    QList<qxrayPlugin::PLUGIN_GUI_COMPONENT_TYPE> GetComponents() const override
     {
         return {
-            Qv2rayPlugin::GUI_COMPONENT_INBOUND_EDITOR,
-            Qv2rayPlugin::GUI_COMPONENT_OUTBOUND_EDITOR
+            qxrayPlugin::GUI_COMPONENT_INBOUND_EDITOR,
+            qxrayPlugin::GUI_COMPONENT_OUTBOUND_EDITOR
         };
     }
-    std::unique_ptr<Qv2rayPlugin::Gui::PluginSettingsWidget> GetSettingsWidget() const override
+    std::unique_ptr<qxrayPlugin::Gui::PluginSettingsWidget> GetSettingsWidget() const override
     {
         return std::make_unique<SimplePluginSettingsWidget>();
     }
@@ -55,12 +55,12 @@ class ProtocolGUIInterface : public Qv2rayPlugin::Gui::Qv2rayGUIInterface
             make_editor_info<LoopbackSettingsEditor>("loopback", "Loopback"),
         };
     }
-    std::unique_ptr<Qv2rayPlugin::Gui::PluginMainWindowWidget> GetMainWindowWidget() const override
+    std::unique_ptr<qxrayPlugin::Gui::PluginMainWindowWidget> GetMainWindowWidget() const override
     {
         return nullptr;
     }
     QIcon Icon() const override
     {
-        return QIcon(":/assets/qv2ray.png");
+        return QIcon(":/assets/qxray.png");
     }
 };

@@ -18,11 +18,11 @@
     if (vless.users.isEmpty())                                                                                                                       \
         vless.users.push_back({});
 
-VlessOutboundEditor::VlessOutboundEditor(QWidget *parent) : Qv2rayPlugin::QvPluginEditor(parent)
+VlessOutboundEditor::VlessOutboundEditor(QWidget *parent) : qxrayPlugin::QvPluginEditor(parent)
 {
     setupUi(this);
-    setProperty("QV2RAY_INTERNAL_HAS_STREAMSETTINGS", true);
-    setProperty("QV2RAY_INTERNAL_HAS_FORWARD_PROXY", true);
+    setProperty("qxray_INTERNAL_HAS_STREAMSETTINGS", true);
+    setProperty("qxray_INTERNAL_HAS_FORWARD_PROXY", true);
     generateEncryptionButton = new QPushButton(tr("Generate Encryption Keypair..."), this);
     generateEncryptionButton->setObjectName(QStringLiteral("vless_generateEncryptionButton"));
     generateEncryptionButton->setToolTip(tr("Generate an X25519 keypair for VLESS Encryption (mlkem768x25519plus)"));
@@ -81,7 +81,7 @@ void VlessOutboundEditor::updateEncryptionState()
         return;
     }
     QString error;
-    if (Qv2ray::base::vless_encryption::ValidateOutboundEncryption(encryption, &error))
+    if (qxray::base::vless_encryption::ValidateOutboundEncryption(encryption, &error))
     {
         BLACK(vLessSecurityCombo);
         vLessSecurityCombo->setToolTip(tr("Valid VLESS Encryption configuration."));
@@ -140,7 +140,7 @@ void VlessOutboundEditor::generateEncryptionKeypair()
 
     auto generated = [&dialog, modeCombo, decryptionEdit, encryptionEdit, errorLabel]() {
         QString decryption, encryption, error;
-        if (!Qv2ray::base::vless_encryption::GenerateEncryptionKeyPair(decryption, encryption, modeCombo->currentText(), &error))
+        if (!qxray::base::vless_encryption::GenerateEncryptionKeyPair(decryption, encryption, modeCombo->currentText(), &error))
             errorLabel->setText(tr("Failed to generate keypair: %1").arg(error));
         else
             errorLabel->clear();

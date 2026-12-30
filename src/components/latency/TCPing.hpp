@@ -1,10 +1,12 @@
 #pragma once
 #include "DNSBase.hpp"
 #include "LatencyTest.hpp"
-#include "base/Qv2rayBase.hpp"
+#include "base/qxrayBase.hpp"
 
+#include <memory>
 #include <type_traits>
-namespace Qv2ray::components::latency::tcping
+#include <vector>
+namespace qxray::components::latency::tcping
 {
     class TCPing : public DNSBase<TCPing>
     {
@@ -15,7 +17,10 @@ namespace Qv2ray::components::latency::tcping
 
       protected:
       private:
+        struct Attempt;
         void ping() override;
         void notifyTestHost();
+        void finishAttempt(const std::shared_ptr<Attempt> &attempt, bool ok, long ms, const QString &error);
+        std::vector<std::shared_ptr<Attempt>> attempts;
     };
-} // namespace Qv2ray::components::latency::tcping
+} // namespace qxray::components::latency::tcping

@@ -3,7 +3,7 @@
 #define CATCH_CONFIG_MAIN
 #include "catch.hpp"
 
-using namespace Qv2ray::base::view_state;
+using namespace qxray::base::view_state;
 
 SCENARIO("Main window connection view state survives JSON persistence", "[ConnectionViewState]")
 {

@@ -1,7 +1,7 @@
 # Dependency upgrade evaluation and completed migration (2026-12)
 
 This note began as the `security/2026-12-hardening` evaluation of the remaining
-vendored dependencies: the Qv2ray-maintained forks, `libuv`, `uvw` and
+vendored dependencies: the qxray-maintained forks, `libuv`, `uvw` and
 `SingleApplication`. The migration has since been completed on Windows x64 with
 Qt 6.12.1 and validated for the Linux build, test and Debian package baseline on
 Debian 13 (trixie) with Qt 6.8.2; `SECURITY.md` and `sbom.cdx.json` remain the
@@ -24,7 +24,7 @@ here only as historical rationale.
 | QCodeEditor | `3271969` | - | Removed; the unused submodule was not part of the build |
 | qt-android-cmake | not initialized | - | Not used by the Linux/CI build; out of scope |
 
-The "custom forks" are maintained under the Qv2ray organisation. QNodeEditor
+The "custom forks" are maintained under the qxray organisation. QNodeEditor
 and PureSource were already current; QJsonStruct and QvPlugin-Interface could
 not be used by simply changing a pin, so both were completed as compatibility
 projects alongside the move to Qt 6.
@@ -46,7 +46,7 @@ the whole public surface and reworked events:
   replaced.
 - The 2.9.0 -> 3.4.0 diff touches 110 files and is not source-compatible.
 
-Qv2ray uses uvw in `src/components/latency/` (`DNSBase`, `TCPing`, `RealPing`,
+qxray uses uvw in `src/components/latency/` (`DNSBase`, `TCPing`, `RealPing`,
 `ICMPPing`, `LatencyTestThread`) and in `test/src/components/latency/`. Those call
 sites now use lowercase handles, resource handles created by the owning loop,
 typed event flags and the v3 close/reset lifetime rules. The latency tests run
@@ -60,7 +60,7 @@ The `dev` branch (`d9970466`, 2021-04-23) is a Qt 6 rewrite around `Q_GADGET`
 and the new `QJS_Prop<T>` property type. Its header rejects Qt versions older
 than 6. If it were used directly, the model layer would have to be rewritten:
 `QJS_PLAIN_JSON` does not preserve the legacy `A`/`B` options, default-value
-omission or unknown-field retention used throughout Qv2ray.
+omission or unknown-field retention used throughout qxray.
 
 The migration keeps the existing model declarations working while selecting the
 dev code base. A local compatibility layer in `3rdparty/QJsonStruct` provides
@@ -76,7 +76,7 @@ The plugin interface is an ABI contract. `interface-v3` (`911c4ad`) was what the
 old host and built-in protocol/subscription plugins compiled against.
 `interface-v5` (`f576dcd7`) removes the old processor base, reorganises headers,
 changes plugin metadata, component/handler interfaces and editor ownership, and
-is the line that merged into the upstream Qv2ray rework.
+is the line that merged into the upstream qxray rework.
 
 The host, built-in protocol plugin and built-in subscription adapters were
 ported together. The host converts plugin calls at the v5 boundary to the
@@ -168,10 +168,10 @@ targets passed in 2.75 s (Linux adds `kernel_validation` and
 conformance fix moving `Q_DECLARE_METATYPE` out of the plugin-interface namespace
 and CMake fallbacks from CONFIG to the built-in `FindCURL`/`FindProtobuf` modules
 for the Debian packages. `dpkg-buildpackage -us -uc -b` produced
-`qv2ray_3.0.0~pre.4-1_amd64.deb` (1.8 MB) and its automatically generated
+`qxray_3.0.0~pre.4-1_amd64.deb` (1.8 MB) and its automatically generated
 debug-symbol package; `lintian` reported zero tags (including pedantic),
 `appstreamcli validate-tree --no-net` and `desktop-file-validate` passed, and a
-headless smoke run printed `qv2ray 3.0.0-pre.4`, loaded both built-in v5 plugins
+headless smoke run printed `qxray 3.0.0-pre.4`, loaded both built-in v5 plugins
 and translations, created its configuration and exited cleanly. The Debian
 unstable build, the Linux/macOS build matrices (Qt 6.12.1), cloud packaging, the
 Windows rebuild after these changes and a fresh OSV audit against the updated pins

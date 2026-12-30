@@ -1,4 +1,4 @@
-# Qv2ray Icon Converter
+# qxray Icon Converter
 # Author: DuckSoft <realducksoft@gmail.com>
 # Licensed under The Star And Thank Author License (SATA License) & GPL 3.0.
 
@@ -15,12 +15,12 @@ const windowsIconBitDepth = 32
 const macOSIconSizes = [16, 32, 128, 256, 512, 1024]
 
 proc svg2PngWithSize(sz: int): Future[int] {.async.} =
-    let targetFilename = fmt"qv2ray.{sz}.png"
+    let targetFilename = fmt"qxray.{sz}.png"
     if os.existsFile(targetFilename):
         echo fmt" => Skipped: {targetFilename}..."
         return 0
 
-    let cmdline = fmt"convert -background none -geometry {sz}x{sz} -density {4*sz} qv2ray.svg {targetFilename}"
+    let cmdline = fmt"convert -background none -geometry {sz}x{sz} -density {4*sz} qxray.svg {targetFilename}"
     echo fmt" => Converting: {targetFilename}..."
     return os.execShellCmd(cmdline)
 
@@ -38,10 +38,10 @@ proc generateWindowsIcon(): Future[void] {.async.} =
         cmdline &= fmt"--index={idx} --width={size} --height={size} --bit-depth={windowsIconBitDepth} --palette-size=0 "
         if size > windowsPackForVistaThreshold:
             cmdline &= "--raw="
-        cmdline &= fmt"qv2ray.{size}.png "
+        cmdline &= fmt"qxray.{size}.png "
         idx.inc()
     
-    cmdline &= "--output=qv2ray.ico"
+    cmdline &= "--output=qxray.ico"
 
     let result = os.execShellCmd(cmdline)
     if result == 0:
@@ -50,13 +50,13 @@ proc generateWindowsIcon(): Future[void] {.async.} =
         echo " => Failed!"
 
 proc generateMacOSIcon(): Future[void] {.async.} =
-    var cmdline = "png2icns qv2ray.icns "
-    let macOSIconFilenames = map(macOSIconSizes, proc (size: int): string = fmt"qv2ray.{size}.png")
+    var cmdline = "png2icns qxray.icns "
+    let macOSIconFilenames = map(macOSIconSizes, proc (size: int): string = fmt"qxray.{size}.png")
     cmdline &= join(macOSIconFilenames, " ")
     discard os.execShellCmd(cmdline)
 
 proc main() {.async.} =
-    echo "Qv2ray Icon Converter"
+    echo "qxray Icon Converter"
     waitFor generateLinuxIcon()
     waitFor generateWindowsIcon()
     waitFor generateMacOSIcon()

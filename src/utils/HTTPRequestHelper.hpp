@@ -7,7 +7,7 @@
 #include <QtGlobal>
 #include <functional>
 
-namespace Qv2ray::common::network
+namespace qxray::common::network
 {
     struct HttpResponse
     {
@@ -45,6 +45,6 @@ namespace Qv2ray::common::network
                                                const QString &userAgentOverride = QString());
         static void setHeader(QNetworkRequest &request, const QByteArray &key, const QByteArray &value);
     };
-} // namespace Qv2ray::common::network
+} // namespace qxray::common::network
 
-using namespace Qv2ray::common::network;
+using namespace qxray::common::network;

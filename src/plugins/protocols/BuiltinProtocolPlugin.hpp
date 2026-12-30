@@ -6,14 +6,14 @@
 #include <QObject>
 #include <QtPlugin>
 
-using namespace Qv2rayPlugin;
+using namespace qxrayPlugin;
 
 class InternalProtocolSupportPlugin
     : public QObject
-    , public Qv2rayPlugin::Qv2rayInterface<InternalProtocolSupportPlugin>
+    , public qxrayPlugin::qxrayInterface<InternalProtocolSupportPlugin>
 {
     Q_OBJECT
-    QV2RAY_PLUGIN(InternalProtocolSupportPlugin)
+    qxray_PLUGIN(InternalProtocolSupportPlugin)
   public:
     const QvPluginMetadata GetMetadata() const override;
     bool InitializePlugin() override;

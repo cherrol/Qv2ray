@@ -6,7 +6,7 @@
 
 namespace PineJade
 {
-    // The two built-in palettes for Qv2ray's "Pine & Jade" interface.
+    // The two built-in palettes for qxray's "Pine & Jade" interface.
     // Custom Qt styles remain available in Preferences.
     inline constexpr auto LightName = "Built-in Lightmode";
     inline constexpr auto DarkName = "Built-in Darkmode";

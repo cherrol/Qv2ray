@@ -1,6 +1,7 @@
 #include "ConfigHandler.hpp"
 
 #include "components/plugins/QvPluginHost.hpp"
+#include "components/latency/NetworkDiagnostics.hpp"
 #include "plugins/subscription-adapters/core/LegacySubscriptionDecoder.hpp"
 #include "core/connection/Serialization.hpp"
 #include "core/handler/RouteHandler.hpp"
@@ -10,17 +11,19 @@
 #include "utils/SubscriptionCrypto.hpp"
 
 #include <QInputDialog>
+#include <QJsonDocument>
 #include <QLineEdit>
+#include <QPointer>
 
 #define QV_MODULE_NAME "ConfigHandler"
 
-namespace Qv2ray::core::handler
+namespace qxray::core::handler
 {
     QvConfigHandler::QvConfigHandler(QObject *parent) : QObject(parent)
     {
         DEBUG("ConnectionHandler Constructor.");
-        const auto connectionJson = JsonFromString(StringFromFile(QV2RAY_CONFIG_DIR + "connections.json"));
-        const auto groupJson = JsonFromString(StringFromFile(QV2RAY_CONFIG_DIR + "groups.json"));
+        const auto connectionJson = JsonFromString(StringFromFile(qxray_CONFIG_DIR + "connections.json"));
+        const auto groupJson = JsonFromString(StringFromFile(qxray_CONFIG_DIR + "groups.json"));
         //
         for (const auto &connectionId : connectionJson.keys())
         {
@@ -46,7 +49,7 @@ namespace Qv2ray::core::handler
             auto const &connectionObject = connections.value(id);
             if (connectionObject.__qvConnectionRefCount == 0)
             {
-                QFile connectionFile(QV2RAY_CONNECTIONS_DIR + id.toString() + QV2RAY_CONFIG_FILE_EXTENSION);
+                QFile connectionFile(qxray_CONNECTIONS_DIR + id.toString() + qxray_CONFIG_FILE_EXTENSION);
                 if (connectionFile.exists())
                 {
                     if (!connectionFile.remove())
@@ -57,7 +60,7 @@ namespace Qv2ray::core::handler
             }
             else
             {
-                const auto connectionFilePath = QV2RAY_CONNECTIONS_DIR + id.toString() + QV2RAY_CONFIG_FILE_EXTENSION;
+                const auto connectionFilePath = qxray_CONNECTIONS_DIR + id.toString() + qxray_CONFIG_FILE_EXTENSION;
                 connectionRootCache[id] = CONFIGROOT(JsonFromString(StringFromFile(connectionFilePath)));
                 // Older builds persisted TCP/ICMP failures for Hysteria profiles.
                 // Such probes cannot reach a UDP/QUIC endpoint, so do not keep
@@ -86,6 +89,7 @@ namespace Qv2ray::core::handler
         //
         pingHelper = new LatencyTestHost(5, this);
         connect(pingHelper, &LatencyTestHost::OnLatencyTestCompleted, this, &QvConfigHandler::p_OnLatencyDataArrived);
+        qRegisterMetaType<qxray::components::latency::LatencyReport>();
         // A Hysteria/QUIC handshake plus a real HTTPS request can take several
         // seconds on a high-latency relay; do not report a usable slow node as
         // failed before the core has had time to complete the request.
@@ -94,12 +98,22 @@ namespace Qv2ray::core::handler
         constexpr int proxyProbeWorkers = 4;
         for (int i = 0; i < proxyProbeWorkers; i++)
         {
-            auto *tester = new Qv2ray::components::latency::ProxyLatencyTester(8000, this);
-            connect(tester, &Qv2ray::components::latency::ProxyLatencyTester::resultReady, this,
-                    &QvConfigHandler::p_OnProxyLatencyResult);
+            auto *tester = new qxray::components::latency::ProxyLatencyTester(8000, this);
+            connect(tester, &qxray::components::latency::ProxyLatencyTester::reportReady, this,
+                    &QvConfigHandler::p_OnProxyLatencyReport);
             tester->start();
             proxyLatencyTesters.append(tester);
         }
+        qRegisterMetaType<qxray::components::latency::BandwidthReport>();
+        bandwidthTester = new qxray::components::latency::BandwidthTester(GlobalConfig.networkConfig.bandwidthTestTimeoutMs, this);
+        connect(bandwidthTester, &qxray::components::latency::BandwidthTester::reportReady, this, &QvConfigHandler::p_OnBandwidthReport);
+        connect(bandwidthTester, &qxray::components::latency::BandwidthTester::progressChanged, this,
+                [this](const QString &id, const QString &direction, int percent, double mbps) {
+                    const ConnectionId connectionId{ id };
+                    if (IsValidId(connectionId))
+                        emit OnBandwidthTestProgress(connectionId, direction, percent, mbps);
+                });
+        bandwidthTester->start();
         //
         // Save per 1 hour.
         saveTimerId = startTimer(1 * 60 * 60 * 1000);
@@ -114,14 +128,14 @@ namespace Qv2ray::core::handler
         {
             connectionsObject[key.toString()] = connections[key].toJson();
         }
-        StringToFileSensitive(JsonToString(connectionsObject), QV2RAY_CONFIG_DIR + "connections.json");
+        StringToFileSensitive(JsonToString(connectionsObject), qxray_CONFIG_DIR + "connections.json");
         //
         QJsonObject groupObject;
         for (const auto &key : groups.keys())
         {
             groupObject[key.toString()] = groups[key].toJson();
         }
-        StringToFileSensitive(JsonToString(groupObject), QV2RAY_CONFIG_DIR + "groups.json");
+        StringToFileSensitive(JsonToString(groupObject), qxray_CONFIG_DIR + "groups.json");
     }
 
     void QvConfigHandler::timerEvent(QTimerEvent *event)
@@ -147,53 +161,218 @@ namespace Qv2ray::core::handler
     void QvConfigHandler::StartLatencyTest()
     {
         QList<ConnectionId> directTestConnections;
+        const auto method = GlobalConfig.networkConfig.latencyTestingMethod;
+        pingHelper->SetTestCount(GlobalConfig.networkConfig.latencyTestCount);
         for (const auto &connection : connections.keys())
         {
-            if (p_IsDirectLatencyTestSupported(connection))
+            if (p_ShouldUseActiveRealPing(connection, method) || p_CanUseDirectLatencyTest(connection))
             {
+                latencyStartedAt[connection] = QDateTime::currentMSecsSinceEpoch();
                 emit OnLatencyTestStarted(connection);
                 directTestConnections.append(connection);
             }
             else
             {
-                if (!p_TryQueueProxyLatencyTest(connection))
+                if (!p_TryQueueProxyLatencyTest(connection, method))
                     p_ReportUnsupportedLatency(connection);
             }
         }
         if (!directTestConnections.isEmpty())
-            pingHelper->TestLatency(directTestConnections, GlobalConfig.networkConfig.latencyTestingMethod);
+            pingHelper->TestLatency(directTestConnections, method);
     }
 
     void QvConfigHandler::StartLatencyTest(const GroupId &id)
     {
         QList<ConnectionId> directTestConnections;
+        const auto method = GlobalConfig.networkConfig.latencyTestingMethod;
+        pingHelper->SetTestCount(GlobalConfig.networkConfig.latencyTestCount);
         for (const auto &connection : groups[id].connections)
         {
-            if (p_IsDirectLatencyTestSupported(connection))
+            if (p_ShouldUseActiveRealPing(connection, method) || p_CanUseDirectLatencyTest(connection))
             {
+                latencyStartedAt[connection] = QDateTime::currentMSecsSinceEpoch();
                 emit OnLatencyTestStarted(connection);
                 directTestConnections.append(connection);
             }
             else
             {
-                if (!p_TryQueueProxyLatencyTest(connection))
+                if (!p_TryQueueProxyLatencyTest(connection, method))
                     p_ReportUnsupportedLatency(connection);
             }
         }
         if (!directTestConnections.isEmpty())
-            pingHelper->TestLatency(directTestConnections, GlobalConfig.networkConfig.latencyTestingMethod);
+            pingHelper->TestLatency(directTestConnections, method);
     }
 
-    void QvConfigHandler::StartLatencyTest(const ConnectionId &id, Qv2rayLatencyTestingMethod method)
+    void QvConfigHandler::StartLatencyTest(const ConnectionId &id, qxrayLatencyTestingMethod method)
     {
-        if (method != REALPING && !p_IsDirectLatencyTestSupported(id))
+        if (p_ShouldUseActiveRealPing(id, method) || p_CanUseDirectLatencyTest(id))
         {
-            if (!p_TryQueueProxyLatencyTest(id))
-                p_ReportUnsupportedLatency(id);
+            pingHelper->SetTestCount(GlobalConfig.networkConfig.latencyTestCount);
+            latencyStartedAt[id] = QDateTime::currentMSecsSinceEpoch();
+            emit OnLatencyTestStarted(id);
+            pingHelper->TestLatency(id, method);
             return;
         }
-        emit OnLatencyTestStarted(id);
-        pingHelper->TestLatency(id, method);
+        if (!p_TryQueueProxyLatencyTest(id, method))
+            p_ReportUnsupportedLatency(id);
+    }
+
+    qxray::components::latency::LatencyReport QvConfigHandler::GetLatencyReport(const ConnectionId &id) const
+    {
+        const auto it = lastLatencyReports.constFind(id);
+        if (it != lastLatencyReports.constEnd())
+            return it.value();
+        const auto connIt = connections.constFind(id);
+        if (connIt != connections.constEnd() && !connIt->latencyReportJson.isEmpty())
+        {
+            const auto doc = QJsonDocument::fromJson(connIt->latencyReportJson.toUtf8());
+            if (doc.isObject())
+                return qxray::components::latency::LatencyReport::fromJson(doc.object());
+        }
+        return {};
+    }
+
+    QList<qxray::components::latency::LatencyHistoryPoint> QvConfigHandler::GetLatencyHistory(const ConnectionId &id) const
+    {
+        const auto connIt = connections.constFind(id);
+        if (connIt != connections.constEnd() && !connIt->latencyHistoryJson.isEmpty())
+        {
+            const auto doc = QJsonDocument::fromJson(connIt->latencyHistoryJson.toUtf8());
+            if (doc.isArray())
+            {
+                const auto points = qxray::components::latency::LatencyHistory::fromJson(doc.array());
+                if (!points.isEmpty())
+                    return points;
+            }
+        }
+        const auto report = GetLatencyReport(id);
+        if (report.total > 0)
+            return { qxray::components::latency::LatencyHistoryPoint::fromReport(report) };
+        return {};
+    }
+
+    qxray::components::latency::LatencyTrendSummary QvConfigHandler::GetLatencyTrend(const ConnectionId &id) const
+    {
+        return qxray::components::latency::LatencyHistory::summarize(GetLatencyHistory(id));
+    }
+
+    qxray::components::latency::BandwidthReport QvConfigHandler::GetBandwidthReport(const ConnectionId &id) const
+    {
+        const auto it = lastBandwidthReports.constFind(id);
+        if (it != lastBandwidthReports.constEnd())
+            return it.value();
+        const auto connIt = connections.constFind(id);
+        if (connIt != connections.constEnd() && !connIt->bandwidthReportJson.isEmpty())
+        {
+            const auto doc = QJsonDocument::fromJson(connIt->bandwidthReportJson.toUtf8());
+            if (doc.isObject())
+                return qxray::components::latency::BandwidthReport::fromJson(doc.object());
+        }
+        return {};
+    }
+
+    void QvConfigHandler::StartBandwidthTest(const ConnectionId &id, const QString &direction)
+    {
+        if (!IsValidId(id))
+            return;
+        const auto dir = direction.trimmed().toLower() == QStringLiteral("upload") ? QStringLiteral("upload") : QStringLiteral("download");
+        const auto url = dir == QStringLiteral("upload") ? GlobalConfig.networkConfig.bandwidthUploadTestURL.trimmed()
+                                                          : GlobalConfig.networkConfig.bandwidthDownloadTestURL.trimmed();
+        const auto fail = [&](const QString &errorClass, const QString &message) {
+            qxray::components::latency::BandwidthReport failed;
+            failed.direction = dir;
+            failed.url = url;
+            failed.timestampMs = QDateTime::currentMSecsSinceEpoch();
+            failed.errorClass = errorClass;
+            failed.errorMessage = message;
+            connections[id].bandwidthReportJson = JsonToString(failed.toJson());
+            lastBandwidthReports.insert(id, failed);
+            emit OnBandwidthTestFinished(id, failed);
+        };
+        if (!bandwidthTester)
+        {
+            fail(QStringLiteral("config"), QStringLiteral("Bandwidth tester is not available"));
+            return;
+        }
+        if (url.isEmpty())
+        {
+            fail(QStringLiteral("config"), QStringLiteral("Bandwidth test URL is empty"));
+            return;
+        }
+        if (!IsXrayCore(GlobalConfig.kernelConfig.coreType))
+        {
+            fail(QStringLiteral("config"), QStringLiteral("Xray core is required for end-to-end bandwidth testing"));
+            return;
+        }
+        if (bandwidthTester->isPending(id.toString()))
+            return;
+        CONFIGROOT fullConfig = RouteManager->GenerateFinalConfig(CONFIGROOT(connectionRootCache.value(id)), NullRoutingId, false);
+        if (!bandwidthTester->isCandidateConfig(fullConfig))
+        {
+            fail(QStringLiteral("config"), QStringLiteral("Connection has no probeable outbound"));
+            return;
+        }
+        QString transport;
+        const auto outbounds = connectionRootCache.value(id).value(QStringLiteral("outbounds")).toArray();
+        if (!outbounds.isEmpty())
+        {
+            const auto outbound = outbounds.first().toObject();
+            transport = outbound.value(QStringLiteral("streamSettings")).toObject().value(QStringLiteral("network")).toString();
+            if (transport.isEmpty())
+                transport = outbound.value(QStringLiteral("protocol")).toString();
+        }
+        const int duration = qBound(1, GlobalConfig.networkConfig.bandwidthTestDurationSeconds, 60);
+        const int timeout = qBound(5000, GlobalConfig.networkConfig.bandwidthTestTimeoutMs, 300000);
+        if (!bandwidthTester->enqueue(id.toString(), fullConfig, dir, url, duration, timeout, transport))
+            return;
+        bandwidthStartedAt[id] = QDateTime::currentMSecsSinceEpoch();
+        emit OnBandwidthTestStarted(id, dir);
+    }
+
+    void QvConfigHandler::p_AppendLatencyHistory(const ConnectionId &id, const qxray::components::latency::LatencyReport &report)
+    {
+        auto connIt = connections.find(id);
+        if (connIt == connections.end())
+            return;
+        auto points = qxray::components::latency::LatencyHistory::fromJson(QJsonDocument::fromJson(connIt->latencyHistoryJson.toUtf8()).array());
+        points = qxray::components::latency::LatencyHistory::append(points, report, 20);
+        connIt->latencyHistoryJson = JsonToString(qxray::components::latency::LatencyHistory::toJson(points), QJsonDocument::JsonFormat::Compact);
+    }
+
+    bool QvConfigHandler::p_IsLocalDirectOutbound(const ConnectionId &id) const
+    {
+        const auto iterator = connectionRootCache.constFind(id);
+        if (iterator == connectionRootCache.constEnd())
+            return true;
+        const auto outbounds = iterator->value(QStringLiteral("outbounds")).toArray();
+        if (outbounds.isEmpty())
+            return true;
+        const auto &protocol = outbounds.first().toObject().value(QStringLiteral("protocol")).toString().trimmed().toLower();
+        return protocol.isEmpty() || protocol == QStringLiteral("freedom") || protocol == QStringLiteral("direct") ||
+               protocol == QStringLiteral("blackhole");
+    }
+
+    bool QvConfigHandler::p_CanUseDirectLatencyTest(const ConnectionId &id) const
+    {
+        if (p_IsLocalDirectOutbound(id))
+            return true;
+        // Only fall back to TCP/ICMP when no Xray core is available to run an
+        // end-to-end probe. With Xray every real outbound is measured through
+        // its own protocol, so UDP/QUIC nodes are never probed with TCP/ICMP.
+        if (IsXrayCore(GlobalConfig.kernelConfig.coreType))
+            return false;
+        return p_IsDirectLatencyTestSupported(id);
+    }
+
+    bool QvConfigHandler::p_ShouldUseActiveRealPing(const ConnectionId &id, qxrayLatencyTestingMethod method) const
+    {
+        if (method != REALPING)
+            return false;
+        if (!GlobalConfig.inboundConfig.useSocks && !GlobalConfig.inboundConfig.useHTTP)
+            return false;
+        const auto current = kernelHandler->CurrentConnection();
+        return !current.isEmpty() && current.connectionId == id;
     }
 
     bool QvConfigHandler::p_IsDirectLatencyTestSupported(const ConnectionId &id) const
@@ -206,10 +385,10 @@ namespace Qv2ray::core::handler
             return true;
         const auto outbound = outbounds.first().toObject();
         const auto transport = outbound.value(QStringLiteral("streamSettings")).toObject().value(QStringLiteral("network")).toString();
-        return Qv2ray::components::latency::IsDirectLatencyTestSupported(outbound.value(QStringLiteral("protocol")).toString(), transport);
+        return qxray::components::latency::IsDirectLatencyTestSupported(outbound.value(QStringLiteral("protocol")).toString(), transport);
     }
 
-    bool QvConfigHandler::p_TryQueueProxyLatencyTest(const ConnectionId &id)
+    bool QvConfigHandler::p_TryQueueProxyLatencyTest(const ConnectionId &id, qxrayLatencyTestingMethod method)
     {
         if (!IsValidId(id) || proxyLatencyTesters.isEmpty() || !IsXrayCore(GlobalConfig.kernelConfig.coreType))
             return false;
@@ -225,8 +404,23 @@ namespace Qv2ray::core::handler
             return false;
         auto *selected = *std::min_element(proxyLatencyTesters.begin(), proxyLatencyTesters.end(),
                                            [](const auto *left, const auto *right) { return left->pendingCount() < right->pendingCount(); });
-        if (!selected->enqueue(idString, fullConfig))
+        const int samples = qBound(1, GlobalConfig.networkConfig.latencyTestCount, 10);
+        const int timeoutMs = qBound(1000, GlobalConfig.networkConfig.latencyTestTimeoutMs, 60000);
+        QString url = GlobalConfig.networkConfig.latencyRealPingTestURL.trimmed();
+        if (url.isEmpty())
+            url = QStringLiteral("https://www.gstatic.com/generate_204");
+        QString transport;
+        const auto outbounds = connectionRootCache.value(id).value(QStringLiteral("outbounds")).toArray();
+        if (!outbounds.isEmpty())
+        {
+            const auto outbound = outbounds.first().toObject();
+            transport = outbound.value(QStringLiteral("streamSettings")).toObject().value(QStringLiteral("network")).toString();
+            if (transport.isEmpty())
+                transport = outbound.value(QStringLiteral("protocol")).toString();
+        }
+        if (!selected->enqueue(idString, fullConfig, LatencyMethodName(method), samples, timeoutMs, url, transport))
             return false;
+        latencyStartedAt[id] = QDateTime::currentMSecsSinceEpoch();
         emit OnLatencyTestStarted(id);
         return true;
     }
@@ -235,6 +429,9 @@ namespace Qv2ray::core::handler
     {
         CheckValidId(id, nothing);
         connections[id].latency = LATENCY_TEST_VALUE_UNSUPPORTED;
+        connections[id].latencyReportJson.clear();
+        lastLatencyReports.remove(id);
+        latencyStartedAt.remove(id);
         emit OnLatencyTestFinished(id, static_cast<int>(LATENCY_TEST_VALUE_UNSUPPORTED));
     }
 
@@ -320,7 +517,7 @@ namespace Qv2ray::core::handler
             LOG("Fully removing a connection from cache.");
             connectionRootCache.remove(id);
             //
-            QFile connectionFile(QV2RAY_CONNECTIONS_DIR + id.toString() + QV2RAY_CONFIG_FILE_EXTENSION);
+            QFile connectionFile(qxray_CONNECTIONS_DIR + id.toString() + qxray_CONFIG_FILE_EXTENSION);
             if (connectionFile.exists())
             {
                 if (!connectionFile.remove())
@@ -382,6 +579,12 @@ namespace Qv2ray::core::handler
     const std::optional<QString> QvConfigHandler::DeleteGroup(const GroupId &id)
     {
         CheckValidId(id, tr("Group does not exist"));
+        // The default group is the destination used when other groups are
+        // removed, so deleting it would orphan or delete every connection.
+        // Keep it in place and report that deletion is rejected instead of
+        // migrating its entries onto itself.
+        if (id == DefaultGroupId)
+            return tr("The default group cannot be deleted.");
         // Copy construct
         auto list = groups[id].connections;
         for (const auto &conn : list)
@@ -394,10 +597,6 @@ namespace Qv2ray::core::handler
         groups.remove(id);
         SaveConnectionConfig();
         emit OnGroupDeleted(id, list);
-        if (id == DefaultGroupId)
-        {
-            groups[id].displayName = tr("Default Group");
-        }
         return {};
     }
 
@@ -446,8 +645,12 @@ namespace Qv2ray::core::handler
         // of them, so shutdown does not wait for unrelated probes in sequence.
         for (auto *tester : proxyLatencyTesters)
             tester->stop();
+        if (bandwidthTester)
+            bandwidthTester->stop();
         qDeleteAll(proxyLatencyTesters);
         proxyLatencyTesters.clear();
+        delete bandwidthTester;
+        bandwidthTester = nullptr;
         delete kernelHandler;
         SaveConnectionConfig();
     }
@@ -461,27 +664,87 @@ namespace Qv2ray::core::handler
     void QvConfigHandler::p_OnLatencyDataArrived(const ConnectionId &id, const LatencyTestResult &result)
     {
         CheckValidId(id, nothing);
+        auto report = result.report;
+        if (report.timestampMs <= 0)
+        {
+            report.timestampMs = QDateTime::currentMSecsSinceEpoch();
+            report.method = LatencyMethodName(result.method);
+            report.scope = QStringLiteral("direct");
+            report.total = result.totalCount;
+            report.avg = result.avg >= 0 ? static_cast<int>(result.avg) : -1;
+            report.errorMessage = result.errorMessage;
+        }
+        if (report.timestampMs < latencyStartedAt.value(id, 0))
+        {
+            DEBUG("Ignoring stale direct latency result for " + id.toString());
+            return;
+        }
+        if (report.total == 0 && !report.samples.isEmpty())
+            qxray::components::latency::LatencyReport::Finalize(report);
+        if (report.localMtu <= 0 && report.total > 0)
+            report.localMtu = qxray::components::latency::NetworkDiagnostics::detectLocalMtu();
+        if (report.total > 0)
+        {
+            connections[id].latencyReportJson = JsonToString(report.toJson());
+            p_AppendLatencyHistory(id, report);
+            lastLatencyReports.insert(id, report);
+            emit OnLatencyReportAvailable(id, report);
+        }
         connections[id].latency = result.avg;
         emit OnLatencyTestFinished(id, result.avg);
     }
 
-    void QvConfigHandler::p_OnProxyLatencyResult(const QString &id, int latency)
+    void QvConfigHandler::p_OnProxyLatencyReport(const QString &id, const qxray::components::latency::LatencyReport &report)
     {
         for (auto *tester : proxyLatencyTesters)
             tester->forget(id);
         const ConnectionId connectionId{ id };
         if (!IsValidId(connectionId))
             return;
+        if (report.timestampMs > 0 && report.timestampMs < latencyStartedAt.value(connectionId, 0))
+        {
+            DEBUG("Ignoring stale proxy latency report for " + id);
+            return;
+        }
+        auto stored = report;
+        if (stored.total == 0 && !stored.samples.isEmpty())
+            qxray::components::latency::LatencyReport::Finalize(stored);
+        const int latency = stored.avg >= 0 ? stored.avg : static_cast<int>(LATENCY_TEST_VALUE_ERROR);
+        if (stored.total > 0)
+        {
+            connections[connectionId].latencyReportJson = JsonToString(stored.toJson());
+            p_AppendLatencyHistory(connectionId, stored);
+            lastLatencyReports.insert(connectionId, stored);
+            emit OnLatencyReportAvailable(connectionId, stored);
+        }
         connections[connectionId].latency = latency;
         DEBUG("End-to-end latency for " + id + ": " + QString::number(latency));
         emit OnLatencyTestFinished(connectionId, latency);
+    }
+
+    void QvConfigHandler::p_OnBandwidthReport(const QString &id, const qxray::components::latency::BandwidthReport &report)
+    {
+        const ConnectionId connectionId{ id };
+        if (!IsValidId(connectionId))
+            return;
+        if (report.timestampMs > 0 && report.timestampMs < bandwidthStartedAt.value(connectionId, 0))
+        {
+            DEBUG("Ignoring stale bandwidth report for " + id);
+            return;
+        }
+        connections[connectionId].bandwidthReportJson = JsonToString(report.toJson());
+        lastBandwidthReports.insert(connectionId, report);
+        DEBUG("Bandwidth test for " + id + ": " + report.summaryText());
+        // Deliberately isolated from latency state: do not update latency,
+        // latencyReportJson/history, or emit latency signals here.
+        emit OnBandwidthTestFinished(connectionId, report);
     }
 
     bool QvConfigHandler::UpdateConnection(const ConnectionId &id, const CONFIGROOT &root, bool skipRestart)
     {
         CheckValidId(id, false);
         //
-        auto path = QV2RAY_CONNECTIONS_DIR + id.toString() + QV2RAY_CONFIG_FILE_EXTENSION;
+        auto path = qxray_CONNECTIONS_DIR + id.toString() + qxray_CONFIG_FILE_EXTENSION;
         auto content = JsonToString(root);
         bool result = StringToFileSensitive(content, path);
         //
@@ -603,11 +866,26 @@ namespace Qv2ray::core::handler
         const auto userAgent = groups[id].subscriptionOption.type.compare(QStringLiteral("clash"), Qt::CaseInsensitive) == 0
                                    ? QStringLiteral("ClashMeta/1.18.0")
                                    : QString();
+        const QPointer<QvConfigHandler> self(this);
         NetworkRequestHelper::AsyncHttpGetResponse(
             groups[id].subscriptionOption.address,
-            [this, id](const HttpResponse &response) {
-                p_CHUpdateSubscription(id, response.body, response.subscriptionEncrypted);
-                emit OnSubscriptionAsyncUpdateFinished(id);
+            [self, id](const HttpResponse &response) {
+                if (!self)
+                    return;
+                // Deliver back to the handler's own thread and keep the
+                // handler alive across the network callback: the request may
+                // outlive QvConfigHandler, and its dialogs must only run on
+                // the handler/UI thread.
+                QMetaObject::invokeMethod(
+                    self.data(),
+                    [self, id, response]() {
+                        if (!self)
+                            return;
+                        if (!self->p_CHUpdateSubscription(id, response.body, response.subscriptionEncrypted))
+                            LOG("Subscription update did not complete for group: " + id.toString());
+                        emit self->OnSubscriptionAsyncUpdateFinished(id);
+                    },
+                    Qt::QueuedConnection);
             },
             NetworkRequestHelper::DEFAULT_MAX_RESPONSE_BYTES, NetworkRequestHelper::DEFAULT_TRANSFER_TIMEOUT_MS, userAgent);
     }
@@ -635,7 +913,7 @@ namespace Qv2ray::core::handler
 
         if (!savedKey.isEmpty())
         {
-            auto result = Qv2ray::common::crypto::DecryptSubscription(encryptedData, savedKey);
+            auto result = qxray::common::crypto::DecryptSubscription(encryptedData, savedKey);
             if (result.success)
             {
                 plaintext = std::move(result.plaintext);
@@ -664,7 +942,7 @@ namespace Qv2ray::core::handler
                 continue;
             }
 
-            auto result = Qv2ray::common::crypto::DecryptSubscription(encryptedData, candidate);
+            auto result = qxray::common::crypto::DecryptSubscription(encryptedData, candidate);
             if (result.success)
             {
                 plaintext = std::move(result.plaintext);
@@ -691,7 +969,7 @@ namespace Qv2ray::core::handler
         CheckValidId(id, false);
         //
         // ====================================================================================== Begin reading subscription
-        std::shared_ptr<Qv2rayPlugin::LegacySubscriptionDecoder> decoder;
+        std::shared_ptr<qxrayPlugin::LegacySubscriptionDecoder> decoder;
 
         {
             const auto type = groups[id].subscriptionOption.type;
@@ -701,7 +979,7 @@ namespace Qv2ray::core::handler
                 if (pluginInfo->hasComponent(COMPONENT_SUBSCRIPTION_ADAPTER))
                 {
                     const auto adapterInterface = pluginInfo->pluginInterface->SubscriptionAdapter();
-                    const auto legacyProvider = std::dynamic_pointer_cast<Qv2rayPlugin::LegacySubscriptionDecoderProvider>(adapterInterface);
+                    const auto legacyProvider = std::dynamic_pointer_cast<qxrayPlugin::LegacySubscriptionDecoderProvider>(adapterInterface);
                     if (!legacyProvider)
                         continue;
                     for (const auto &providerInfo : adapterInterface->GetInfo())
@@ -733,6 +1011,7 @@ namespace Qv2ray::core::handler
         }
         const auto result = decoder->DecodeData(resolvedData);
         QList<std::pair<QString, CONFIGROOT>> _newConnections;
+        bool hasErrorOccured = false;
 
         for (const auto &[name, json] : result.connections)
         {
@@ -746,7 +1025,10 @@ namespace Qv2ray::core::handler
             QString __groupName = groupName;
             const auto connectionConfigMap = ConvertConfigFromString(link.trimmed(), &_alias, &errMessage, &__groupName);
             if (!errMessage.isEmpty())
+            {
                 LOG("Error: ", errMessage);
+                hasErrorOccured = true;
+            }
             _newConnections << connectionConfigMap;
         }
 
@@ -780,7 +1062,6 @@ namespace Qv2ray::core::handler
         }
         // ====================================================================================== End Connection Data Storage
         //
-        bool hasErrorOccured = false;
         // Copy construct here.
         auto originalConnectionIdList = groups[id].connections;
         groups[id].connections.clear();
@@ -868,7 +1149,11 @@ namespace Qv2ray::core::handler
                 LOG("Reused connection id from name: " + _alias);
                 const auto _conn = nameMap.take(_alias);
                 groups[id].connections << _conn;
-                UpdateConnection(_conn, config.second, true);
+                if (!UpdateConnection(_conn, config.second, true))
+                {
+                    hasErrorOccured = true;
+                    LOG("Failed to save connection configuration: " + _conn.toString());
+                }
                 // Remove Connection Id from the list.
                 originalConnectionIdList.removeAll(_conn);
                 typeMap.remove(typeMap.key(_conn));
@@ -879,8 +1164,16 @@ namespace Qv2ray::core::handler
                 const auto _conn = typeMap.take(outboundData);
                 groups[id].connections << _conn;
                 // Update Connection Properties
-                UpdateConnection(_conn, config.second, true);
-                RenameConnection(_conn, _alias);
+                if (!UpdateConnection(_conn, config.second, true))
+                {
+                    hasErrorOccured = true;
+                    LOG("Failed to save connection configuration: " + _conn.toString());
+                }
+                if (const auto renameError = RenameConnection(_conn, _alias))
+                {
+                    hasErrorOccured = true;
+                    LOG("Failed to rename connection " + _conn.toString() + ": " + *renameError);
+                }
                 // Remove Connection Id from the list.
                 originalConnectionIdList.removeAll(_conn);
                 nameMap.remove(nameMap.key(_conn));
@@ -889,7 +1182,13 @@ namespace Qv2ray::core::handler
             {
                 // New connection id is required since nothing matched found...
                 LOG("Generated new connection id for connection: " + _alias);
-                CreateConnection(config.second, _alias, id, true);
+                const auto created = CreateConnection(config.second, _alias, id, true);
+                const auto connectionFile = qxray_CONNECTIONS_DIR + created.connectionId.toString() + qxray_CONFIG_FILE_EXTENSION;
+                if (!QFile::exists(connectionFile))
+                {
+                    hasErrorOccured = true;
+                    LOG("Failed to save connection configuration: " + created.connectionId.toString());
+                }
             }
             // ====================================================================================== End guessing new ConnectionId
         }
@@ -908,7 +1207,11 @@ namespace Qv2ray::core::handler
                 for (const auto &conn : originalConnectionIdList)
                 {
                     LOG("Removing connections not in the new subscription: " + conn.toString());
-                    RemoveConnectionFromGroup(conn, id);
+                    if (!RemoveConnectionFromGroup(conn, id))
+                    {
+                        hasErrorOccured = true;
+                        LOG("Failed to remove connection from group: " + conn.toString());
+                    }
                 }
             }
         }
@@ -917,7 +1220,7 @@ namespace Qv2ray::core::handler
         groups[id].lastUpdatedDate = system_clock::to_time_t(system_clock::now());
         // Persist the key together with the complete group and connection metadata.
         SaveConnectionConfig();
-        return hasErrorOccured;
+        return !hasErrorOccured;
     }
 
     void QvConfigHandler::p_OnStatsDataArrived(const ConnectionGroupPair &id, const QMap<StatisticsType, QvStatsSpeed> &data)
@@ -961,7 +1264,7 @@ namespace Qv2ray::core::handler
         return { newId, groupId };
     }
 
-} // namespace Qv2ray::core::handler
+} // namespace qxray::core::handler
 
 #undef CheckIdExistance
 #undef CheckGroupExistanceEx

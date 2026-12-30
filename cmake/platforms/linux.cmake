@@ -1,19 +1,19 @@
-install(TARGETS qv2ray RUNTIME DESTINATION bin)
-install(FILES ${CMAKE_SOURCE_DIR}/assets/qv2ray.metainfo.xml
+install(TARGETS qxray RUNTIME DESTINATION bin)
+install(FILES ${CMAKE_SOURCE_DIR}/assets/qxray.metainfo.xml
     DESTINATION share/metainfo
-    RENAME com.github.Qv2ray.metainfo.xml)
-install(FILES ${CMAKE_SOURCE_DIR}/assets/qv2ray.desktop DESTINATION share/applications)
-install(FILES ${CMAKE_SOURCE_DIR}/assets/icons/qv2ray.svg DESTINATION share/icons/hicolor/scalable/apps)
+    RENAME com.github.qxray.metainfo.xml)
+install(FILES ${CMAKE_SOURCE_DIR}/assets/qxray.desktop DESTINATION share/applications)
+install(FILES ${CMAKE_SOURCE_DIR}/assets/icons/qxray.svg DESTINATION share/icons/hicolor/scalable/apps)
 
-set(QV2RAY_ICON_DIMENSIONS 16 22 32 48 64 128 256 512 1024)
+set(qxray_ICON_DIMENSIONS 16 22 32 48 64 128 256 512 1024)
 
-foreach(d ${QV2RAY_ICON_DIMENSIONS})
-    install(FILES assets/icons/qv2ray.${d}.png
+foreach(d ${qxray_ICON_DIMENSIONS})
+    install(FILES assets/icons/qxray.${d}.png
         DESTINATION share/icons/hicolor/${d}x${d}/apps
-        RENAME qv2ray.png)
+        RENAME qxray.png)
 endforeach(d)
 
-if(NOT QV2RAY_EMBED_TRANSLATIONS)
-    install(FILES ${QV2RAY_QM_FILES}
-        DESTINATION share/qv2ray/lang)
+if(NOT qxray_EMBED_TRANSLATIONS)
+    install(FILES ${qxray_QM_FILES}
+        DESTINATION share/qxray/lang)
 endif()

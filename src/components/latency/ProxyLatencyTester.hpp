@@ -1,18 +1,27 @@
 #pragma once
+#include "LatencyReport.hpp"
+
+#include <QHash>
 #include <QJsonObject>
 #include <QMutex>
 #include <QQueue>
 #include <QSet>
+#include <QString>
 #include <QThread>
 #include <QWaitCondition>
 #include <atomic>
 
-namespace Qv2ray::components::latency
+namespace qxray::components::latency
 {
-    // Measures the end-to-end HTTP latency of a UDP/QUIC outbound (Hysteria).
-    // Each probe launches an isolated Xray instance on an ephemeral loopback
-    // SOCKS port, sends a real request through the outbound, then tears it down.
-    // The regular latency thread only understands TCP/ICMP and cannot do this.
+    // End-to-end HTTP latency probe that runs through a real Xray core with
+    // forced routing to each target outbound. All protocols (TCP, TLS, QUIC/
+    // Hysteria/...) take the same path, so UDP-based protocols are no longer
+    // inferred from unrelated measurements of their server address.
+    //
+    // Requests arriving together are batched into a single temporary core with
+    // one SOCKS inbound per target. Requests for one target are measured
+    // sequentially (cold + warm samples); different targets in a batch are
+    // measured concurrently.
     class ProxyLatencyTester : public QThread
     {
         Q_OBJECT
@@ -22,8 +31,12 @@ namespace Qv2ray::components::latency
 
         // Returns false if this connection already has a queued probe.
         bool enqueue(const QString &id, const QJsonObject &preparedConfig);
+        bool enqueue(const QString &id, const QJsonObject &preparedConfig, const QString &method, int samples, int timeoutMs = -1,
+                     const QString &url = {}, const QString &transport = {});
         bool isPending(const QString &id) const;
         int pendingCount() const;
+        // Any generated config with at least one outbound can be probed. Kept
+        // for API compatibility with older callers/tests.
         bool isCandidateConfig(const QJsonObject &preparedConfig) const;
         void forget(const QString &id);
         void stop();
@@ -32,8 +45,13 @@ namespace Qv2ray::components::latency
             return stopRequested.load();
         }
 
+        static constexpr int kDefaultSamples = 3;
+        static constexpr int kCoalesceWindowMs = 120;
+
       signals:
+        // Legacy signal retained so older consumers keep compiling.
         void resultReady(const QString &id, int latency);
+        void reportReady(const QString &id, qxray::components::latency::LatencyReport report);
 
       protected:
         void run() override;
@@ -43,16 +61,34 @@ namespace Qv2ray::components::latency
         {
             QString id;
             QJsonObject config;
+            QString method;
+            QString url;
+            QString transport;
+            int samples = kDefaultSamples;
+            int timeoutMs = 8000;
+            quint64 generation = 0;
         };
-        int probe(const Request &request);
-        static size_t discardResponse(char *data, size_t size, size_t nmemb, void *userdata);
+        using Batch = QList<Request>;
+        struct TargetPort
+        {
+            int port = 0;
+            QString tag;
+        };
+
+        bool reservePorts(const Batch &requests, QList<TargetPort> &ports, QString *error);
+        QList<LatencyReport> probeBatch(const Batch &requests, const QList<TargetPort> &ports, bool *buildFailed = nullptr);
+        LatencyReport measureTarget(const Request &request, const TargetPort &port);
+        void emitFinished(const Request &request, const LatencyReport &report);
+        static LatencyReport failedReport(const Request &request, const QString &errorClass, const QString &message);
 
         int timeoutMs;
         std::atomic_bool stopRequested{ false };
         mutable QMutex queueMutex;
         QWaitCondition wake;
         QQueue<Request> queue;
+        QHash<QString, quint64> activeGenerations;
+        quint64 nextGeneration = 0;
         // Only accessed by the main thread.
         QSet<QString> pending;
     };
-} // namespace Qv2ray::components::latency
+} // namespace qxray::components::latency

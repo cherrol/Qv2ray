@@ -7,7 +7,7 @@
 #include <QString>
 #include <QtCore>
 
-namespace Qv2ray::base
+namespace qxray::base
 {
     template<typename T>
     class IDType
@@ -94,15 +94,15 @@ namespace Qv2ray::base
     constexpr unsigned int LATENCY_TEST_VALUE_UNSUPPORTED = LATENCY_TEST_VALUE_ERROR - 2;
     using namespace std::chrono;
 
-    struct __Qv2rayConfigObjectBase
+    struct __qxrayConfigObjectBase
     {
         QString displayName;
         qint64 creationDate = system_clock::to_time_t(system_clock::now());
         qint64 lastUpdatedDate = system_clock::to_time_t(system_clock::now());
-        JSONSTRUCT_REGISTER(__Qv2rayConfigObjectBase, F(displayName, creationDate, lastUpdatedDate))
+        JSONSTRUCT_REGISTER(__qxrayConfigObjectBase, F(displayName, creationDate, lastUpdatedDate))
     };
 
-    struct GroupRoutingConfig : __Qv2rayConfigObjectBase
+    struct GroupRoutingConfig : __qxrayConfigObjectBase
     {
         bool overrideDNS = false;
         config::QvConfig_DNS dnsConfig;
@@ -153,15 +153,15 @@ namespace Qv2ray::base
                             F(IncludeRelation, ExcludeRelation, IncludeKeywords, ExcludeKeywords))
     };
 
-    struct GroupObject : __Qv2rayConfigObjectBase
+    struct GroupObject : __qxrayConfigObjectBase
     {
         bool isSubscription = false;
         QList<ConnectionId> connections;
         GroupRoutingId routeConfigId;
         SubscriptionConfigObject subscriptionOption;
-        GroupObject() : __Qv2rayConfigObjectBase(){};
+        GroupObject() : __qxrayConfigObjectBase(){};
         JSONSTRUCT_COMPARE(GroupObject, isSubscription, connections, routeConfigId, subscriptionOption)
-        JSONSTRUCT_REGISTER(GroupObject, F(connections, isSubscription, routeConfigId, subscriptionOption), B(__Qv2rayConfigObjectBase))
+        JSONSTRUCT_REGISTER(GroupObject, F(connections, isSubscription, routeConfigId, subscriptionOption), B(__qxrayConfigObjectBase))
     };
 
     enum StatisticsType
@@ -229,16 +229,21 @@ namespace Qv2ray::base
         QList<ConnectionStatsEntryObject> entries;
     };
 
-    struct ConnectionObject : __Qv2rayConfigObjectBase
+    struct ConnectionObject : __qxrayConfigObjectBase
     {
         qint64 lastConnected;
         qint64 latency = LATENCY_TEST_VALUE_NODATA;
+        QString latencyReportJson;
+        QString latencyHistoryJson;
+        QString bandwidthReportJson;
         ConnectionImportSource importSource = IMPORT_SOURCE_MANUAL;
         ConnectionStatsObject stats;
         //
         int __qvConnectionRefCount = 0;
-        JSONSTRUCT_COMPARE(ConnectionObject, lastConnected, latency, importSource, stats, displayName, creationDate, lastUpdatedDate)
-        JSONSTRUCT_REGISTER(ConnectionObject, F(lastConnected, latency, importSource, stats), B(__Qv2rayConfigObjectBase))
+        JSONSTRUCT_COMPARE(ConnectionObject, lastConnected, latency, latencyReportJson, latencyHistoryJson, bandwidthReportJson, importSource, stats, displayName, creationDate,
+                           lastUpdatedDate)
+        JSONSTRUCT_REGISTER(ConnectionObject, F(lastConnected, latency, latencyReportJson, latencyHistoryJson, bandwidthReportJson, importSource, stats),
+                            B(__qxrayConfigObjectBase))
     };
 
     struct ProtocolSettingsInfoObject
@@ -260,13 +265,13 @@ namespace Qv2ray::base
     {
         return ::qHash(key.toString());
     }
-    inline size_t qHash(const Qv2ray::base::ConnectionGroupPair &pair)
+    inline size_t qHash(const qxray::base::ConnectionGroupPair &pair)
     {
         return ::qHash(pair.connectionId.toString() + pair.groupId.toString());
     }
-} // namespace Qv2ray::base
+} // namespace qxray::base
 
-using namespace Qv2ray::base;
+using namespace qxray::base;
 Q_DECLARE_METATYPE(ConnectionGroupPair)
 Q_DECLARE_METATYPE(ConnectionId)
 Q_DECLARE_METATYPE(GroupId)

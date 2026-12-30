@@ -5,14 +5,14 @@
 #include <QObject>
 #include <QtPlugin>
 
-using namespace Qv2rayPlugin;
+using namespace qxrayPlugin;
 
 class InternalSubscriptionSupportPlugin
     : public QObject
-    , public Qv2rayPlugin::Qv2rayInterface<InternalSubscriptionSupportPlugin>
+    , public qxrayPlugin::qxrayInterface<InternalSubscriptionSupportPlugin>
 {
     Q_OBJECT
-    QV2RAY_PLUGIN(InternalSubscriptionSupportPlugin)
+    qxray_PLUGIN(InternalSubscriptionSupportPlugin)
   public:
     const QvPluginMetadata GetMetadata() const override;
     bool InitializePlugin() override;

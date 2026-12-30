@@ -1,8 +1,10 @@
 #pragma once
 
-#include "base/Qv2rayBase.hpp"
+#include "base/qxrayBase.hpp"
 
-namespace Qv2ray::core::handler
+#include <QTimer>
+
+namespace qxray::core::handler
 {
     class RouteHandler : public QObject
     {
@@ -14,11 +16,17 @@ namespace Qv2ray::core::handler
         //
         std::tuple<bool, QvConfig_DNS, QvConfig_FakeDNS> GetDNSSettings(const GroupRoutingId &id) const
         {
-            return { configs[id].overrideDNS, configs[id].dnsConfig, configs[id].fakeDNSConfig };
+            const auto it = configs.constFind(id);
+            if (it == configs.constEnd())
+                return { false, QvConfig_DNS{}, QvConfig_FakeDNS{} };
+            return { it->overrideDNS, it->dnsConfig, it->fakeDNSConfig };
         }
         std::pair<bool, QvConfig_Route> GetAdvancedRoutingSettings(const GroupRoutingId &id) const
         {
-            return { configs[id].overrideRoute, configs[id].routeConfig };
+            const auto it = configs.constFind(id);
+            if (it == configs.constEnd())
+                return { false, QvConfig_Route{} };
+            return { it->overrideRoute, it->routeConfig };
         }
         //
         bool SetDNSSettings(const GroupRoutingId &id, bool overrideGlobal, const QvConfig_DNS &dns, const QvConfig_FakeDNS &fakeDNS);
@@ -33,7 +41,13 @@ namespace Qv2ray::core::handler
         bool ExpandChainedOutbounds(CONFIGROOT &) const;
 
       private:
+        bool IsValidRoutingId(const GroupRoutingId &id) const;
+        void ScheduleRouteSave();
+
+      private:
         QHash<GroupRoutingId, GroupRoutingConfig> configs;
+        QTimer *saveTimer = nullptr;
+        mutable bool routeConfigDirty = false;
     };
-    inline ::Qv2ray::core::handler::RouteHandler *RouteManager = nullptr;
-} // namespace Qv2ray::core::handler
+    inline ::qxray::core::handler::RouteHandler *RouteManager = nullptr;
+} // namespace qxray::core::handler

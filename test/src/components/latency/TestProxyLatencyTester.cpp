@@ -6,7 +6,7 @@
 #define CATCH_CONFIG_MAIN
 #include "catch.hpp"
 
-using Qv2ray::components::latency::ProxyLatencyTester;
+using qxray::components::latency::ProxyLatencyTester;
 
 namespace
 {
@@ -23,14 +23,16 @@ namespace
     }
 } // namespace
 
-TEST_CASE("Only Hysteria outbounds are routed to the isolated end-to-end probe", "[ProxyLatencyTester]")
+TEST_CASE("Every outbound config with an outbound is eligible for the isolated end-to-end probe", "[ProxyLatencyTester]")
 {
     ProxyLatencyTester tester;
     CHECK(tester.isCandidateConfig(outboundConfig("hysteria", "hysteria")));
     CHECK(tester.isCandidateConfig(outboundConfig("Hysteria", "tcp")));
     CHECK(tester.isCandidateConfig(outboundConfig("vless", "hysteria")));
-    CHECK_FALSE(tester.isCandidateConfig(outboundConfig("vless", "xhttp")));
-    CHECK_FALSE(tester.isCandidateConfig(outboundConfig("shadowsocks", "tcp")));
+    CHECK(tester.isCandidateConfig(outboundConfig("vless", "xhttp")));
+    CHECK(tester.isCandidateConfig(outboundConfig("vmess", "tcp")));
+    CHECK(tester.isCandidateConfig(outboundConfig("shadowsocks", "tcp")));
+    CHECK(tester.isCandidateConfig(outboundConfig("trojan", "ws")));
     CHECK_FALSE(tester.isCandidateConfig(QJsonObject{}));
     CHECK_FALSE(tester.isCandidateConfig(QJsonObject{ { "outbounds", QJsonArray{} } }));
 }

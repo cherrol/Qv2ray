@@ -9,7 +9,7 @@
 
 #define QV_MODULE_NAME "HysteriaImporter"
 
-namespace Qv2ray::core::connection
+namespace qxray::core::connection
 {
     namespace
     {
@@ -339,4 +339,4 @@ namespace Qv2ray::core::connection
             return url.toString(QUrl::FullyEncoded);
         }
     } // namespace serialization::hysteria
-} // namespace Qv2ray::core::connection
+} // namespace qxray::core::connection

@@ -6,7 +6,7 @@
 
 #include <memory>
 
-namespace Qv2ray::components::plugins
+namespace qxray::components::plugins
 {
     struct QvPluginInfo;
 }
@@ -49,7 +49,7 @@ class PluginManageWindow
   private:
     void updateColorScheme() override{};
 
-    std::unique_ptr<Qv2rayPlugin::Gui::PluginSettingsWidget> currentSettingsWidget;
-    Qv2ray::components::plugins::QvPluginInfo *currentPluginInfo;
+    std::unique_ptr<qxrayPlugin::Gui::PluginSettingsWidget> currentSettingsWidget;
+    qxray::components::plugins::QvPluginInfo *currentPluginInfo;
     bool isLoading = true;
 };

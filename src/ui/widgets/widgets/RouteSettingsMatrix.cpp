@@ -35,6 +35,20 @@ RouteSettingsMatrixWidget::RouteSettingsMatrixWidget(const QString &assetsDirPat
     directIPLayout->addWidget(directIPTxt, 0, 0);
     proxyIPLayout->addWidget(proxyIPTxt, 0, 0);
     blockIPLayout->addWidget(blockIPTxt, 0, 0);
+    //
+    // Track every user edit so callers can persist route settings without
+    // waiting for the whole dialog to be accepted.
+    connect(domainStrategyCombo, &QComboBox::currentTextChanged, this, [this](const QString &) { this->MarkDirty(); });
+    connect(domainMatcherCombo, &QComboBox::currentTextChanged, this, [this](const QString &) { this->MarkDirty(); });
+    const auto connectTextEdit = [this](QPlainTextEdit *edit) {
+        connect(edit, &QPlainTextEdit::textChanged, this, [this] { this->MarkDirty(); });
+    };
+    connectTextEdit(directDomainTxt);
+    connectTextEdit(proxyDomainTxt);
+    connectTextEdit(blockDomainTxt);
+    connectTextEdit(directIPTxt);
+    connectTextEdit(blockIPTxt);
+    connectTextEdit(proxyIPTxt);
 }
 
 /**
@@ -53,12 +67,18 @@ QAction *RouteSettingsMatrixWidget::schemeToAction(const QString &name, const Qv
 {
     QAction *action = new QAction(this);
     action->setText(name);
-    connect(action, &QAction::triggered, [this, &scheme] { this->SetRouteConfig(scheme); });
+    // Capture the scheme by value: the previous reference capture dangled if
+    // the caller passed a temporary.
+    connect(action, &QAction::triggered, this, [this, scheme] {
+        this->SetRouteConfig(scheme);
+        this->MarkDirty();
+    });
     return action;
 }
 
 void RouteSettingsMatrixWidget::SetRouteConfig(const QvConfig_Route &conf)
 {
+    updating = true;
     domainStrategyCombo->setCurrentText(conf.domainStrategy);
     domainMatcherCombo->setCurrentIndex(conf.domainMatcher == "mph" ? 1 : 0);
     //
@@ -69,6 +89,16 @@ void RouteSettingsMatrixWidget::SetRouteConfig(const QvConfig_Route &conf)
     blockIPTxt->setPlainText(conf.ips.block.join(NEWLINE));
     directIPTxt->setPlainText(conf.ips.direct.join(NEWLINE));
     proxyIPTxt->setPlainText(conf.ips.proxy.join(NEWLINE));
+    updating = false;
+    dirty = false;
+}
+
+void RouteSettingsMatrixWidget::MarkDirty()
+{
+    if (updating)
+        return;
+    dirty = true;
+    emit routeConfigChanged();
 }
 
 QvConfig_Route RouteSettingsMatrixWidget::GetRouteConfig() const
@@ -109,7 +139,7 @@ void RouteSettingsMatrixWidget::on_importSchemeBtn_clicked()
         // read the file and parse back to struct.
         // if error occurred on parsing, an exception will be thrown.
         auto content = StringFromFile(*filePath);
-        auto scheme = Qv2rayRouteScheme::fromJson(JsonFromString(content));
+        auto scheme = qxrayRouteScheme::fromJson(JsonFromString(content));
 
         // show the information of this scheme to user,
         // and ask user if he/she wants to import and apply this.
@@ -122,6 +152,7 @@ void RouteSettingsMatrixWidget::on_importSchemeBtn_clicked()
 
         // write the scheme onto the window
         this->SetRouteConfig(static_cast<QvConfig_Route>(scheme));
+        this->MarkDirty();
 
         // done
         LOG("Imported route config: " + scheme.name + " by: " + scheme.author);
@@ -170,7 +201,7 @@ void RouteSettingsMatrixWidget::on_exportSchemeBtn_clicked()
             return;
 
         // construct the data structure
-        Qv2rayRouteScheme scheme;
+        qxrayRouteScheme scheme;
         scheme.name = schemeName;
         scheme.author = schemeAuthor;
         scheme.description = schemeDescription;

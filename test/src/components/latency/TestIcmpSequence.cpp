@@ -6,7 +6,7 @@
 #ifdef Q_OS_UNIX
 #include "src/components/latency/unix/ICMPPing.hpp"
 
-using namespace Qv2ray::components::latency::icmping;
+using namespace qxray::components::latency::icmping;
 
 SCENARIO("ICMP echo reply sequences are validated before indexing samples", "[IcmpSequence]")
 {

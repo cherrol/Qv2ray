@@ -9,7 +9,7 @@
 
 Q_DECLARE_METATYPE(std::chrono::system_clock::time_point)
 
-namespace Qv2rayPlugin::Subscription
+namespace qxrayPlugin::Subscription
 {
     enum SubscriptionResultFields
     {
@@ -95,4 +95,4 @@ namespace Qv2rayPlugin::Subscription
         virtual QList<SubscriptionProviderInfo> GetInfo() const = 0;
         virtual ~IPluginSubscriptionInterface() {};
     };
-} // namespace Qv2rayPlugin::Subscription
+} // namespace qxrayPlugin::Subscription

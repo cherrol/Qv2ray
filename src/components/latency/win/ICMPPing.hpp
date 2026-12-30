@@ -6,8 +6,9 @@
 #include "../DNSBase.hpp"
 
 #include <memory>
+#include <vector>
 
-namespace Qv2ray::components::latency::icmping
+namespace qxray::components::latency::icmping
 {
     class ICMPPing : public DNSBase<ICMPPing>
     {
@@ -21,14 +22,18 @@ namespace Qv2ray::components::latency::icmping
         bool notifyTestHost(LatencyTestHost *testHost, const ConnectionId &id);
 
       private:
+        struct Probe;
         void ping() override;
 
       private:
         void pingImpl();
+        void pollProbes();
+        void finishProbe(const std::shared_ptr<Probe> &probe, bool ok, long rttMicros, const QString &message);
 
       private:
         uint64_t timeout = DEFAULT_TIMEOUT;
         std::shared_ptr<uvw::timer_handle> waitHandleTimer;
+        std::vector<std::shared_ptr<Probe>> probes;
     };
-} // namespace Qv2ray::components::latency::icmping
+} // namespace qxray::components::latency::icmping
 #endif

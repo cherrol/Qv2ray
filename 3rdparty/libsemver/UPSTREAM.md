@@ -7,7 +7,7 @@ The upstream source files are `src/libsemver/c++/version.{hpp,cpp}` and the
 adjacent gettext headers. The project is licensed under GPL-3.0-or-later; see
 `COPYING` and the source headers.
 
-Qv2ray compiles the two version files into `qv2ray_baselib` through
+qxray compiles the two version files into `qxray_baselib` through
 `cmake/libsemver.cmake`; it does not run the upstream build system. The
 upstream C bindings and CLI are not vendored.
 

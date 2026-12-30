@@ -102,10 +102,10 @@ TEST_CASE("QJsonIO Set Simple Value")
 
     SECTION("Set Object String")
     {
-        QJsonIO::SetValue(obj, "qv2ray_test", "string");
+        QJsonIO::SetValue(obj, "qxray_test", "string");
         const auto val = QJsonIO::GetValue(obj, "string");
         REQUIRE(val.isString());
-        REQUIRE(val.toString().toStdString() == "qv2ray_test");
+        REQUIRE(val.toString().toStdString() == "qxray_test");
     }
 
     SECTION("Set Object Decimal")
@@ -158,8 +158,8 @@ TEST_CASE("QJsonIO Set Path")
 
     SECTION("Path remove test")
     {
-        auto obj = QJsonObject{ { "qv2ray", "shit" } };
-        QJsonIO::SetValue(obj, QJsonValue(QJsonValue::Undefined), "qv2ray");
+        auto obj = QJsonObject{ { "qxray", "shit" } };
+        QJsonIO::SetValue(obj, QJsonValue(QJsonValue::Undefined), "qxray");
 
         REQUIRE(obj == QJsonObject{});
     }

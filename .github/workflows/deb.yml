@@ -1,4 +1,4 @@
-name: Qv2ray Debian packages
+name: qxray Debian packages
 
 on:
   release:
@@ -102,7 +102,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          lintian --fail-on error --color never ../qv2ray_*.changes | tee lintian.log
+          lintian --fail-on error --color never ../qxray_*.changes | tee lintian.log
       - name: Collect package artifacts
         id: package
         shell: bash
@@ -111,8 +111,8 @@ jobs:
           mkdir -p dist
           # Include the automatically generated -dbgsym package so the copied
           # .changes file is self-contained; only the main .deb is released.
-          cp ../qv2ray*.deb ../qv2ray_*.changes ../qv2ray_*.buildinfo lintian.log dist/
-          deb="$(find dist -maxdepth 1 -name 'qv2ray_*.deb' -print -quit)"
+          cp ../qxray*.deb ../qxray_*.changes ../qxray_*.buildinfo lintian.log dist/
+          deb="$(find dist -maxdepth 1 -name 'qxray_*.deb' -print -quit)"
           test -n "${deb}"
           arch="$(dpkg --print-architecture)"
           echo "deb=${deb}" >> "$GITHUB_OUTPUT"
@@ -123,7 +123,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          asset_name="Qv2ray-${{ steps.get_version.outputs.VERSION }}-Debian-${{ matrix.distro }}-${{ steps.package.outputs.arch }}.deb"
+          asset_name="qxray-${{ steps.get_version.outputs.VERSION }}-Debian-${{ matrix.distro }}-${{ steps.package.outputs.arch }}.deb"
           mkdir -p release-assets
           cp "${{ steps.package.outputs.deb }}" "release-assets/${asset_name}"
           (cd release-assets && sha256sum "${asset_name}" > "${asset_name}.sha256")
@@ -133,7 +133,7 @@ jobs:
       - name: Upload Debian package artifacts
         uses: actions/upload-artifact@v7
         with:
-          name: qv2ray-debian-${{ matrix.distro }}-${{ github.sha }}
+          name: qxray-debian-${{ matrix.distro }}-${{ github.sha }}
           path: dist/
       - name: Upload Debian package to release
         if: github.event_name == 'release'

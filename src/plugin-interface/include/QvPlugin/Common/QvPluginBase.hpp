@@ -9,13 +9,13 @@
 #include <memory>
 #include <utility>
 
-namespace Qv2rayPlugin
+namespace qxrayPlugin
 {
     Q_NAMESPACE
-    constexpr inline auto QV2RAY_PLUGIN_INTERFACE_VERSION = 5;
+    constexpr inline auto qxray_PLUGIN_INTERFACE_VERSION = 5;
 
     ///
-    /// \brief The QV2RAY_PLUGIN_COMPONENT_TYPE enum indicates different capabilities of a plugin
+    /// \brief The qxray_PLUGIN_COMPONENT_TYPE enum indicates different capabilities of a plugin
     ///
     enum PLUGIN_COMPONENT_TYPE
     {
@@ -30,7 +30,7 @@ namespace Qv2rayPlugin
     Q_ENUM_NS(PLUGIN_COMPONENT_TYPE)
 
     ///
-    /// \brief The QV2RAY_PLUGIN_GUI_COMPONENT_TYPE enum indicates different GUI capabilities of a plugin
+    /// \brief The qxray_PLUGIN_GUI_COMPONENT_TYPE enum indicates different GUI capabilities of a plugin
     ///
     enum PLUGIN_GUI_COMPONENT_TYPE
     {
@@ -79,7 +79,7 @@ namespace Qv2rayPlugin
         /// \brief The internal identifier of the plugin.
         ///
         /// \details
-        /// This value is used by Qv2ray to identify different plugins, including storing and
+        /// This value is used by qxray to identify different plugins, including storing and
         /// restoring settings.
         ///
         PluginId InternalID;
@@ -95,7 +95,7 @@ namespace Qv2rayPlugin
         QUrl Url;
 
         ///
-        /// \brief A List of QV2RAY_PLUGIN_COMPONENT_TYPEs to indicate what this plugin can do.
+        /// \brief A List of qxray_PLUGIN_COMPONENT_TYPEs to indicate what this plugin can do.
         ///
         QList<PLUGIN_COMPONENT_TYPE> Components;
 
@@ -104,6 +104,6 @@ namespace Qv2rayPlugin
             : Name(name), Author(author), InternalID(id), Description(description), Url(url), Components(comps){};
         QvPluginMetadata() = default;
     };
-} // namespace Qv2rayPlugin
+} // namespace qxrayPlugin
 
-Q_DECLARE_METATYPE(Qv2rayPlugin::QvPluginMetadata)
+Q_DECLARE_METATYPE(qxrayPlugin::QvPluginMetadata)

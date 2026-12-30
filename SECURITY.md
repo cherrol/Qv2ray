@@ -1,6 +1,6 @@
 # Security policy and dependency management
 
-The original upstream Qv2ray project was archived on 2021-08-17. This maintained
+The original upstream qxray project was archived on 2021-08-17. This maintained
 tree carries the 2026 Qt 6 and dependency migration; there is still no guaranteed
 response time or long-term support commitment. The dependency, SCA and SBOM
 machinery below is provided so maintainers can keep the tree auditable. Security
@@ -20,7 +20,7 @@ reports are welcome, but fixes are best-effort.
   suite's Qt. Qt 5 is no longer a supported build target.
 - Windows x64 dependencies are built from the locked [vcpkg manifest](vcpkg.json)
   and [configuration](vcpkg-configuration.json), with reviewed overlays in
-  `packaging/vcpkg-overlay/`. The earlier prebuilt `Qv2ray-deps@release` bundle and
+  `packaging/vcpkg-overlay/`. The earlier prebuilt `qxray-deps@release` bundle and
   the former prebuilt downloader under `libs/` have been removed. Windows
   dependencies come only from the manifest/overlays or an explicitly
   configured system dependency prefix; unsupported platforms fail configure.
@@ -53,7 +53,7 @@ reports are welcome, but fixes are best-effort.
 | Active CI Qt | `6.12.1` (build matrix and Windows installer; base, Svg, Tools/Linguist); `6.8.2` (Debian trixie package build, distribution Qt); Debian unstable uses its distribution Qt |
 | Windows runtime | [vcpkg manifest](vcpkg.json), baseline `128b6e2fda15c95abecae4d5185bdb97510e2903`, overlay `packaging/vcpkg-overlay/` |
 | Verified build environment | Windows x64, VS 2022 v143, CMake 4.5.1, Ninja 1.13.2, Qt 6.12.1, vcpkg `x64-windows`; Debian 13 (trixie) x86_64, gcc 14.2.0, CMake 3.31.6, Ninja 1.12.1, Qt 6.8.2, distribution gRPC 1.51.1, Protobuf 3.21.12, cURL 8.14.1, OpenSSL 3.5.9 (`.deb` build, zero-tag `lintian`, AppStream/desktop validation and headless smoke verified) |
-| Windows portable bundled cores | [packaging/windows/cores.json](packaging/windows/cores.json): Xray-core `v26.11.9`, V2Ray-core v5 (v2fly) `v5.53.0`; each includes `geoip.dat` and `geosite.dat` |
+| Windows portable bundled cores | [packaging/windows/cores.json](packaging/windows/cores.json): Xray-core `v26.12.22` (includes `geoip.dat` and `geosite.dat`); V2Ray-core v5 is optional and not bundled |
 | Historical security-audit baseline | Ubuntu 22.04 packages in `tools/security/dependency-pins.json`; retained for advisory comparison only |
 
 Vendored source snapshots are tracked as ordinary files and independently listed in
@@ -76,10 +76,11 @@ See the `UPSTREAM.md` beside the first three snapshots for provenance details.
 The unused QCodeEditor and qt-android-cmake submodules are no longer part of the build
 or dependency inventory.
 
-Qv2ray itself does not embed a proxy core, and ordinary source builds leave the
-runtime to the user. The Windows x64 portable package is different: it bundles the
-two official cores listed in `packaging/windows/cores.json`, and their version,
-source URL, SHA-256 and install path are included in the SBOM. The removed
+qxray itself does not embed a proxy core, and ordinary source builds leave the
+runtime to the user. The Windows x64 portable package is different: it bundles only the
+official Xray-core listed in `packaging/windows/cores.json`, and its version,
+source URL, SHA-256 and install path are included in the SBOM. V2Ray-core v5 is
+supported only as an optional user-supplied core and is not bundled; the removed
 `v2ray-v4` entry is neither supported nor packaged. Bundled executables and GEO
 data are redistributed under their upstream terms; consult the corresponding
 Xray-core and v2fly release notes for those terms and runtime advisories.
@@ -154,7 +155,7 @@ An OSV audit of the then-current pins (26 queries: Ubuntu build/verification pac
 plus every submodule commit) reported **no findings in the runtime libraries**
 (Qt, OpenSSL, libcurl, gRPC, protobuf, zlib, libqrencode). Seven Ubuntu CVE
 candidates were reported for build-only tooling (`cmake`, `git`); these are not
-shipped in Qv2ray build artifacts and must be triaged against the Ubuntu security
+shipped in qxray build artifacts and must be triaged against the Ubuntu security
 notices for the exact package revisions. The full report is produced by the
 command above and uploaded by the `security.yml` workflow.
 

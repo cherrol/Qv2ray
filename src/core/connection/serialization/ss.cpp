@@ -8,7 +8,7 @@
 
 #define QV_MODULE_NAME "ShadowsocksImporter"
 
-namespace Qv2ray::core::connection
+namespace qxray::core::connection
 {
     namespace
     {
@@ -136,10 +136,10 @@ namespace Qv2ray::core::connection
                 errMessage->clear();
             if (server.method.startsWith("2022-", Qt::CaseInsensitive))
             {
-                if (!Qv2ray::base::shadowsocks::IsSS2022Method(server.method))
+                if (!qxray::base::shadowsocks::IsSS2022Method(server.method))
                     return fail(QObject::tr("Unsupported Shadowsocks 2022 method: %1").arg(server.method));
                 QString pskError;
-                if (!Qv2ray::base::shadowsocks::ValidatePSK(server.method, server.password, &pskError))
+                if (!qxray::base::shadowsocks::ValidatePSK(server.method, server.password, &pskError))
                     return fail(QObject::tr("Invalid Shadowsocks 2022 PSK: %1").arg(pskError));
             }
 
@@ -155,8 +155,8 @@ namespace Qv2ray::core::connection
 
         const QString Serialize(const ShadowSocksServerObject &server, const QString &alias, bool)
         {
-            const bool is2022 = Qv2ray::base::shadowsocks::IsSS2022Method(server.method);
-            if (is2022 && !Qv2ray::base::shadowsocks::ValidatePSK(server.method, server.password))
+            const bool is2022 = qxray::base::shadowsocks::IsSS2022Method(server.method);
+            if (is2022 && !qxray::base::shadowsocks::ValidatePSK(server.method, server.password))
                 return {};
             QUrl url;
             url.setScheme("ss");
@@ -177,4 +177,4 @@ namespace Qv2ray::core::connection
             return url.toString(QUrl::ComponentFormattingOption::FullyEncoded);
         }
     } // namespace serialization::ss
-} // namespace Qv2ray::core::connection
+} // namespace qxray::core::connection

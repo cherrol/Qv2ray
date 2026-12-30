@@ -6,46 +6,140 @@
 #include "core/handler/ConfigHandler.hpp"
 #include "utils/QvHelpers.hpp"
 
+#include <QDebug>
+
 #define QV_MODULE_NAME "RouteHandler"
 
-namespace Qv2ray::core::handler
+namespace
+{
+    constexpr int RouteSaveDebounceMs = 500;
+}
+
+namespace qxray::core::handler
 {
     RouteHandler::RouteHandler(QObject *parent) : QObject(parent)
     {
-        const auto routesJson = JsonFromString(StringFromFile(QV2RAY_CONFIG_DIR + "routes.json"));
+        const auto routesJson = JsonFromString(StringFromFile(qxray_CONFIG_DIR + "routes.json"));
         for (const auto &routeId : routesJson.keys())
         {
             configs.insert(GroupRoutingId{ routeId }, GroupRoutingConfig::fromJson(routesJson.value(routeId).toObject()));
         }
+        // Persist edits shortly after they happen instead of waiting for the
+        // process to exit. The timer is single-shot and restarted on every
+        // change, so rapid edits are coalesced into one write.
+        saveTimer = new QTimer(this);
+        saveTimer->setSingleShot(true);
+        saveTimer->setInterval(RouteSaveDebounceMs);
+        connect(saveTimer, &QTimer::timeout, this, [this] {
+            if (routeConfigDirty)
+                SaveRoutes();
+        });
     }
 
     RouteHandler::~RouteHandler()
     {
+        if (saveTimer)
+            saveTimer->stop();
         SaveRoutes();
     }
 
     void RouteHandler::SaveRoutes() const
     {
         QJsonObject routingObject;
-        for (const auto &key : configs.keys())
+        for (auto it = configs.constBegin(); it != configs.constEnd(); ++it)
         {
-            routingObject[key.toString()] = configs[key].toJson();
+            const auto key = it.key();
+            if (key == NullRoutingId || key.toString().trimmed().isEmpty())
+            {
+                qWarning() << "RouteHandler: skipping route config with an invalid id while saving.";
+                continue;
+            }
+            routingObject.insert(key.toString(), it.value().toJson());
         }
-        StringToFileSensitive(JsonToString(routingObject), QV2RAY_CONFIG_DIR + "routes.json");
+        const auto targetPath = qxray_CONFIG_DIR + "routes.json";
+        if (!StringToFileSensitive(JsonToString(routingObject), targetPath))
+        {
+            // Leave the dirty flag set so a later explicit save retries.
+            qWarning() << "RouteHandler: failed to persist route settings to" << targetPath;
+            return;
+        }
+        routeConfigDirty = false;
+    }
+
+    bool RouteHandler::IsValidRoutingId(const GroupRoutingId &id) const
+    {
+        if (id == NullRoutingId || id.toString().trimmed().isEmpty())
+            return false;
+        // Existing persisted configs may belong to a group that currently has
+        // no registered route id; they are still valid update targets.
+        if (configs.contains(id))
+            return true;
+        if (!ConnectionManager)
+            return false;
+        for (const auto &groupId : ConnectionManager->AllGroups())
+        {
+            if (ConnectionManager->GetGroupMetaObject(groupId).routeConfigId == id)
+                return true;
+        }
+        return false;
+    }
+
+    void RouteHandler::ScheduleRouteSave()
+    {
+        routeConfigDirty = true;
+        if (saveTimer)
+            saveTimer->start();
+        else
+            SaveRoutes();
     }
 
     bool RouteHandler::SetDNSSettings(const GroupRoutingId &id, bool overrideGlobal, const QvConfig_DNS &dns, const QvConfig_FakeDNS &fakeDNS)
     {
-        configs[id].overrideDNS = overrideGlobal;
-        configs[id].dnsConfig = dns;
-        configs[id].fakeDNSConfig = fakeDNS;
+        if (!IsValidRoutingId(id))
+        {
+            qWarning() << "RouteHandler: refusing to save DNS settings for invalid route id" << id.toString();
+            return false;
+        }
+        auto it = configs.find(id);
+        if (it == configs.end())
+        {
+            GroupRoutingConfig config;
+            config.overrideDNS = overrideGlobal;
+            config.dnsConfig = dns;
+            config.fakeDNSConfig = fakeDNS;
+            configs.insert(id, config);
+        }
+        else
+        {
+            it->overrideDNS = overrideGlobal;
+            it->dnsConfig = dns;
+            it->fakeDNSConfig = fakeDNS;
+        }
+        ScheduleRouteSave();
         return true;
     }
 
     bool RouteHandler::SetAdvancedRouteSettings(const GroupRoutingId &id, bool overrideGlobal, const QvConfig_Route &route)
     {
-        configs[id].overrideRoute = overrideGlobal;
-        configs[id].routeConfig = route;
+        if (!IsValidRoutingId(id))
+        {
+            qWarning() << "RouteHandler: refusing to save route settings for invalid route id" << id.toString();
+            return false;
+        }
+        auto it = configs.find(id);
+        if (it == configs.end())
+        {
+            GroupRoutingConfig config;
+            config.overrideRoute = overrideGlobal;
+            config.routeConfig = route;
+            configs.insert(id, config);
+        }
+        else
+        {
+            it->overrideRoute = overrideGlobal;
+            it->routeConfig = route;
+        }
+        ScheduleRouteSave();
         return true;
     }
 
@@ -198,6 +292,21 @@ namespace Qv2ray::core::handler
 
     CONFIGROOT RouteHandler::GenerateFinalConfig(const ConnectionGroupPair &p, bool api) const
     {
+        if (!ConnectionManager)
+        {
+            qWarning() << "RouteHandler: cannot generate a final config without a connection manager.";
+            return CONFIGROOT{};
+        }
+        if (!ConnectionManager->IsValidId(p.connectionId))
+        {
+            qWarning() << "RouteHandler: refusing to generate a final config for unknown connection" << p.connectionId.toString();
+            return CONFIGROOT{};
+        }
+        if (!ConnectionManager->IsValidId(p.groupId))
+        {
+            qWarning() << "RouteHandler: unknown group" << p.groupId.toString() << "- falling back to the default route settings.";
+            return GenerateFinalConfig(ConnectionManager->GetConnectionRoot(p.connectionId), NullRoutingId, api);
+        }
         return GenerateFinalConfig(ConnectionManager->GetConnectionRoot(p.connectionId), ConnectionManager->GetGroupRoutingId(p.groupId), api);
     }
 
@@ -206,7 +315,7 @@ namespace Qv2ray::core::handler
     // We need copy construct here
     CONFIGROOT RouteHandler::GenerateFinalConfig(CONFIGROOT root, const GroupRoutingId &routingId, bool hasAPI) const
     {
-        const auto &config = configs.contains(routingId) ? configs[routingId] : GlobalConfig.defaultRouteConfig;
+        const auto config = configs.value(routingId, GlobalConfig.defaultRouteConfig);
         //
         const auto &connConf = config.overrideConnectionConfig ? config.connectionConfig : GlobalConfig.defaultRouteConfig.connectionConfig;
         const auto &dnsConf = config.overrideDNS ? config.dnsConfig : GlobalConfig.defaultRouteConfig.dnsConfig;
@@ -228,7 +337,7 @@ namespace Qv2ray::core::handler
             // For some config files that has routing entries already.
             // We DO NOT add extra routings.
             //
-            // HOWEVER, we need to verify the QV2RAY_RULE_ENABLED entry.
+            // HOWEVER, we need to verify the qxray_RULE_ENABLED entry.
             // And what's more, process (by removing unused items) from a
             // rule object.
             ROUTING routing(root["routing"].toObject());
@@ -240,18 +349,18 @@ namespace Qv2ray::core::handler
                 auto rule = _rule.toObject();
 
                 // For backward compatibility
-                if (rule.contains("QV2RAY_RULE_USE_BALANCER"))
+                if (rule.contains("qxray_RULE_USE_BALANCER"))
                 {
                     // We use balancer, or the normal outbound
-                    rule.remove(rule["QV2RAY_RULE_USE_BALANCER"].toBool(false) ? "outboundTag" : "balancerTag");
+                    rule.remove(rule["qxray_RULE_USE_BALANCER"].toBool(false) ? "outboundTag" : "balancerTag");
                 }
                 else
                 {
-                    LOG("We found a rule without QV2RAY_RULE_USE_BALANCER, so didn't process it.");
+                    LOG("We found a rule without qxray_RULE_USE_BALANCER, so didn't process it.");
                 }
 
                 // If this entry has been disabled.
-                if (rule.contains("QV2RAY_RULE_ENABLED") && rule["QV2RAY_RULE_ENABLED"].toBool() == false)
+                if (rule.contains("qxray_RULE_ENABLED") && rule["qxray_RULE_ENABLED"].toBool() == false)
                 {
                     LOG("Discarded a rule as it's been set DISABLED");
                 }
@@ -299,7 +408,7 @@ namespace Qv2ray::core::handler
             // Forward proxy
             if (fpConf.enableForwardProxy)
             {
-                if (QJsonIO::GetValue(root, "outbounds", 0, QV2RAY_USE_FPROXY_KEY).toBool(false))
+                if (QJsonIO::GetValue(root, "outbounds", 0, qxray_USE_FPROXY_KEY).toBool(false))
                 {
                     if (fpConf.type.isEmpty())
                     {
@@ -437,11 +546,11 @@ namespace Qv2ray::core::handler
             root["inbounds"] = inbounds;
             //
             // API
-            // Only stats are consumed by Qv2ray. HandlerService and LoggerService
+            // Only stats are consumed by qxray. HandlerService and LoggerService
             // would expose unauthenticated control/log access over loopback gRPC.
             root["api"] = GenerateAPIEntry(API_TAG_DEFAULT, /*withHandler=*/false, /*withLogger=*/false, /*withStats=*/true);
         }
 
         return root;
     }
-} // namespace Qv2ray::core::handler
+} // namespace qxray::core::handler

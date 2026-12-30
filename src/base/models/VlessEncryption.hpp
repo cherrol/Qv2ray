@@ -7,7 +7,7 @@
 
 #include <openssl/evp.h>
 
-namespace Qv2ray::base::vless_encryption
+namespace qxray::base::vless_encryption
 {
     inline bool IsSupportedFlow(const QString &flow)
     {
@@ -238,4 +238,4 @@ namespace Qv2ray::base::vless_encryption
                          .arg(mode, QString::fromLatin1(publicKey.toBase64(QByteArray::Base64UrlEncoding | QByteArray::OmitTrailingEquals)));
         return true;
     }
-} // namespace Qv2ray::base::vless_encryption
+} // namespace qxray::base::vless_encryption

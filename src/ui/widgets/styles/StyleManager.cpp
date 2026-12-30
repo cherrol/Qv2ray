@@ -1,6 +1,6 @@
 #include "StyleManager.hpp"
 
-#include "base/Qv2rayBase.hpp"
+#include "base/qxrayBase.hpp"
 #include "PineJadeTheme.hpp"
 #include "ui/widgets/common/WidgetUIBase.hpp"
 #include "utils/QvHelpers.hpp"
@@ -13,7 +13,7 @@
 
 #define QV_MODULE_NAME "StyleManager"
 
-namespace Qv2ray::ui::styles
+namespace qxray::ui::styles
 {
     QvStyleManager::QvStyleManager(QObject *parent) : QObject(parent)
     {
@@ -97,4 +97,4 @@ namespace Qv2ray::ui::styles
         qApp->processEvents();
         return true;
     }
-} // namespace Qv2ray::ui::styles
+} // namespace qxray::ui::styles

@@ -29,7 +29,7 @@
 
 #include "speedwidget.hpp"
 
-#include "base/Qv2rayBase.hpp"
+#include "base/qxrayBase.hpp"
 #include "ui/widgets/styles/PineJadeTheme.hpp"
 
 #include <QPainter>
@@ -176,9 +176,9 @@ void SpeedWidget::UpdateSpeedPlotSettings()
             Graph.colorConfig[x] = y;
     };
 
-    apply_penconfig(API_INBOUND, Qv2rayConfig_Graph::DefaultPen);
+    apply_penconfig(API_INBOUND, qxrayConfig_Graph::DefaultPen);
     apply_penconfig(API_OUTBOUND_PROXY, Graph.colorConfig[API_INBOUND]);
-    apply_penconfig(API_OUTBOUND_DIRECT, Qv2rayConfig_Graph::DirectPen);
+    apply_penconfig(API_OUTBOUND_DIRECT, qxrayConfig_Graph::DirectPen);
 
     const auto getPen = [](const QvGraphPenConfig &conf) {
         QPen p{ { conf.R, conf.G, conf.B } };

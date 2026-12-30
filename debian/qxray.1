@@ -1,0 +1,58 @@
+.TH qxray 1 "December 2026" "qxray 3.0.1" "User Commands"
+.SH NAME
+qxray \- Qt 6 graphical client for Xray-core and V2Ray-core v5
+.SH SYNOPSIS
+.B qxray
+[\fIOPTIONS\fR] [\fIqxray://URL\fR]
+.SH DESCRIPTION
+.B qxray
+is a cross-platform Qt 6 graphical frontend for Xray-core and V2Ray-core v5
+(v2fly). It manages proxy connections, routing rules and subscriptions, and
+can configure the desktop system proxy.
+.PP
+An Xray-core or V2Ray-core v5 executable must be installed separately and
+configured in the application; qxray does not bundle a proxy core.
+.SH OPTIONS
+.TP
+.B \-\-debug
+Enable debug output.
+.TP
+.B \-\-noAPI
+Disable the gRPC API subsystem.
+.TP
+.B \-\-noPlugin
+Disable plugins.
+.TP
+.B \-\-noAutoConnection
+Do not connect to the last used server automatically on startup.
+.TP
+.B \-\-disconnect
+Stop the current connection.
+.TP
+.B \-\-reconnect
+Reconnect the last used connection.
+.TP
+.B \-\-exit
+Exit the running qxray instance.
+.TP
+.B \-\-help
+Show command-line help and exit.
+.TP
+.B \-\-version
+Show the qxray version and exit.
+.SH ENVIRONMENT
+.TP
+.B qxray_CONFIG_PATH
+Use this directory for configuration files instead of the default per-user
+configuration directory.
+.TP
+.B qxray_NO_SCALE_FACTORS
+If set, force the Qt high-DPI scale factor to 1.
+.SH FILES
+.TP
+.I ~/.config/qxray/
+Default per-user configuration directory.
+.SH SEE ALSO
+Xray-core and V2Ray-core v5 documentation, and the qxray project page at
+.UR https://github.com/cherrol/qxray
+.UE .

@@ -22,6 +22,7 @@ class ConnectionItemWidget
     void BeginRename();
     void CancelRename();
     bool NameMatched(const QString &arg) const;
+    bool NameMatchedLower(const QString &searchString) const;
     inline const ConnectionGroupPair Identifier() const
     {
         return { this->connectionId, this->groupId };
@@ -73,9 +74,12 @@ class ConnectionItemWidget
     explicit ConnectionItemWidget(QWidget *parent = nullptr);
     void RefreshStyle();
     QString originalItemName;
+    QString lowerConnectionName;
+    QString lowerGroupName;
     ConnectionId connectionId;
     GroupId groupId;
     bool groupExpanded = true;
+    bool groupStateIconInitialized = false;
     bool rowSelected = false;
     QLabel *groupFolderLabel = nullptr;
 };

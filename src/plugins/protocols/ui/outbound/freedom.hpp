@@ -4,7 +4,7 @@
 #include "ui_freedom.h"
 
 class FreedomOutboundEditor
-    : public Qv2rayPlugin::QvPluginEditor
+    : public qxrayPlugin::QvPluginEditor
     , private Ui::freedomOutEditor
 {
     Q_OBJECT

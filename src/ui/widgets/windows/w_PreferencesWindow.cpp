@@ -20,15 +20,18 @@
 #include <QDesktopServices>
 #include <QFileDialog>
 #include <QFileInfo>
+#include <QFormLayout>
 #include <QHostInfo>
 #include <QInputDialog>
+#include <QLabel>
 #include <QMessageBox>
 #include <QSignalBlocker>
+#include <QSpinBox>
 
-using Qv2ray::common::validation::IsIPv4Address;
-using Qv2ray::common::validation::IsIPv6Address;
-using Qv2ray::common::validation::IsValidDNSServer;
-using Qv2ray::common::validation::IsValidIPAddress;
+using qxray::common::validation::IsIPv4Address;
+using qxray::common::validation::IsIPv6Address;
+using qxray::common::validation::IsValidDNSServer;
+using qxray::common::validation::IsValidIPAddress;
 
 namespace
 {
@@ -78,10 +81,10 @@ PreferencesWindow::PreferencesWindow(QWidget *parent) : QvDialog("PreferenceWind
     QvMessageBusConnect(PreferencesWindow);
     textBrowser->setHtml(StringFromFile(":/assets/credit.html"));
     setWindowFlags(windowFlags() & ~Qt::WindowContextHelpButtonHint);
-    configdirLabel->setText(QV2RAY_CONFIG_DIR);
+    configdirLabel->setText(qxray_CONFIG_DIR);
 
     // We add locales
-    auto langs = Qv2rayTranslator->GetAvailableLanguages();
+    auto langs = qxrayTranslator->GetAvailableLanguages();
     if (!langs.empty())
     {
         languageComboBox->clear();
@@ -98,11 +101,11 @@ PreferencesWindow::PreferencesWindow(QWidget *parent) : QvDialog("PreferenceWind
     SetAutoStartButtonsState(GetLaunchAtLoginStatus());
     themeCombo->addItems(StyleManager->AllStyles());
     //
-    qvVersion->setText(QV2RAY_VERSION_STRING ":" + QSTRN(QV2RAY_VERSION_BUILD));
-    qvBuildInfo->setText(QV2RAY_BUILD_INFO);
-    qvBuildExInfo->setText(QV2RAY_BUILD_EXTRA_INFO);
+    qvVersion->setText(qxray_VERSION_STRING ":" + QSTRN(qxray_VERSION_BUILD));
+    qvBuildInfo->setText(qxray_BUILD_INFO);
+    qvBuildExInfo->setText(qxray_BUILD_EXTRA_INFO);
     qvBuildTime->setText(__DATE__ " " __TIME__);
-    qvPluginInterfaceVersionLabel->setText(tr("Version: %1").arg(Qv2rayPlugin::QV2RAY_PLUGIN_INTERFACE_VERSION));
+    qvPluginInterfaceVersionLabel->setText(tr("Version: %1").arg(qxrayPlugin::qxray_PLUGIN_INTERFACE_VERSION));
     //
     // Deep copy
     CurrentConfig.loadJson(GlobalConfig.toJson());
@@ -246,6 +249,27 @@ PreferencesWindow::PreferencesWindow(QWidget *parent) : QvDialog("PreferenceWind
     latencyTCPingRB->setChecked(CurrentConfig.networkConfig.latencyTestingMethod == TCPING);
     latencyICMPingRB->setChecked(CurrentConfig.networkConfig.latencyTestingMethod == ICMPING);
     latencyRealPingTestURLTxt->setText(CurrentConfig.networkConfig.latencyRealPingTestURL);
+    if (auto *latencyForm = findChild<QFormLayout *>(QStringLiteral("formLayout_13")))
+    {
+        auto *countLabel = new QLabel(tr("Latency Test Samples"), this);
+        auto *countSpin = new QSpinBox(this);
+        countSpin->setObjectName(QStringLiteral("latencyTestCountSpin"));
+        countSpin->setRange(1, 10);
+        countSpin->setValue(qBound(1, CurrentConfig.networkConfig.latencyTestCount, 10));
+        connect(countSpin, QOverload<int>::of(&QSpinBox::valueChanged), this,
+                [this](int value) { CurrentConfig.networkConfig.latencyTestCount = qBound(1, value, 10); });
+        auto *timeoutLabel = new QLabel(tr("Latency Test Timeout (ms)"), this);
+        auto *timeoutSpin = new QSpinBox(this);
+        timeoutSpin->setObjectName(QStringLiteral("latencyTestTimeoutSpin"));
+        timeoutSpin->setRange(1000, 60000);
+        timeoutSpin->setSingleStep(500);
+        timeoutSpin->setSuffix(QStringLiteral(" ms"));
+        timeoutSpin->setValue(qBound(1000, CurrentConfig.networkConfig.latencyTestTimeoutMs, 60000));
+        connect(timeoutSpin, QOverload<int>::of(&QSpinBox::valueChanged), this,
+                [this](int value) { CurrentConfig.networkConfig.latencyTestTimeoutMs = qBound(1000, value, 60000); });
+        latencyForm->insertRow(2, timeoutLabel, timeoutSpin);
+        latencyForm->insertRow(2, countLabel, countSpin);
+    }
     //
     {
         qvProxyPortCB->setValue(CurrentConfig.networkConfig.port);
@@ -253,10 +277,10 @@ PreferencesWindow::PreferencesWindow(QWidget *parent) : QvDialog("PreferenceWind
         qvProxyTypeCombo->setCurrentText(CurrentConfig.networkConfig.type);
         qvNetworkUATxt->setEditText(CurrentConfig.networkConfig.userAgent);
         //
-        qvProxyNoProxy->setChecked(CurrentConfig.networkConfig.proxyType == Qv2rayConfig_Network::QVPROXY_NONE);
-        qvProxySystemProxy->setChecked(CurrentConfig.networkConfig.proxyType == Qv2rayConfig_Network::QVPROXY_SYSTEM);
-        qvProxyCustomProxy->setChecked(CurrentConfig.networkConfig.proxyType == Qv2rayConfig_Network::QVPROXY_CUSTOM);
-        SET_PROXY_UI_ENABLE(CurrentConfig.networkConfig.proxyType == Qv2rayConfig_Network::QVPROXY_CUSTOM)
+        qvProxyNoProxy->setChecked(CurrentConfig.networkConfig.proxyType == qxrayConfig_Network::QVPROXY_NONE);
+        qvProxySystemProxy->setChecked(CurrentConfig.networkConfig.proxyType == qxrayConfig_Network::QVPROXY_SYSTEM);
+        qvProxyCustomProxy->setChecked(CurrentConfig.networkConfig.proxyType == qxrayConfig_Network::QVPROXY_CUSTOM);
+        SET_PROXY_UI_ENABLE(CurrentConfig.networkConfig.proxyType == qxrayConfig_Network::QVPROXY_CUSTOM)
     }
     //
     //
@@ -420,7 +444,7 @@ void PreferencesWindow::on_buttonBox_accepted()
         if (CurrentConfig.uiConfig.language != GlobalConfig.uiConfig.language)
         {
             // Install translator
-            if (Qv2rayTranslator->InstallTranslation(CurrentConfig.uiConfig.language))
+            if (qxrayTranslator->InstallTranslation(CurrentConfig.uiConfig.language))
             {
                 UIMessageBus.EmitGlobalSignal(QvMBMessage::RETRANSLATE);
                 QApplication::processEvents();
@@ -809,13 +833,13 @@ void PreferencesWindow::on_checkVCoreSettings_clicked()
     auto vcorePath = vCorePathTxt->text();
     auto vAssetsPath = vCoreAssetsPathTxt->text();
 
-#if QV2RAY_FEATURE(kernel_check_filename)
+#if qxray_FEATURE(kernel_check_filename)
     // prevent some bullshit situations.
-    if (const auto vCorePathSmallCased = vcorePath.toLower(); vCorePathSmallCased.endsWith("qv2ray") || vCorePathSmallCased.endsWith("qv2ray.exe"))
+    if (const auto vCorePathSmallCased = vcorePath.toLower(); vCorePathSmallCased.endsWith("qxray") || vCorePathSmallCased.endsWith("qxray.exe"))
     {
-        const auto content = tr("You may be about to set the core incorrectly to Qv2ray itself, which is absolutely not correct.\r\n"
-                                "This won't trigger a fork bomb, however, since Qv2ray works in singleton mode.\r\n"
-                                "If your core filename happened to be 'qv2ray'-something, you are totally free to ignore this warning.");
+        const auto content = tr("You may be about to set the core incorrectly to qxray itself, which is absolutely not correct.\r\n"
+                                "This won't trigger a fork bomb, however, since qxray works in singleton mode.\r\n"
+                                "If your core filename happened to be 'qxray'-something, you are totally free to ignore this warning.");
         QvMessageBoxWarn(this, tr("Watch Out!"), content);
     }
     else if (vCorePathSmallCased.endsWith("v2ctl") || vCorePathSmallCased.endsWith("v2ctl.exe"))
@@ -890,7 +914,7 @@ void PreferencesWindow::on_enableAPI_stateChanged(int arg1)
 void PreferencesWindow::on_updateChannelCombo_currentIndexChanged(int index)
 {
     LOADINGCHECK
-    CurrentConfig.updateConfig.updateChannel = (Qv2rayConfig_Update::UpdateChannel) index;
+    CurrentConfig.updateConfig.updateChannel = (qxrayConfig_Update::UpdateChannel) index;
     CurrentConfig.updateConfig.ignoredVersion.clear();
 }
 
@@ -1065,7 +1089,7 @@ void PreferencesWindow::on_dnsIntercept_toggled(bool checked)
 
 void PreferencesWindow::on_qvProxyCustomProxy_clicked()
 {
-    CurrentConfig.networkConfig.proxyType = Qv2rayConfig_Network::QVPROXY_CUSTOM;
+    CurrentConfig.networkConfig.proxyType = qxrayConfig_Network::QVPROXY_CUSTOM;
     SET_PROXY_UI_ENABLE(true);
     qvProxyNoProxy->setChecked(false);
     qvProxySystemProxy->setChecked(false);
@@ -1074,7 +1098,7 @@ void PreferencesWindow::on_qvProxyCustomProxy_clicked()
 
 void PreferencesWindow::on_qvProxySystemProxy_clicked()
 {
-    CurrentConfig.networkConfig.proxyType = Qv2rayConfig_Network::QVPROXY_SYSTEM;
+    CurrentConfig.networkConfig.proxyType = qxrayConfig_Network::QVPROXY_SYSTEM;
     SET_PROXY_UI_ENABLE(false);
     qvProxyNoProxy->setChecked(false);
     qvProxyCustomProxy->setChecked(false);
@@ -1083,7 +1107,7 @@ void PreferencesWindow::on_qvProxySystemProxy_clicked()
 
 void PreferencesWindow::on_qvProxyNoProxy_clicked()
 {
-    CurrentConfig.networkConfig.proxyType = Qv2rayConfig_Network::QVPROXY_NONE;
+    CurrentConfig.networkConfig.proxyType = qxrayConfig_Network::QVPROXY_NONE;
     SET_PROXY_UI_ENABLE(false);
     qvProxySystemProxy->setChecked(false);
     qvProxyCustomProxy->setChecked(false);
@@ -1163,7 +1187,7 @@ void PreferencesWindow::on_socksOverrideTLSCB_stateChanged(int arg1)
 
 void PreferencesWindow::on_pushButton_clicked()
 {
-#if QV2RAY_FEATURE(util_has_ntp)
+#if qxray_FEATURE(util_has_ntp)
     const auto ntpTitle = tr("NTP Checker");
     const auto ntpHint = tr("Check date and time from server:");
     const static QStringList ntpServerList = { "cn.pool.ntp.org",      "cn.ntp.org.cn",           "edu.ntp.org.cn",
@@ -1174,7 +1198,8 @@ void PreferencesWindow::on_pushButton_clicked()
         return;
 
     auto client = new ntp::NtpClient(this);
-    connect(client, &ntp::NtpClient::replyReceived, [&](const QHostAddress &, quint16, const ntp::NtpReply &reply) {
+    connect(client, &ntp::NtpClient::replyReceived, [this, client, ntpTitle](const QHostAddress &, quint16, const ntp::NtpReply &reply) {
+        client->deleteLater();
         const int offsetSecTotal = reply.localClockOffset() / 1000;
         if (offsetSecTotal >= 90 || offsetSecTotal <= -90)
         {
@@ -1195,14 +1220,28 @@ void PreferencesWindow::on_pushButton_clicked()
             QvMessageBoxInfo(this, tr("Time Accurate"), accurateInfo.arg(offsetSecTotal));
         }
     });
+    connect(client, &ntp::NtpClient::requestFailed, [this, client, ntpTitle](const QString &reason) {
+        client->deleteLater();
+        QvMessageBoxWarn(this, ntpTitle, tr("Failed to get time from server: %1").arg(reason));
+    });
 
     const auto hostInfo = QHostInfo::fromName(ntpServer);
-    if (hostInfo.error() == QHostInfo::NoError)
-        client->sendRequest(hostInfo.addresses().first(), 123);
+    if (hostInfo.error() == QHostInfo::NoError && !hostInfo.addresses().isEmpty())
+    {
+        if (!client->sendRequest(hostInfo.addresses().first(), 123))
+        {
+            const auto error = client->errorString();
+            client->deleteLater();
+            QvMessageBoxWarn(this, ntpTitle, tr("Failed to send NTP request: %1").arg(error));
+        }
+    }
     else
+    {
+        client->deleteLater();
         QvMessageBoxWarn(this, ntpTitle, tr("Failed to lookup server: %1").arg(hostInfo.errorString()));
+    }
 #else
-    QvMessageBoxWarn(this, tr("No NTP Backend"), tr("Qv2ray was not built with NTP support."));
+    QvMessageBoxWarn(this, tr("No NTP Backend"), tr("qxray was not built with NTP support."));
 #endif
 }
 
@@ -1288,7 +1327,7 @@ void PreferencesWindow::on_disableSystemRootCB_stateChanged(int arg1)
 
 void PreferencesWindow::on_openConfigDirCB_clicked()
 {
-    QvCoreApplication->OpenURL(QV2RAY_CONFIG_DIR);
+    QvCoreApplication->OpenURL(qxray_CONFIG_DIR);
 }
 
 void PreferencesWindow::on_startMinimizedCB_stateChanged(int arg1)

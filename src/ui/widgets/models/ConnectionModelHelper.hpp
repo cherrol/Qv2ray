@@ -1,5 +1,5 @@
 #pragma once
-#include "base/Qv2rayBase.hpp"
+#include "base/qxrayBase.hpp"
 #include "base/models/ConnectionViewState.hpp"
 
 #include <QSet>
@@ -7,7 +7,7 @@
 #include <QStandardItemModel>
 #include <QTreeView>
 
-namespace Qv2ray::ui::widgets::models
+namespace qxray::ui::widgets::models
 {
     enum ConnectionInfoRole
     {
@@ -27,7 +27,9 @@ namespace Qv2ray::ui::widgets::models
         ~ConnectionListHelper();
         void Sort(ConnectionInfoRole, Qt::SortOrder);
         void Filter(const QString &);
-        void SetFilterMode(Qv2ray::base::view_state::ConnectionFilterMode mode);
+        void SetFilterMode(qxray::base::view_state::ConnectionFilterMode mode);
+        void ApplyViewState(qxray::base::view_state::ConnectionFilterMode mode, const QStringList &groupIds,
+                            ConnectionInfoRole role, Qt::SortOrder order, const QString &filterText);
 
         // Group expansion state is stored by group id so it survives sorting
         // and filtering, and can be written to the application UI state.
@@ -70,9 +72,10 @@ namespace Qv2ray::ui::widgets::models
         QStandardItemModel *model;
         //
         QString filterText;
-        Qv2ray::base::view_state::ConnectionFilterMode filterMode = Qv2ray::base::view_state::ConnectionFilterMode::All;
+        qxray::base::view_state::ConnectionFilterMode filterMode = qxray::base::view_state::ConnectionFilterMode::All;
         QSet<GroupId> collapsedGroups;
         bool adjustingExpansion = false;
+        bool applyingFilters = false;
         //
         QHash<GroupId, QStandardItem *> groups;
         QHash<QStandardItem *, GroupId> groupItems;
@@ -80,6 +83,6 @@ namespace Qv2ray::ui::widgets::models
         QHash<ConnectionId, QList<QStandardItem *>> connections;
     };
 
-} // namespace Qv2ray::ui::widgets::models
+} // namespace qxray::ui::widgets::models
 
-using namespace Qv2ray::ui::widgets::models;
+using namespace qxray::ui::widgets::models;

@@ -7,7 +7,7 @@
 #define CATCH_CONFIG_MAIN
 #include "catch.hpp"
 
-using Qv2rayPlugin::SubscriptionDecoder;
+using qxrayPlugin::SubscriptionDecoder;
 
 namespace
 {
@@ -461,7 +461,7 @@ TEST_CASE("Clash decoder tolerates unrelated and malformed documents", "[ClashSu
     REQUIRE(Decode("# empty subscription\nproxies: []\n").connections.isEmpty());
 }
 
-TEST_CASE("Imported Clash endpoints are exposed to Qv2ray metadata and chained routing", "[ClashSubscription]")
+TEST_CASE("Imported Clash endpoints are exposed to qxray metadata and chained routing", "[ClashSubscription]")
 {
     BuiltinSerializer serializer;
     REQUIRE(serializer.SupportedProtocols().contains("trojan"));
@@ -485,20 +485,20 @@ proxies:
 
         // v5 exposes routing metadata as a typed outbound and only lets plugins
         // contribute IO_SNI (protocol/address/port live in the outbound itself).
-        Qv2rayPlugin::IOConnectionSettings connection;
+        qxrayPlugin::IOConnectionSettings connection;
         connection.protocol = outbound["protocol"].toString();
-        connection.protocolSettings = Qv2rayPlugin::IOProtocolSettings(settings);
-        connection.streamSettings = Qv2rayPlugin::IOStreamSettings(QJsonObject{
+        connection.protocolSettings = qxrayPlugin::IOProtocolSettings(settings);
+        connection.streamSettings = qxrayPlugin::IOStreamSettings(QJsonObject{
             { "security", "tls" }, { "tlsSettings", QJsonObject{ { "serverName", "trojan.example" } } } });
         const auto info = serializer.GetOutboundInfo(connection);
         REQUIRE(info.has_value());
-        REQUIRE(info->value(Qv2rayPlugin::IO_SNI).toString() == "trojan.example");
+        REQUIRE(info->value(qxrayPlugin::IO_SNI).toString() == "trojan.example");
 
-        Qv2rayPlugin::PluginIOBoundData routed;
-        routed[Qv2rayPlugin::IO_SNI] = "routed.example";
+        qxrayPlugin::PluginIOBoundData routed;
+        routed[qxrayPlugin::IO_SNI] = "routed.example";
         REQUIRE(serializer.SetOutboundInfo(connection, routed));
         REQUIRE(connection.streamSettings.toJson()["tlsSettings"].toObject()["serverName"].toString() == "routed.example");
-        REQUIRE(serializer.GetOutboundInfo(connection)->value(Qv2rayPlugin::IO_SNI).toString() == "routed.example");
+        REQUIRE(serializer.GetOutboundInfo(connection)->value(qxrayPlugin::IO_SNI).toString() == "routed.example");
     }
 
     SECTION("Hysteria2")
@@ -517,17 +517,17 @@ proxies:
         REQUIRE(settings["address"].toString() == "hy2.example");
         REQUIRE(settings["port"].toInt() == 8443);
 
-        Qv2rayPlugin::IOConnectionSettings connection;
+        qxrayPlugin::IOConnectionSettings connection;
         connection.protocol = outbound["protocol"].toString();
-        connection.protocolSettings = Qv2rayPlugin::IOProtocolSettings(settings);
-        connection.streamSettings = Qv2rayPlugin::IOStreamSettings(QJsonObject{
+        connection.protocolSettings = qxrayPlugin::IOProtocolSettings(settings);
+        connection.streamSettings = qxrayPlugin::IOStreamSettings(QJsonObject{
             { "security", "xtls" }, { "xtlsSettings", QJsonObject{ { "serverName", "hy2.example" } } } });
         const auto info = serializer.GetOutboundInfo(connection);
         REQUIRE(info.has_value());
-        REQUIRE(info->value(Qv2rayPlugin::IO_SNI).toString() == "hy2.example");
+        REQUIRE(info->value(qxrayPlugin::IO_SNI).toString() == "hy2.example");
 
-        Qv2rayPlugin::PluginIOBoundData routed;
-        routed[Qv2rayPlugin::IO_SNI] = "routed.example";
+        qxrayPlugin::PluginIOBoundData routed;
+        routed[qxrayPlugin::IO_SNI] = "routed.example";
         REQUIRE(serializer.SetOutboundInfo(connection, routed));
         REQUIRE(connection.streamSettings.toJson()["xtlsSettings"].toObject()["serverName"].toString() == "routed.example");
         REQUIRE(connection.protocolSettings.toJson()["address"].toString() == "hy2.example");

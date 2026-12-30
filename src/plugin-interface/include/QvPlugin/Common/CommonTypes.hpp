@@ -22,7 +22,7 @@ struct QvPluginJsonStructSerializer<std::chrono::system_clock::time_point>
     }
 };
 
-namespace Qv2rayPlugin::Common::_base_types
+namespace qxrayPlugin::Common::_base_types
 {
     constexpr auto LATENCY_TEST_VALUE_ERROR = 99999;
     constexpr auto LATENCY_TEST_VALUE_NODATA = LATENCY_TEST_VALUE_ERROR - 1;
@@ -323,25 +323,25 @@ namespace Qv2rayPlugin::Common::_base_types
     {
         return qHashMulti(seed, std::get<0>(c), std::get<1>(c), std::get<2>(c).from, std::get<2>(c).to);
     }
-} // namespace Qv2rayPlugin::Common::_base_types
+} // namespace qxrayPlugin::Common::_base_types
 
-// Keep v5's unqualified type names inside Qv2rayPlugin. Qv2ray's own
-// Qv2ray::base::safetype exposes ABI-distinct names in the global namespace.
-namespace Qv2rayPlugin
+// Keep v5's unqualified type names inside qxrayPlugin. qxray's own
+// qxray::base::safetype exposes ABI-distinct names in the global namespace.
+namespace qxrayPlugin
 {
-    using namespace Qv2rayPlugin::Common::_base_types;
-} // namespace Qv2rayPlugin
+    using namespace qxrayPlugin::Common::_base_types;
+} // namespace qxrayPlugin
 
 // Q_DECLARE_METATYPE must specialize QMetaTypeId in the global namespace. Keep
-// the declarations outside namespace Qv2rayPlugin and spell the type names with
+// the declarations outside namespace qxrayPlugin and spell the type names with
 // their namespace so GCC/Clang accept them as well as MSVC.
-Q_DECLARE_METATYPE(Qv2rayPlugin::ProfileId)
-Q_DECLARE_METATYPE(Qv2rayPlugin::StatisticsObject)
-Q_DECLARE_METATYPE(Qv2rayPlugin::ConnectionObject)
-Q_DECLARE_METATYPE(Qv2rayPlugin::GroupObject)
-Q_DECLARE_METATYPE(Qv2rayPlugin::RoutingObject)
-Q_DECLARE_METATYPE(Qv2rayPlugin::ChainSettings)
-Q_DECLARE_METATYPE(Qv2rayPlugin::IOConnectionSettings)
-Q_DECLARE_METATYPE(Qv2rayPlugin::BalancerSettings)
-Q_DECLARE_METATYPE(Qv2rayPlugin::OutboundObject)
-Q_DECLARE_METATYPE(Qv2rayPlugin::ProfileContent)
+Q_DECLARE_METATYPE(qxrayPlugin::ProfileId)
+Q_DECLARE_METATYPE(qxrayPlugin::StatisticsObject)
+Q_DECLARE_METATYPE(qxrayPlugin::ConnectionObject)
+Q_DECLARE_METATYPE(qxrayPlugin::GroupObject)
+Q_DECLARE_METATYPE(qxrayPlugin::RoutingObject)
+Q_DECLARE_METATYPE(qxrayPlugin::ChainSettings)
+Q_DECLARE_METATYPE(qxrayPlugin::IOConnectionSettings)
+Q_DECLARE_METATYPE(qxrayPlugin::BalancerSettings)
+Q_DECLARE_METATYPE(qxrayPlugin::OutboundObject)
+Q_DECLARE_METATYPE(qxrayPlugin::ProfileContent)

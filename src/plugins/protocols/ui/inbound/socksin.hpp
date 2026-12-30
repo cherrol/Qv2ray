@@ -6,7 +6,7 @@
 #include <QJsonArray>
 
 class SocksInboundEditor
-    : public Qv2rayPlugin::QvPluginEditor
+    : public qxrayPlugin::QvPluginEditor
     , private Ui::socksInEditor
 {
     Q_OBJECT

@@ -1,11 +1,11 @@
 #include "freedom.hpp"
 
-FreedomOutboundEditor::FreedomOutboundEditor(QWidget *parent) : Qv2rayPlugin::QvPluginEditor(parent)
+FreedomOutboundEditor::FreedomOutboundEditor(QWidget *parent) : qxrayPlugin::QvPluginEditor(parent)
 {
     setupUi(this);
     // Should freedom outbound use StreamSettings?
-    setProperty("QV2RAY_INTERNAL_HAS_STREAMSETTINGS", true);
-    setProperty("QV2RAY_INTERNAL_HAS_FORWARD_PROXY", true);
+    setProperty("qxray_INTERNAL_HAS_STREAMSETTINGS", true);
+    setProperty("qxray_INTERNAL_HAS_FORWARD_PROXY", true);
 }
 
 void FreedomOutboundEditor::changeEvent(QEvent *e)

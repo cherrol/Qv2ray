@@ -1,10 +1,10 @@
 #include "socksout.hpp"
 
-SocksOutboundEditor::SocksOutboundEditor(QWidget *parent) : Qv2rayPlugin::QvPluginEditor(parent)
+SocksOutboundEditor::SocksOutboundEditor(QWidget *parent) : qxrayPlugin::QvPluginEditor(parent)
 {
     setupUi(this);
-    setProperty("QV2RAY_INTERNAL_HAS_STREAMSETTINGS", true);
-    setProperty("QV2RAY_INTERNAL_HAS_FORWARD_PROXY", true);
+    setProperty("qxray_INTERNAL_HAS_STREAMSETTINGS", true);
+    setProperty("qxray_INTERNAL_HAS_FORWARD_PROXY", true);
 }
 
 void SocksOutboundEditor::changeEvent(QEvent *e)

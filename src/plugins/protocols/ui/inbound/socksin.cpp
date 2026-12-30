@@ -2,10 +2,10 @@
 
 #include "BuiltinProtocolPlugin.hpp"
 
-SocksInboundEditor::SocksInboundEditor(QWidget *parent) : Qv2rayPlugin::QvPluginEditor(parent)
+SocksInboundEditor::SocksInboundEditor(QWidget *parent) : qxrayPlugin::QvPluginEditor(parent)
 {
     setupUi(this);
-    setProperty("QV2RAY_INTERNAL_HAS_STREAMSETTINGS", true);
+    setProperty("qxray_INTERNAL_HAS_STREAMSETTINGS", true);
 }
 
 void SocksInboundEditor::changeEvent(QEvent *e)

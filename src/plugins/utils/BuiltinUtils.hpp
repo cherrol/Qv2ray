@@ -5,24 +5,24 @@
 #include <QObject>
 #include <QtPlugin>
 
-using namespace Qv2rayPlugin;
+using namespace qxrayPlugin;
 
 class InternalUtilsPlugin
     : public QObject
-    , public Qv2rayInterface
+    , public qxrayInterface
 {
-    Q_INTERFACES(Qv2rayPlugin::Qv2rayInterface)
-    Q_PLUGIN_METADATA(IID Qv2rayInterface_IID)
+    Q_INTERFACES(qxrayPlugin::qxrayInterface)
+    Q_PLUGIN_METADATA(IID qxrayInterface_IID)
     Q_OBJECT
   public:
     const QvPluginMetadata GetMetadata() const override
     {
         return { "Builtin Ultilities",                //
-                 "Qv2ray Core Workgroup",             //
+                 "qxray Core Workgroup",             //
                  "builtin_utils",                     //
-                 "Some useful ultilities for Qv2ray", //
-                 QV2RAY_VERSION_STRING,               //
-                 "Qv2ray/Qv2ray",                     //
+                 "Some useful ultilities for qxray", //
+                 qxray_VERSION_STRING,               //
+                 "qxray/qxray",                     //
                  { COMPONENT_EVENT_HANDLER, COMPONENT_GUI },
                  UPDATE_NONE };
     }

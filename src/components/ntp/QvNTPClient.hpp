@@ -16,17 +16,19 @@
  * License along with QNtp. If not, see <http://www.gnu.org/licenses/>. */
 
 #pragma once
-#include "base/Qv2rayFeatures.hpp"
+#include "base/qxrayFeatures.hpp"
 
-#if QV2RAY_FEATURE(util_has_ntp)
+#if qxray_FEATURE(util_has_ntp)
 #include <QDateTime>
 #include <QHostAddress>
 #include <QObject>
+#include <QString>
+#include <QTimer>
 #include <QUdpSocket>
 #include <QtEndian>
 #include <QtGlobal>
 
-namespace Qv2ray::components::ntp
+namespace qxray::components::ntp
 {
     const qint64 january_1_1900 = -2208988800000ll;
 
@@ -73,8 +75,8 @@ namespace Qv2ray::components::ntp
     {
         quint32 seconds;
         quint32 fraction;
-        static inline NtpTimestamp fromDateTime(const QDateTime &dateTime);
-        static inline QDateTime toDateTime(const NtpTimestamp &ntpTime);
+        static NtpTimestamp fromDateTime(const QDateTime &dateTime);
+        static QDateTime toDateTime(const NtpTimestamp &ntpTime);
     };
 
     struct NtpPacket
@@ -152,17 +154,33 @@ namespace Qv2ray::components::ntp
         NtpClient(const QHostAddress &bindAddress, quint16 bindPort, QObject *parent = NULL);
         virtual ~NtpClient();
         bool sendRequest(const QHostAddress &address, quint16 port);
+        QString errorString() const
+        {
+            return mLastError;
+        }
 
       Q_SIGNALS:
         void replyReceived(const QHostAddress &address, quint16 port, const NtpReply &reply);
+        // Emitted when a request that was sent successfully does not receive a
+        // valid reply in time. Immediate failures are reported by
+        // sendRequest() returning false (see errorString()).
+        void requestFailed(const QString &reason);
 
       private Q_SLOTS:
         void readPendingDatagrams();
+        void handleTimeout();
 
       private:
         void init(const QHostAddress &bindAddress, quint16 bindPort);
+        void clearPendingRequest();
 
         QUdpSocket *mSocket;
+        QTimer *mTimeoutTimer;
+        bool mHasPendingRequest;
+        QHostAddress mExpectedAddress;
+        quint16 mExpectedPort;
+        NtpTimestamp mExpectedOriginateTimestamp;
+        QString mLastError;
     };
-} // namespace Qv2ray::components::ntp
+} // namespace qxray::components::ntp
 #endif

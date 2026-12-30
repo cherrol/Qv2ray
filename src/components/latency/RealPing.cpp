@@ -17,7 +17,7 @@ struct RealPingContext
 };
 struct RealPingGlobalInfo
 {
-    std::shared_ptr<Qv2ray::components::latency::realping::RealPing> _preserve_life_time;
+    std::shared_ptr<qxray::components::latency::realping::RealPing> _preserve_life_time;
     CURLM *multiHandle;
     std::shared_ptr<uvw::timer_handle> timer;
     int *successCountPtr;
@@ -43,16 +43,52 @@ static void check_multi_info(CURLM *curl_handle, int *success_num, LatencyTestRe
                 easy_handle = message->easy_handle;
                 if (message->data.result == CURLE_OK)
                 {
-                    success_num[0] += 1;
-                    auto ms = info->_preserve_life_time->getHandleTime(easy_handle);
-                    latencyTestResultPtr->avg += ms;
-                    latencyTestResultPtr->best = std::min(latencyTestResultPtr->best, ms);
-                    latencyTestResultPtr->worst = std::max(latencyTestResultPtr->worst, ms);
+                    long responseCode = 0;
+                    curl_easy_getinfo(easy_handle, CURLINFO_RESPONSE_CODE, &responseCode);
+                    if (responseCode >= 200 && responseCode < 400)
+                    {
+                        success_num[0] += 1;
+                        auto ms = info->_preserve_life_time->getHandleTime(easy_handle);
+                        latencyTestResultPtr->avg += ms;
+                        latencyTestResultPtr->best = std::min(latencyTestResultPtr->best, ms);
+                        latencyTestResultPtr->worst = std::max(latencyTestResultPtr->worst, ms);
+                        LatencySample sample;
+                        sample.ok = true;
+                        sample.ttfbMs = static_cast<int>(ms);
+                        sample.totalMs = static_cast<int>(ms);
+                        latencyTestResultPtr->report.samples.append(sample);
+                    }
+                    else
+                    {
+                        latencyTestResultPtr->failedCount += 1;
+                        latencyTestResultPtr->errorMessage = QStringLiteral("HTTP status %1").arg(responseCode);
+                        LatencySample sample;
+                        sample.ok = false;
+                        sample.error = latencyTestResultPtr->errorMessage;
+                        sample.errorClass = QStringLiteral("http");
+                        latencyTestResultPtr->report.samples.append(sample);
+                    }
                 }
                 else
                 {
                     latencyTestResultPtr->failedCount += 1;
                     latencyTestResultPtr->errorMessage = curl_easy_strerror(message->data.result);
+                    LatencySample sample;
+                    sample.ok = false;
+                    sample.error = latencyTestResultPtr->errorMessage;
+                    const auto raw = QString::fromUtf8(curl_easy_strerror(message->data.result));
+                    const auto lower = raw.toLower();
+                    if (message->data.result == CURLE_OPERATION_TIMEDOUT || lower.contains(QStringLiteral("timed out")))
+                        sample.errorClass = QStringLiteral("timeout");
+                    else if (message->data.result == CURLE_COULDNT_RESOLVE_HOST || message->data.result == CURLE_COULDNT_RESOLVE_PROXY)
+                        sample.errorClass = QStringLiteral("dns");
+                    else if (message->data.result == CURLE_SSL_CONNECT_ERROR || message->data.result == CURLE_PEER_FAILED_VERIFICATION)
+                        sample.errorClass = QStringLiteral("tls");
+                    else if (message->data.result == CURLE_COULDNT_CONNECT)
+                        sample.errorClass = lower.contains(QStringLiteral("proxy")) ? QStringLiteral("proxy") : QStringLiteral("connect");
+                    else
+                        sample.errorClass = QStringLiteral("unknown");
+                    latencyTestResultPtr->report.samples.append(sample);
                 }
                 curl_multi_remove_handle(curl_handle, easy_handle);
                 curl_easy_cleanup(easy_handle);
@@ -154,7 +190,7 @@ namespace
         return addr.s_addr == INADDR_ANY;
     }
 } // namespace
-namespace Qv2ray::components::latency::realping
+namespace qxray::components::latency::realping
 {
     RealPing::RealPing(std::shared_ptr<uvw::loop> loopin, LatencyTestRequest &req, LatencyTestHost *testHost)
         : req(std::move(req)), testHost(testHost), loop(std::move(loopin)), timeout(loop->resource<uvw::timer_handle>())
@@ -208,17 +244,36 @@ namespace Qv2ray::components::latency::realping
     }
     void RealPing::start()
     {
+        data.method = req.method;
+        data.report = LatencyReport();
+        data.report.method = LatencyMethodName(req.method);
+        data.report.scope = QStringLiteral("active");
+        data.report.transport = QStringLiteral("tcp");
+        data.report.url = GlobalConfig.networkConfig.latencyRealPingTestURL;
+        data.report.timestampMs = QDateTime::currentMSecsSinceEpoch();
         if (!GlobalConfig.inboundConfig.useSocks && !GlobalConfig.inboundConfig.useHTTP)
         {
             data.avg = LATENCY_TEST_VALUE_ERROR;
+            data.failedCount = req.totalCount;
+            data.totalCount = req.totalCount;
+            for (int i = 0; i < req.totalCount; ++i)
+            {
+                LatencySample sample;
+                sample.ok = false;
+                sample.error = QStringLiteral("No local proxy inbound is enabled");
+                sample.errorClass = QStringLiteral("config");
+                data.report.samples.append(sample);
+            }
+            LatencyReport::Finalize(data.report);
             testHost->OnLatencyTestCompleted(req.id, data);
             return;
         }
         auto request_name = GlobalConfig.networkConfig.latencyRealPingTestURL.toStdString();
-        data.totalCount = 0;
+        data.totalCount = req.totalCount;
         data.failedCount = 0;
         data.worst = 0;
         data.avg = 0;
+        data.report.routeVerified = true;
         auto local_proxy_address = getProxyAddress();
         auto curlMultiHandle = curl_multi_init();
         auto globalInfo = std::make_shared<RealPingGlobalInfo>(
@@ -245,8 +300,8 @@ namespace Qv2ray::components::latency::realping
             curl_easy_setopt(handle, CURLOPT_PROXY, local_proxy_address.c_str());
             curl_easy_setopt(handle, CURLOPT_WRITEFUNCTION, noop_cb);
             /* complete within 5 seconds */
-            curl_easy_setopt(handle, CURLOPT_CONNECTTIMEOUT, 5L);
-            curl_easy_setopt(handle, CURLOPT_TIMEOUT, 5L);
+            curl_easy_setopt(handle, CURLOPT_CONNECTTIMEOUT_MS, 8000L);
+            curl_easy_setopt(handle, CURLOPT_TIMEOUT_MS, 8000L);
             curl_multi_add_handle(curlMultiHandle, handle);
         }
     }
@@ -254,10 +309,16 @@ namespace Qv2ray::components::latency::realping
     {
         if (data.failedCount + successCount == req.totalCount)
         {
-            if (data.failedCount == req.totalCount)
+            LatencyReport::Finalize(data.report);
+            data.totalCount = data.report.total;
+            data.failedCount = data.report.failed;
+            if (data.report.avg < 0 || successCount == 0)
                 data.avg = LATENCY_TEST_VALUE_ERROR;
             else
-                data.errorMessage.clear(), data.avg = data.avg / successCount;
+                data.avg = data.report.avg;
+            data.best = data.report.best;
+            data.worst = data.report.worst;
+            data.errorMessage = data.report.errorMessage;
             testHost->OnLatencyTestCompleted(req.id, data);
             timeout->close();
         }
@@ -270,10 +331,10 @@ namespace Qv2ray::components::latency::realping
     {
         if (reqStartTime.find(h) == reqStartTime.end())
             return 0;
-        return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now() - reqStartTime[h]).count();
+        return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - reqStartTime[h]).count();
     }
     void RealPing::recordHanleTime(CURL *h)
     {
-        reqStartTime.emplace(h, std::chrono::system_clock::now());
+        reqStartTime.emplace(h, std::chrono::steady_clock::now());
     }
-} // namespace Qv2ray::components::latency::realping
+} // namespace qxray::components::latency::realping

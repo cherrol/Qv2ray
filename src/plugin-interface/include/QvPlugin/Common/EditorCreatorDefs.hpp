@@ -5,7 +5,7 @@
 #include <QString>
 #include <QVariant>
 
-namespace Qv2rayPlugin::Common::EditorCreator
+namespace qxrayPlugin::Common::EditorCreator
 {
     enum class ElementType
     {
@@ -62,4 +62,4 @@ namespace Qv2rayPlugin::Common::EditorCreator
     };
 
     typedef QList<EditorInfo> EditorInfoList;
-} // namespace Qv2rayPlugin::Common::EditorCreator
+} // namespace qxrayPlugin::Common::EditorCreator

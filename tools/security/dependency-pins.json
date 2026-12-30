@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "project": "Qv2ray",
+  "project": "qxray",
   "ci_toolchain": [
     { "name": "Qt6 (build matrix and Windows installer)", "version": "6.12.1", "purl": "pkg:generic/qt@6.12.1" },
     { "name": "Qt6 (Debian trixie package build)", "version": "6.8.2", "purl": "pkg:generic/qt@6.8.2" }
@@ -62,18 +62,18 @@
       "name": "QJsonStruct",
       "version": "d9970466ae6b51f623f74c54e9480300754763a8",
       "commit": "d9970466ae6b51f623f74c54e9480300754763a8",
-      "url": "https://github.com/Qv2ray/QJsonStruct",
+      "url": "https://github.com/qxray/QJsonStruct",
       "path": "3rdparty/QJsonStruct",
-      "purl": "pkg:github/Qv2ray/QJsonStruct@d9970466ae6b51f623f74c54e9480300754763a8",
+      "purl": "pkg:github/qxray/QJsonStruct@d9970466ae6b51f623f74c54e9480300754763a8",
       "license": "MIT"
     },
     {
       "name": "QvPlugin-Interface",
       "version": "f576dcd75331da77142f4c56e73ddd9ef5e2e7f1",
       "commit": "f576dcd75331da77142f4c56e73ddd9ef5e2e7f1",
-      "url": "https://github.com/Qv2ray/QvPlugin-Interface",
+      "url": "https://github.com/qxray/QvPlugin-Interface",
       "path": "src/plugin-interface",
-      "purl": "pkg:github/Qv2ray/QvPlugin-Interface@f576dcd75331da77142f4c56e73ddd9ef5e2e7f1",
+      "purl": "pkg:github/qxray/QvPlugin-Interface@f576dcd75331da77142f4c56e73ddd9ef5e2e7f1",
       "license": "MIT"
     },
     {
@@ -101,6 +101,6 @@
     "Windows runtime components are the manifest-mode vcpkg pins resolved from the locked builtin baseline and packaging/vcpkg-overlay; the OpenSSL, gRPC and re2 overlays carry local source-compatibility patches.",
     "The bundled libuv/uvw sources are listed from the git submodule pins in the generated SBOM.",
     "Vendored components are pinned by upstream release and commit in vendored_components; local corrections are documented beside their sources.",
-    "Ordinary source builds use a user-supplied core outside this repository. The Windows portable package pins official Xray-core and V2Ray-core v5 binaries in packaging/windows/cores.json; dependency_audit.py adds those bundled cores to the SBOM. V2Ray-core v4 is neither supported nor packaged."
+    "Ordinary source builds use a user-supplied core outside this repository. The Windows portable package pins only the official Xray-core binary in packaging/windows/cores.json; dependency_audit.py adds the bundled core to the SBOM. V2Ray-core v5 remains an optional user-supplied core and is not bundled; V2Ray-core v4 is neither supported nor packaged."
   ]
 }

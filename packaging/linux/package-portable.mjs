@@ -4,7 +4,7 @@
 //   - a tar.zst containing the same bundle for systems without FUSE / FUSE 2.
 // Proxy cores and packaging tools come from official releases and are checked
 // against the pins in dependencies.json. The build must run on the oldest
-// Linux baseline Qv2ray promises to support (see the Linux CI workflow).
+// Linux baseline qxray promises to support (see the Linux CI workflow).
 
 import { createHash } from "node:crypto";
 import {
@@ -60,7 +60,7 @@ function parseArgs(argv) {
         [
           "Usage: node packaging/linux/package-portable.mjs [options]",
           "  --version <version>    Package version (default: makespec/VERSION + VERSIONSUFFIX)",
-          "  --appdir <dir>         CMake install tree containing usr/bin/qv2ray (default: build/AppDir)",
+          "  --appdir <dir>         CMake install tree containing usr/bin/qxray (default: build/AppDir)",
           "  --output <dir>         Artifact directory (default: build/artifacts)",
           "  --cache <dir>          Verified download/tool cache (default: build/linux-downloads)",
           "  --stage <dir>          Clean staging directory (default: build/linux-staging)",
@@ -123,7 +123,7 @@ async function ensureVerifiedDownload(item, destination, label) {
       console.log(`[download] ${label} (attempt ${attempt}/4)`);
       const response = await fetch(item.url, {
         redirect: "follow",
-        headers: { "User-Agent": "Qv2ray-Linux-Portable-Packager" },
+        headers: { "User-Agent": "qxray-Linux-Portable-Packager" },
       });
       if (!response.ok) throw new Error(`HTTP ${response.status} ${response.statusText}`);
       writeFileSync(temporary, Buffer.from(await response.arrayBuffer()));
@@ -168,15 +168,15 @@ async function main() {
   validateManifest();
   const options = parseArgs(process.argv.slice(2));
   if (process.platform !== "linux") throw new Error("The Linux universal package must be built on Linux");
-  const packageName = `Qv2ray-${options.version}-linux-${manifest.architecture}`;
+  const packageName = `qxray-${options.version}-linux-${manifest.architecture}`;
   const qmakeSetting = process.env.QMAKE || findOnPath(["qmake6", "qmake"])?.path;
   if (!qmakeSetting) throw new Error("Qt qmake was not found. Put qmake6 on PATH or set QMAKE to its path.");
 
   for (const required of [
-    ["usr/bin/qv2ray"],
-    ["usr/share/applications/qv2ray.desktop"],
-    ["usr/share/icons/hicolor/scalable/apps/qv2ray.svg"],
-    ["usr/share/icons/hicolor/256x256/apps/qv2ray.png"],
+    ["usr/bin/qxray"],
+    ["usr/share/applications/qxray.desktop"],
+    ["usr/share/icons/hicolor/scalable/apps/qxray.svg"],
+    ["usr/share/icons/hicolor/256x256/apps/qxray.png"],
   ]) {
     checkFile(inside(options.appdir, required[0]));
   }
@@ -221,9 +221,9 @@ async function main() {
   mkdirSync(path.join(stage, "usr", "translations"), { recursive: true });
   // linuxdeploy selects the SVG icon; also provide a raster icon at the
   // AppDir root so appimagetool can generate a valid .DirIcon.
-  cpSync(path.join(stage, "usr/share/icons/hicolor/256x256/apps/qv2ray.png"), path.join(stage, "qv2ray.png"));
-  checkFile(path.join(stage, "usr/share/applications/qv2ray.desktop"));
-  const desktopCheck = spawnSync("desktop-file-validate", [path.join(stage, "usr/share/applications/qv2ray.desktop")], {
+  cpSync(path.join(stage, "usr/share/icons/hicolor/256x256/apps/qxray.png"), path.join(stage, "qxray.png"));
+  checkFile(path.join(stage, "usr/share/applications/qxray.desktop"));
+  const desktopCheck = spawnSync("desktop-file-validate", [path.join(stage, "usr/share/applications/qxray.desktop")], {
     encoding: "utf8",
   });
   if (!desktopCheck.error && desktopCheck.status === 0) console.log("[validate] Desktop entry is valid");
@@ -251,9 +251,9 @@ async function main() {
     linuxdeploy,
     [
       "--appdir", stage,
-      "--executable", path.join(stage, "usr/bin/qv2ray"),
-      "--desktop-file", path.join(stage, "usr/share/applications/qv2ray.desktop"),
-      "--icon-file", path.join(stage, "usr/share/icons/hicolor/scalable/apps/qv2ray.svg"),
+      "--executable", path.join(stage, "usr/bin/qxray"),
+      "--desktop-file", path.join(stage, "usr/share/applications/qxray.desktop"),
+      "--icon-file", path.join(stage, "usr/share/icons/hicolor/scalable/apps/qxray.svg"),
       "--plugin", "qt",
       "--output", "appimage",
     ],

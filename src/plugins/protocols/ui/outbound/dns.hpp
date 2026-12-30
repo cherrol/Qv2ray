@@ -4,7 +4,7 @@
 #include "ui_dns.h"
 
 class DnsOutboundEditor
-    : public Qv2rayPlugin::QvPluginEditor
+    : public qxrayPlugin::QvPluginEditor
     , private Ui::dnsOutEditor
 {
     Q_OBJECT

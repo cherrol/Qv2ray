@@ -16,5 +16,5 @@
       "labels": ["dependencies", "ci"]
     }
   ],
-  "ignorePaths": [".cache/**", ".codegraph/**", ".aoci/**", "build-linux/**"]
+  "ignorePaths": [".cache/**", "build-linux/**"]
 }

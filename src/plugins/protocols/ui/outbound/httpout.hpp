@@ -5,7 +5,7 @@
 #include "ui_httpout.h"
 
 class HttpOutboundEditor
-    : public Qv2rayPlugin::QvPluginEditor
+    : public qxrayPlugin::QvPluginEditor
     , private Ui::httpOutEditor
 {
     Q_OBJECT
@@ -26,10 +26,10 @@ class HttpOutboundEditor
 
     void SetContent(const QJsonObject &source) override
     {
+        originalContent = source;
         auto servers = source["servers"].toArray();
-        if (servers.isEmpty())
-            return;
-        const auto content = servers.first().toObject();
+        originalServer = servers.isEmpty() ? QJsonObject{} : servers.first().toObject();
+        const auto content = originalServer;
         http.loadJson(content);
         PLUGIN_EDITOR_LOADING_SCOPE({
             if (http.users.isEmpty())
@@ -41,10 +41,15 @@ class HttpOutboundEditor
 
     const QJsonObject GetContent() const override
     {
-        auto result = http.toJson();
+        auto result = originalServer;
+        const auto serialized = http.toJson();
+        for (auto it = serialized.begin(); it != serialized.end(); ++it)
+            result[it.key()] = it.value();
         if (http.users.isEmpty() || (http.users.first().user.isEmpty() && http.users.first().pass.isEmpty()))
             result.remove("users");
-        return QJsonObject{ { "servers", QJsonArray{ result } } };
+        auto outer = originalContent;
+        outer["servers"] = QJsonArray{ result };
+        return outer;
     }
 
   protected:
@@ -56,4 +61,6 @@ class HttpOutboundEditor
 
   private:
     HttpServerObject http;
+    QJsonObject originalContent;
+    QJsonObject originalServer;
 };

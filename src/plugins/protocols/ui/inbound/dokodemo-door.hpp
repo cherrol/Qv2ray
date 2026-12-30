@@ -4,7 +4,7 @@
 #include "ui_dokodemo-door.h"
 
 class DokodemoDoorInboundEditor
-    : public Qv2rayPlugin::QvPluginEditor
+    : public qxrayPlugin::QvPluginEditor
     , private Ui::dokodemodoorInEditor
 {
     Q_OBJECT

@@ -7,7 +7,7 @@
 #include <QUuid>
 #include <functional>
 
-namespace Qv2rayPlugin::Kernel
+namespace qxrayPlugin::Kernel
 {
     enum KernelOptionFlags
     {
@@ -61,4 +61,4 @@ namespace Qv2rayPlugin::Kernel
       public:
         virtual QList<KernelFactory> PluginKernels() const = 0;
     };
-} // namespace Qv2rayPlugin::Kernel
+} // namespace qxrayPlugin::Kernel

@@ -55,10 +55,11 @@ struct QvPluginQvPluginQJsonIOPath : QList<QvPluginQvPluginQJsonIONodeType>
     }
 
     template<typename t>
-    QvPluginQvPluginQJsonIOPath &operator<<(const t &val) const
+    QvPluginQvPluginQJsonIOPath operator<<(const t &val) const
     {
         auto _new = *this;
-        return _new << val;
+        _new.AppendPath(val);
+        return _new;
     }
 
     template<typename t>

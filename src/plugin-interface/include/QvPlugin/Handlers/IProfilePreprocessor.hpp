@@ -2,7 +2,7 @@
 
 #include "QvPlugin/Common/CommonTypes.hpp"
 
-namespace Qv2rayPlugin::Profile
+namespace qxrayPlugin::Profile
 {
     class IProfilePreprocessor
     {
@@ -11,4 +11,4 @@ namespace Qv2rayPlugin::Profile
         virtual ~IProfilePreprocessor() = default;
         virtual ProfileContent PreprocessProfile(const ProfileContent &) = 0;
     };
-} // namespace Qv2rayPlugin::Profile
+} // namespace qxrayPlugin::Profile

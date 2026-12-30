@@ -12,7 +12,7 @@ class InboundEditor;
 class OutboundEditor;
 class PluginManageWindow;
 
-namespace Qv2rayPlugin::Gui
+namespace qxrayPlugin::Gui
 {
     struct ProtocolInfoObject
     {
@@ -79,13 +79,13 @@ namespace Qv2rayPlugin::Gui
     };
 #endif
 
-    class Qv2rayGUIInterface
+    class qxrayGUIInterface
     {
       public:
 #if PLUGIN_INTERFACE_VERSION > 5
-        typedef QList<QPair<Qv2rayPlugin::Gui::ProfileContentEditorInfo, Qv2rayPlugin::Gui::PluginProfileEditor *>> ProfileEditorDescriptor;
+        typedef QList<QPair<qxrayPlugin::Gui::ProfileContentEditorInfo, qxrayPlugin::Gui::PluginProfileEditor *>> ProfileEditorDescriptor;
 #endif
-        typedef QList<QPair<Qv2rayPlugin::Gui::ProtocolInfoObject, Qv2rayPlugin::Gui::PluginProtocolEditor *>> PluginEditorDescriptor;
+        typedef QList<QPair<qxrayPlugin::Gui::ProtocolInfoObject, qxrayPlugin::Gui::PluginProtocolEditor *>> PluginEditorDescriptor;
 
         template<typename T>
         static inline QPair<ProtocolInfoObject, T *> make_editor_info(const QString &protocol, const QString &displayName)
@@ -94,11 +94,11 @@ namespace Qv2rayPlugin::Gui
         }
 
       public:
-        explicit Qv2rayGUIInterface() = default;
-        virtual ~Qv2rayGUIInterface() = default;
+        explicit qxrayGUIInterface() = default;
+        virtual ~qxrayGUIInterface() = default;
 
         virtual QIcon Icon() const = 0;
-        virtual QList<Qv2rayPlugin::PLUGIN_GUI_COMPONENT_TYPE> GetComponents() const = 0;
+        virtual QList<qxrayPlugin::PLUGIN_GUI_COMPONENT_TYPE> GetComponents() const = 0;
         virtual std::unique_ptr<PluginSettingsWidget> GetSettingsWidget() const = 0;
         virtual PluginEditorDescriptor GetInboundEditors() const = 0;
         virtual PluginEditorDescriptor GetOutboundEditors() const = 0;
@@ -109,4 +109,4 @@ namespace Qv2rayPlugin::Gui
 #endif
     };
 
-} // namespace Qv2rayPlugin::Gui
+} // namespace qxrayPlugin::Gui

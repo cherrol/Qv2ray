@@ -5,7 +5,7 @@
 #include "ui_vmess.h"
 
 class VmessOutboundEditor
-    : public Qv2rayPlugin::QvPluginEditor
+    : public qxrayPlugin::QvPluginEditor
     , private Ui::vmessOutEditor
 {
     Q_OBJECT

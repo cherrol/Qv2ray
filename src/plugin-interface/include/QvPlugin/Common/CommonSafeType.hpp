@@ -7,7 +7,7 @@
 #include <QJsonObject>
 #include <QString>
 
-namespace Qv2rayPlugin::Common::_base_types::safetype
+namespace qxrayPlugin::Common::_base_types::safetype
 {
     template<typename enum_t, typename tuple_t>
     struct EnumVariantMap : public QMap<enum_t, QVariant>
@@ -78,28 +78,28 @@ namespace Qv2rayPlugin::Common::_base_types::safetype
     {
         return debug << key.toString();
     }
-} // namespace Qv2rayPlugin::Common::_base_types::safetype
+} // namespace qxrayPlugin::Common::_base_types::safetype
 
-namespace Qv2rayPlugin
+namespace qxrayPlugin
 {
-    using namespace Qv2rayPlugin::Common::_base_types::safetype;
+    using namespace qxrayPlugin::Common::_base_types::safetype;
 }
 
 #define DeclareSafeJson(CLASS)                                                                                                                                           \
-    namespace Qv2rayPlugin::Common::_base_types::safetype                                                                                                                \
+    namespace qxrayPlugin::Common::_base_types::safetype                                                                                                                \
     {                                                                                                                                                                    \
         class __##CLASS##__;                                                                                                                                             \
-        typedef Qv2rayPlugin::Common::_base_types::safetype::SafeJsonType<__##CLASS##__> CLASS;                                                                          \
+        typedef qxrayPlugin::Common::_base_types::safetype::SafeJsonType<__##CLASS##__> CLASS;                                                                          \
     }                                                                                                                                                                    \
-    Q_DECLARE_METATYPE(Qv2rayPlugin::CLASS)
+    Q_DECLARE_METATYPE(qxrayPlugin::CLASS)
 
 #define DeclareSafeID(type)                                                                                                                                              \
-    namespace Qv2rayPlugin::Common::_base_types::safetype                                                                                                                \
+    namespace qxrayPlugin::Common::_base_types::safetype                                                                                                                \
     {                                                                                                                                                                    \
         class __##type;                                                                                                                                                  \
-        typedef Qv2rayPlugin::Common::_base_types::safetype::IDType<__##type> type;                                                                                      \
+        typedef qxrayPlugin::Common::_base_types::safetype::IDType<__##type> type;                                                                                      \
     }                                                                                                                                                                    \
-    Q_DECLARE_METATYPE(Qv2rayPlugin::type)
+    Q_DECLARE_METATYPE(qxrayPlugin::type)
 
 DeclareSafeJson(IOProtocolSettings);
 DeclareSafeJson(IOStreamSettings);

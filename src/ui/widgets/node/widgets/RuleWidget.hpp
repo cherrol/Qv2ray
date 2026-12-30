@@ -1,6 +1,6 @@
 #pragma once
 
-#include "base/Qv2rayBase.hpp"
+#include "base/qxrayBase.hpp"
 #include "ui/widgets/node/NodeBase.hpp"
 #include "ui_RuleWidget.h"
 

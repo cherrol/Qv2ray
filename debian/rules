@@ -14,7 +14,7 @@ export DEB_LDFLAGS_MAINT_APPEND = -Wl,--as-needed
 	dh $@ --buildsystem=cmake+ninja
 
 override_dh_auto_configure:
-	dh_auto_configure -- -DQV2RAY_QT6=ON -DQV2RAY_EMBED_TRANSLATIONS=ON -DQV2RAY_DISABLE_AUTO_UPDATE=ON
+	dh_auto_configure -- -Dqxray_QT6=ON -Dqxray_EMBED_TRANSLATIONS=ON -Dqxray_DISABLE_AUTO_UPDATE=ON
 
 # Upstream builds its test suite only when configure is run with
 # -DBUILD_TESTING=ON; with the default OFF configuration no "test" target

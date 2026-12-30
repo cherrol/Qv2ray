@@ -1,10 +1,10 @@
 #pragma once
 
-#include "base/Qv2rayBase.hpp"
+#include "base/qxrayBase.hpp"
 #include "ui/common/QvMessageBus.hpp"
 #include "ui_DnsSettingsWidget.h"
 
-namespace Qv2ray::ui::widgets
+namespace qxray::ui::widgets
 {
     class AutoCompleteTextEdit;
 }
@@ -55,6 +55,6 @@ class DnsSettingsWidget
     FakeDNSObject fakeDNS;
     // int currentServerIndex;
     //
-    Qv2ray::ui::widgets::AutoCompleteTextEdit *domainListTxt;
-    Qv2ray::ui::widgets::AutoCompleteTextEdit *ipListTxt;
+    qxray::ui::widgets::AutoCompleteTextEdit *domainListTxt;
+    qxray::ui::widgets::AutoCompleteTextEdit *ipListTxt;
 };

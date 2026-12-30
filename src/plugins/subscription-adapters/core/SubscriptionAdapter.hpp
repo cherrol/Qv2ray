@@ -3,11 +3,12 @@
 #include "QvPluginInterface.hpp"
 #include "QvPlugin/Common/CommonTypes.hpp"
 
+#include <QDebug>
 #include <QRegularExpression>
 
-using namespace Qv2rayPlugin;
+using namespace qxrayPlugin;
 
-namespace Qv2rayPlugin::Subscription::BuiltinDetail
+namespace qxrayPlugin::Subscription::BuiltinDetail
 {
     template<typename Decoder>
     class Provider final : public SubscriptionProvider
@@ -18,10 +19,28 @@ namespace Qv2rayPlugin::Subscription::BuiltinDetail
             const auto decoded = Decoder{}.DecodeData(data);
             SubscriptionResult result;
             result.SetValue<SR_Links>(decoded.links);
+            if (!decoded.error.isEmpty())
+                qWarning() << "Subscription decoder:" << decoded.error;
+            if (decoded.skippedEntries > 0)
+                qWarning() << "Subscription decoder skipped" << decoded.skippedEntries << "of" << decoded.totalEntries << "entries.";
             QMultiMap<QString, ProfileContent> profiles;
+            int invalidProfiles = 0;
             for (const auto &[name, config] : decoded.connections)
             {
-                const auto outbound = config["outbounds"].toArray().first().toObject();
+                const auto outbounds = config["outbounds"].toArray();
+                if (outbounds.isEmpty() || !outbounds.first().isObject())
+                {
+                    ++invalidProfiles;
+                    qWarning() << "Subscription decoder: ignoring profile without an outbound object:" << name;
+                    continue;
+                }
+                const auto outbound = outbounds.first().toObject();
+                if (outbound.isEmpty())
+                {
+                    ++invalidProfiles;
+                    qWarning() << "Subscription decoder: ignoring profile with an empty outbound:" << name;
+                    continue;
+                }
                 IOConnectionSettings settings;
                 settings.protocol = outbound["protocol"].toString();
                 settings.protocolSettings = IOProtocolSettings(outbound["settings"].toObject());
@@ -37,11 +56,13 @@ namespace Qv2rayPlugin::Subscription::BuiltinDetail
                 ProfileContent profile(object);
                 profiles.insert(name, profile);
             }
+            if (invalidProfiles > 0)
+                qWarning() << "Subscription decoder discarded" << invalidProfiles << "profile(s) without valid outbound data.";
             result.SetValue<SR_ProfileContents>(profiles);
             return result;
         }
     };
-} // namespace Qv2rayPlugin::Subscription::BuiltinDetail
+} // namespace qxrayPlugin::Subscription::BuiltinDetail
 
 const inline QStringList SplitLines(const QString &_string)
 {
@@ -52,30 +73,30 @@ const inline QStringList SplitLines(const QString &_string)
 #endif
 }
 
-class SimpleBase64Decoder : public Qv2rayPlugin::SubscriptionDecoder
+class SimpleBase64Decoder : public qxrayPlugin::SubscriptionDecoder
 {
   public:
     SimpleBase64Decoder() = default;
-    Qv2rayPlugin::SubscriptionDecoder::SubscriptionDecodeResult DecodeData(const QByteArray &data) const override;
+    qxrayPlugin::SubscriptionDecoder::SubscriptionDecodeResult DecodeData(const QByteArray &data) const override;
 };
 
-class SIP008Decoder : public Qv2rayPlugin::SubscriptionDecoder
+class SIP008Decoder : public qxrayPlugin::SubscriptionDecoder
 {
   public:
     SIP008Decoder() = default;
-    Qv2rayPlugin::SubscriptionDecoder::SubscriptionDecodeResult DecodeData(const QByteArray &data) const override;
+    qxrayPlugin::SubscriptionDecoder::SubscriptionDecodeResult DecodeData(const QByteArray &data) const override;
 };
 
-class ClashSubscriptionDecoder : public Qv2rayPlugin::SubscriptionDecoder
+class ClashSubscriptionDecoder : public qxrayPlugin::SubscriptionDecoder
 {
   public:
     ClashSubscriptionDecoder() = default;
-    Qv2rayPlugin::SubscriptionDecoder::SubscriptionDecodeResult DecodeData(const QByteArray &data) const override;
+    qxrayPlugin::SubscriptionDecoder::SubscriptionDecodeResult DecodeData(const QByteArray &data) const override;
 };
 
 class BuiltinSubscriptionAdapterInterface
-    : public Qv2rayPlugin::Subscription::IPluginSubscriptionInterface
-    , public Qv2rayPlugin::LegacySubscriptionDecoderProvider
+    : public qxrayPlugin::Subscription::IPluginSubscriptionInterface
+    , public qxrayPlugin::LegacySubscriptionDecoderProvider
 {
   public:
     explicit BuiltinSubscriptionAdapterInterface()
@@ -85,10 +106,10 @@ class BuiltinSubscriptionAdapterInterface
         clash = std::make_shared<ClashSubscriptionDecoder>();
     }
 
-    QList<Qv2rayPlugin::Subscription::SubscriptionProviderInfo> GetInfo() const override
+    QList<qxrayPlugin::Subscription::SubscriptionProviderInfo> GetInfo() const override
     {
-        using namespace Qv2rayPlugin::Subscription;
-        using namespace Qv2rayPlugin::Subscription::BuiltinDetail;
+        using namespace qxrayPlugin::Subscription;
+        using namespace qxrayPlugin::Subscription::BuiltinDetail;
         return {
             SubscriptionProviderInfo::CreateDecoder<Provider<SimpleBase64Decoder>>(SubscriptionProviderId{ "simple_base64" }, "Basic Base64"),
             SubscriptionProviderInfo::CreateDecoder<Provider<SIP008Decoder>>(SubscriptionProviderId{ "sip008" }, "SIP008"),
@@ -96,7 +117,7 @@ class BuiltinSubscriptionAdapterInterface
         };
     }
 
-    std::shared_ptr<Qv2rayPlugin::LegacySubscriptionDecoder> GetSubscriptionDecoder(const QString &type) const override
+    std::shared_ptr<qxrayPlugin::LegacySubscriptionDecoder> GetSubscriptionDecoder(const QString &type) const override
     {
         if (type == "simple_base64")
             return simple_base64;
@@ -107,7 +128,7 @@ class BuiltinSubscriptionAdapterInterface
         return nullptr;
     }
 
-    std::shared_ptr<Qv2rayPlugin::SubscriptionDecoder> simple_base64;
-    std::shared_ptr<Qv2rayPlugin::SubscriptionDecoder> sip008;
-    std::shared_ptr<Qv2rayPlugin::SubscriptionDecoder> clash;
+    std::shared_ptr<qxrayPlugin::SubscriptionDecoder> simple_base64;
+    std::shared_ptr<qxrayPlugin::SubscriptionDecoder> sip008;
+    std::shared_ptr<qxrayPlugin::SubscriptionDecoder> clash;
 };

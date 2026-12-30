@@ -1,6 +1,6 @@
 # 构建工具链与依赖供给
 
-本文记录 Qv2ray 主线的可复现构建入口。发布产物中的依赖版本与许可证仍以
+本文记录 qxray 主线的可复现构建入口。发布产物中的依赖版本与许可证仍以
 [`sbom.cdx.json`](../sbom.cdx.json) 和 [`SECURITY.md`](../SECURITY.md) 为准。
 
 ## 基础要求
@@ -13,7 +13,7 @@
   manifest。Qt 最低要求 **6.8**：构建矩阵与 Windows 安装包固定使用 **6.12.1**
   （路径由 `CMAKE_PREFIX_PATH` / `Qt6_DIR` 指定）；Debian 打包使用目标发行版的
   Qt 6（trixie 为 **6.8.2**，unstable 为 **6.11.2**）。主线只支持 Qt 6；
-  `QV2RAY_QT6=OFF` 会直接报错，不再保留 Qt 5 构建分支。
+  `qxray_QT6=OFF` 会直接报错，不再保留 Qt 5 构建分支。
 - 测试需要 Python 3.12；安全清单脚本只依赖 Python 标准库，OSV 查询需要网络。
 
 根项目不再设置全局 `CMAKE_POLICY_VERSION_MINIMUM`。历史问题中，第三方
@@ -52,10 +52,10 @@ Linux/macOS 构建矩阵、Windows 便携/安装包工作流与 Debian 打包工
 构建（开启测试的完整构建 365 个目标、打包配置 282 个目标，均 0 错误），20 个
 CTest 全部通过（Linux 比 Windows 多
 `kernel_validation` 与 `icmp_sequence` 两项）。`dpkg-buildpackage -us -uc -b` 生成
-`qv2ray_3.0.0~pre.4-1_amd64.deb`（1.8 MB，另有 `qv2ray-dbgsym_3.0.0~pre.4-1_amd64.deb`）；
+`qxray_3.0.0~pre.4-1_amd64.deb`（1.8 MB，另有 `qxray-dbgsym_3.0.0~pre.4-1_amd64.deb`）；
 `lintian --color never --fail-on error` 对 `.changes` 报告零个标签（pedantic 检查同样
 为零），`appstreamcli validate-tree --no-net` 与 `desktop-file-validate` 通过。解包后的
-无界面冒烟测试中，`qv2ray --version` 输出 `qv2ray 3.0.0-pre.4`；`QT_QPA_PLATFORM=offscreen`
+无界面冒烟测试中，`qxray --version` 输出 `qxray 3.0.0-pre.4`；`QT_QPA_PLATFORM=offscreen`
 启动加载了两个内置 v5 插件、翻译，并完成配置创建和干净退出。Linux/macOS 构建矩阵
 （Qt 6.12.1）、Debian unstable、云上打包以及本轮修改后的 Windows 重新构建均未在本次
 本地验证中运行，不能把本文的实测结论外推到这些平台。
@@ -110,7 +110,7 @@ vcpkg。Debian 的 `libprotobuf-dev` 与 `libcurl4-openssl-dev` 不提供 CMake 
 `FindOpenSSL` 模块并校验 `OpenSSL::Crypto` 目标存在。Ubuntu 22.04 的 `libgrpc++-dev`
 也没有 CMake CONFIG 包，此时 `cmake/backend.cmake` 回退到 `cmake/FindgRPC.cmake`，
 通过 pkg-config 找到 `grpc++` 并定位 `grpc_cpp_plugin`。`Q_DECLARE_METATYPE` 也已按
-GCC 要求移出 `Qv2rayPlugin` 命名空间。
+GCC 要求移出 `qxrayPlugin` 命名空间。
 
 Debian 13 (trixie) 直接使用系统 Qt 6.8.2 构建与打包。`debian/control` 声明了全部
 Build-Depends，可用 `mk-build-deps` 安装后再打包：
@@ -121,14 +121,14 @@ sudo mk-build-deps --install --remove \
   --tool "apt-get -o Debug::pkgProblemResolver=yes --no-install-recommends -y" \
   debian/control
 dpkg-buildpackage -us -uc -b
-lintian --fail-on error ../qv2ray_*.changes
+lintian --fail-on error ../qxray_*.changes
 ```
 
-`dpkg-buildpackage` 在源码目录的上级目录生成例如 `qv2ray_3.0.0~pre.4-1_amd64.deb`
-与自动生成的 `qv2ray-dbgsym_3.0.0~pre.4-1_amd64.deb` 等文件。包内包含
-`/usr/bin/qv2ray`、desktop、AppStream metainfo（`com.github.Qv2ray.metainfo.xml`）、
-hicolor 图标、`qv2ray.1` man page 与文档/版权文件；翻译内嵌在可执行文件中
-（`-DQV2RAY_EMBED_TRANSLATIONS=ON`，不安装 `share/qv2ray/lang`）。发布工作流只附加
+`dpkg-buildpackage` 在源码目录的上级目录生成例如 `qxray_3.0.0~pre.4-1_amd64.deb`
+与自动生成的 `qxray-dbgsym_3.0.0~pre.4-1_amd64.deb` 等文件。包内包含
+`/usr/bin/qxray`、desktop、AppStream metainfo（`com.github.qxray.metainfo.xml`）、
+hicolor 图标、`qxray.1` man page 与文档/版权文件；翻译内嵌在可执行文件中
+（`-Dqxray_EMBED_TRANSLATIONS=ON`，不安装 `share/qxray/lang`）。发布工作流只附加
 主 `.deb` 与 `.sha256`，调试符号保留在 CI 产物中。`debian/rules` 不运行测试
 （`BUILD_TESTING` 默认关闭）；测试请另行配置并执行：
 
@@ -140,21 +140,21 @@ ctest --preset release --output-on-failure
 
 CI 的 Debian 工作流在 `debian:trixie` 与 `debian:unstable` 容器中原生构建，直接使用
 目标发行版的 Qt（trixie 6.8.2、unstable 6.11.2），发布时附加
-`Qv2ray-<version>-Debian-<distro>-amd64.deb` 及其 `.sha256`。Ubuntu 24.04 的 Qt 6.4
-低于最低要求，不在支持范围内。`build-qv2ray-cmake.yml` 的 Linux 矩阵则运行在
+`qxray-<version>-Debian-<distro>-amd64.deb` 及其 `.sha256`。Ubuntu 24.04 的 Qt 6.4
+低于最低要求，不在支持范围内。`build-qxray-cmake.yml` 的 Linux 矩阵则运行在
 Ubuntu 22.04 上，通过 install-qt-action 使用 Qt 6.12.1；选择它作为通用包的构建
 基线是为了以较旧的 glibc 2.35 产出可在更多现代发行版上启动的二进制。glibc 明显
 更旧的发行版不在该产物承诺范围内。
 
 Linux 矩阵的打包步骤通过 `node packaging/linux/package-portable.mjs` 从已安装的
-`build/AppDir` 生成随包携带 Qt 等运行时的 `Qv2ray-<version>-linux-x64.AppImage` 与
-`Qv2ray-<version>-linux-x64.tar.zst`，以及同时覆盖两者的 `.sha256`。两个核心
-（Xray-core `v26.11.9`、V2Ray-core v5 `v5.53.0`）和 linuxdeploy/Qt 打包工具从
+`build/AppDir` 生成随包携带 Qt 等运行时的 `qxray-<version>-linux-x64.AppImage` 与
+`qxray-<version>-linux-x64.tar.zst`，以及同时覆盖两者的 `.sha256`。两个核心
+（仅 Xray-core `v26.12.22`；V2Ray-core 不随包内置，可由用户另行提供）和 linuxdeploy/Qt 打包工具从
 `packaging/linux/dependencies.json` 的固定 URL 与 SHA-256 下载校验；Qt 自带库、
 OpenSSL、gRPC/Protobuf、平台插件、翻译与核心一起进入包内。glibc 与宿主图形运行库
 （OpenGL/EGL/GLX、X11/xcb、fontconfig/freetype 等）仍需系统提供，所以不是脱离
 发行版图形栈的完全自包含包。tar.zst 为无法挂载 AppImage 或没有 FUSE 的系统提供
-解压即用的同一运行时。Linux 便携构建启用 `-DQV2RAY_BUNDLED_CORES=ON`，新建配置默认
+解压即用的同一运行时。Linux 便携构建启用 `-Dqxray_BUNDLED_CORES=ON`，新建配置默认
 使用包内 Xray；已有配置不会整体迁移，但 AppImage 启动时会把配置中指向旧临时挂载目录
 的内置核心/资源路径重定位并保存到当前挂载，自定义路径保持不变。完整触发方式、运行方法、
 基线边界与 pin 更新步骤见
@@ -164,7 +164,7 @@ Qt 6.12 的桌面基础包已内置 Qt Svg 与 Qt Linguist Tools，不再作为�
 选择；其 Windows 仓库也改为按架构拆分目录。但 Qt 6.12.1 的 `lrelease` 动态链接
 `libQt6Qml.so.6`，仅装基础归档时生成 `.qm` 会失败；Linux 工作流因此额外用 aqt
 安装 `qtdeclarative` 归档，本地用 aqtinstall 构建时也要安装它。在上游 aqtinstall
-发布包含该布局支持的版本前，`build-qv2ray-cmake.yml` 与 `nsis.yml` 均通过
+发布包含该布局支持的版本前，`build-qxray-cmake.yml` 与 `nsis.yml` 均通过
 install-qt-action 的 `aqtsource` 固定到提交
 `4c759852b1108cc801d8e24979136b895b5155d4`。升级 Qt 或移除
 该固定时需同步修改两个工作流，并验证 Windows、Linux 与 macOS 构建。
@@ -177,8 +177,8 @@ install-qt-action 的 `aqtsource` 固定到提交
 | 源码快照 | `3rdparty/*/UPSTREAM.md`、`tools/security/dependency-pins.json` | 记录上游 URL、版本、提交及许可证 |
 | Qt 6 扩展与兼容补丁 | `3rdparty/QJsonStruct`（`dev` d9970466）、`src/plugin-interface`（`interface-v5` f576dcd7） | 随父仓库 vendored（并登记于 `tools/security/dependency-pins.json`）；QJsonStruct 兼容层、v5 宿主/内置插件及本地 ABI 适配随树保存，不能当作纯上游版本 |
 | Windows 原生运行时 | `vcpkg.json`、`vcpkg-configuration.json`、`packaging/vcpkg-overlay/` | manifest 基线 + overlay；版本写入依赖 pins 与 SBOM |
-| Windows 便携包核心 | `packaging/windows/cores.json` | 锁定 Xray-core / V2Ray-core v5 的版本、下载 URL、SHA-256 与归档内路径；脚本据此生成 SBOM |
-| Linux 通用包核心与打包工具 | `packaging/linux/dependencies.json` | 锁定 Linux x64 的 Xray-core / V2Ray-core v5 以及 linuxdeploy / Qt 插件的归档 URL、SHA-256 和包内路径 |
+| Windows 便携包核心 | `packaging/windows/cores.json` | 锁定内置 Xray-core 的版本、下载 URL、SHA-256 与归档内路径；V2Ray-core 不内置，脚本据此生成 SBOM |
+| Linux 通用包核心与打包工具 | `packaging/linux/dependencies.json` | 锁定 Linux x64 的 Xray-core 以及 linuxdeploy / Qt 插件的归档 URL、SHA-256 和包内路径；V2Ray-core 不内置 |
 | Debian 打包依赖 | `debian/control`（`mk-build-deps` 按目标发行版解析） | Qt 6.8+、gRPC、Protobuf、cURL、OpenSSL、xkbcommon 等由 Debian trixie/unstable 提供；发行版包版本不写入 Qt-only 的 `ci_toolchain` |
 | SBOM / 漏洞报告 | `sbom.cdx.json`、`.cache/security/osv-report.json` | 由脚本生成，不手工改版本事实 |
 

@@ -1,9 +1,9 @@
 //
 // This file handles some important migration
-// from old to newer versions of Qv2ray.
+// from old to newer versions of qxray.
 //
 
-#include "base/Qv2rayBase.hpp"
+#include "base/qxrayBase.hpp"
 #include "core/kernel/KernelCore.hpp"
 #include "utils/QvHelpers.hpp"
 
@@ -11,7 +11,7 @@
 
 #define UPGRADELOG(msg) LOG("[" + QSTRN(fromVersion) + "-" + QSTRN(fromVersion + 1) + "] --> " + msg)
 
-namespace Qv2ray
+namespace qxray
 {
     // Private member
     QJsonObject UpgradeConfig_Inc(int fromVersion, const QJsonObject &original)
@@ -19,7 +19,7 @@ namespace Qv2ray
         auto root = original;
         switch (fromVersion)
         {
-            // Qv2ray version 2, RC 4
+            // qxray version 2, RC 4
             case 6:
             {
                 // Moved API Stats port from connectionConfig to apiConfig
@@ -49,9 +49,9 @@ namespace Qv2ray
                 defaultGroup["displayName"] = QObject::tr("Default Group");
                 QString defaultGroupId = "000000000000";
 
-                if (!QDir(QV2RAY_CONNECTIONS_DIR + defaultGroupId).exists())
+                if (!QDir(qxray_CONNECTIONS_DIR + defaultGroupId).exists())
                 {
-                    QDir().mkpath(QV2RAY_CONNECTIONS_DIR + defaultGroupId);
+                    QDir().mkpath(qxray_CONNECTIONS_DIR + defaultGroupId);
                 }
 
                 QString autoStartId;
@@ -63,8 +63,8 @@ namespace Qv2ray
                     UPGRADELOG("Migrating: " + config.toString());
                     //
                     // MOVE FILES.
-                    // OLD PATH is at QV2RAY_CONFIG_DIR
-                    auto filePath = QV2RAY_CONFIG_DIR + config.toString() + QV2RAY_CONFIG_FILE_EXTENSION;
+                    // OLD PATH is at qxray_CONFIG_DIR
+                    auto filePath = qxray_CONFIG_DIR + config.toString() + qxray_CONFIG_FILE_EXTENSION;
                     auto configFile = QFile(filePath);
                     auto newUuid = GenerateUuid();
                     DEBUG("Generated new UUID: " + newUuid);
@@ -80,7 +80,7 @@ namespace Qv2ray
 
                     if (configFile.exists())
                     {
-                        auto newPath = QV2RAY_CONNECTIONS_DIR + defaultGroupId + "/" + newUuid + QV2RAY_CONFIG_FILE_EXTENSION;
+                        auto newPath = qxray_CONNECTIONS_DIR + defaultGroupId + "/" + newUuid + qxray_CONFIG_FILE_EXTENSION;
                         configFile.rename(newPath);
                         UPGRADELOG("Moved: " + filePath + " to " + newPath);
                     }
@@ -115,8 +115,8 @@ namespace Qv2ray
                     subs["updateInterval"] = value["updateInterval"];
                     subs["displayName"] = key;
                     //
-                    auto baseDirPath = QV2RAY_CONFIG_DIR + "/subscriptions/" + key;
-                    auto newDirPath = QV2RAY_CONFIG_DIR + "/subscriptions/" + subsUuid;
+                    auto baseDirPath = qxray_CONFIG_DIR + "/subscriptions/" + key;
+                    auto newDirPath = qxray_CONFIG_DIR + "/subscriptions/" + subsUuid;
                     QDir newDir(newDirPath);
 
                     if (!newDir.exists())
@@ -132,10 +132,10 @@ namespace Qv2ray
                     {
                         auto subsConnectionId = GenerateUuid();
                         auto baseFilePath = baseDirPath + "/" + fileName;
-                        auto newFilePath = newDirPath + "/" + subsConnectionId + QV2RAY_CONFIG_FILE_EXTENSION;
+                        auto newFilePath = newDirPath + "/" + subsConnectionId + qxray_CONFIG_FILE_EXTENSION;
                         //
                         QJsonObject subsConnection;
-                        subsConnection["displayName"] = fileName.chopped(QString(QV2RAY_CONFIG_FILE_EXTENSION).count());
+                        subsConnection["displayName"] = fileName.chopped(QString(qxray_CONFIG_FILE_EXTENSION).count());
                         QFile(baseFilePath).rename(newFilePath);
                         UPGRADELOG("Moved subscription file from: " + baseFilePath + " to: " + newFilePath);
                         subsConnectionIds << subsConnectionId;
@@ -213,7 +213,7 @@ namespace Qv2ray
                 break;
             }
 
-            // Splitted Qv2ray.conf,
+            // Splitted qxray.conf,
             case 11:
             {
                 // Process AutoStartSettings
@@ -222,11 +222,11 @@ namespace Qv2ray
                 // Process connection entries.
                 //
                 {
-                    // Moved root["connections"] into separated file: $QV2RAY_CONFIG_PATH/connections.json
-                    QDir connectionsDir(QV2RAY_CONNECTIONS_DIR);
+                    // Moved root["connections"] into separated file: $qxray_CONFIG_PATH/connections.json
+                    QDir connectionsDir(qxray_CONNECTIONS_DIR);
                     if (!connectionsDir.exists())
                     {
-                        connectionsDir.mkpath(QV2RAY_CONNECTIONS_DIR);
+                        connectionsDir.mkpath(qxray_CONNECTIONS_DIR);
                     }
                     const auto connectionsArray = root["connections"].toObject().keys();
                     QJsonObject newConnectionsArray;
@@ -258,9 +258,9 @@ namespace Qv2ray
                     root["connections"] = QJsonArray::fromStringList(connectionsArray);
                     //
                     // Store Connection.json
-                    StringToFileSensitive(JsonToString(newConnectionsArray), QV2RAY_CONFIG_DIR + "connections.json");
+                    StringToFileSensitive(JsonToString(newConnectionsArray), qxray_CONFIG_DIR + "connections.json");
                 }
-                // Merged groups and subscriptions. $QV2RAY_GROUPS_PATH + groupId.json
+                // Merged groups and subscriptions. $qxray_GROUPS_PATH + groupId.json
                 {
                     // Susbcription Object
                     //      Doesn't exist anymore, convert into normal group Object.
@@ -288,7 +288,7 @@ namespace Qv2ray
                         for (const auto &cid : aSubscription["connections"].toArray())
                         {
                             ConnectionsCache[cid.toString()] = JsonFromString(
-                                StringFromFile(QV2RAY_CONFIG_DIR + "subscriptions/" + key + "/" + cid.toString() + QV2RAY_CONFIG_FILE_EXTENSION));
+                                StringFromFile(qxray_CONFIG_DIR + "subscriptions/" + key + "/" + cid.toString() + qxray_CONFIG_FILE_EXTENSION));
                         }
                         //
                         allGroupsObject[key] = aSubscription;
@@ -318,20 +318,20 @@ namespace Qv2ray
                         for (const auto &cid : aGroup["connections"].toArray())
                         {
                             ConnectionsCache[cid.toString()] = JsonFromString(
-                                StringFromFile(QV2RAY_CONFIG_DIR + "connections/" + key + "/" + cid.toString() + QV2RAY_CONFIG_FILE_EXTENSION));
+                                StringFromFile(qxray_CONFIG_DIR + "connections/" + key + "/" + cid.toString() + qxray_CONFIG_FILE_EXTENSION));
                         }
                         //
                         allGroupsObject[key] = aGroup;
                     }
                     //
-                    StringToFileSensitive(JsonToString(allGroupsObject), QV2RAY_CONFIG_DIR + "groups.json");
+                    StringToFileSensitive(JsonToString(allGroupsObject), qxray_CONFIG_DIR + "groups.json");
                     //
                     root.remove("groups"); //
                     UPGRADELOG("Removing unused directory");
-                    QDir(QV2RAY_CONFIG_DIR + "subscriptions/").removeRecursively();
-                    QDir(QV2RAY_CONFIG_DIR + "connections/").removeRecursively();
+                    QDir(qxray_CONFIG_DIR + "subscriptions/").removeRecursively();
+                    QDir(qxray_CONFIG_DIR + "connections/").removeRecursively();
                     //
-                    QDir().mkpath(QV2RAY_CONFIG_DIR + "connections/");
+                    QDir().mkpath(qxray_CONFIG_DIR + "connections/");
                     //
                     //
                     // FileSystem Migrations
@@ -339,7 +339,7 @@ namespace Qv2ray
                     //      Only Store (connections.json in CONFIG_PATH) and ($groupID.json in GROUP_PATH)
                     for (const auto &cid : ConnectionsCache.keys())
                     {
-                        StringToFileSensitive(JsonToString(ConnectionsCache[cid]), QV2RAY_CONFIG_DIR + "connections/" + cid + QV2RAY_CONFIG_FILE_EXTENSION);
+                        StringToFileSensitive(JsonToString(ConnectionsCache[cid]), qxray_CONFIG_DIR + "connections/" + cid + qxray_CONFIG_FILE_EXTENSION);
                     }
                     //
                 }
@@ -359,7 +359,7 @@ namespace Qv2ray
                 kernelConfig["enableAPI"] = root["apiConfig"].toObject()["enableAPI"];
                 kernelConfig["statsPort"] = root["apiConfig"].toObject()["statsPort"];
                 root["kernelConfig"] = kernelConfig;
-                UPGRADELOG("Finished upgrading config file for Qv2ray Group Routing update.");
+                UPGRADELOG("Finished upgrading config file for qxray Group Routing update.");
                 break;
             }
             case 12:
@@ -411,7 +411,7 @@ namespace Qv2ray
                 for (auto i = 0; i < dnsList.count(); i++)
                 {
                     QJsonIO::SetValue(defaultRouteConfig, dnsList[i], "dnsConfig", "servers", i, "address");
-                    QJsonIO::SetValue(defaultRouteConfig, false, "dnsConfig", "servers", i, "QV2RAY_DNS_IS_COMPLEX_DNS");
+                    QJsonIO::SetValue(defaultRouteConfig, false, "dnsConfig", "servers", i, "qxray_DNS_IS_COMPLEX_DNS");
                 }
                 root["defaultRouteConfig"] = defaultRouteConfig;
                 break;
@@ -431,7 +431,7 @@ namespace Qv2ray
 #elif defined(Q_OS_WIN)
                 configuredPath = kernelConfig["v2CorePath_win"].toString();
 #endif
-                kernelConfig["coreType"] = static_cast<int>(Qv2ray::core::kernel::DetectCoreTypeFromExecutable(configuredPath));
+                kernelConfig["coreType"] = static_cast<int>(qxray::core::kernel::DetectCoreTypeFromExecutable(configuredPath));
                 root["kernelConfig"] = kernelConfig;
                 UPGRADELOG("Added runtime core selection (default: Xray-core).");
                 break;
@@ -440,15 +440,15 @@ namespace Qv2ray
             {
                 //
                 // Due to technical issue, we cannot maintain all of those upgrade processes anymore. Check
-                // https://github.com/Qv2ray/Qv2ray/issues/353#issuecomment-586117507
+                // https://github.com/qxray/qxray/issues/353#issuecomment-586117507
                 // for more information, see commit 2f716a9a443b71ddb96aaab081de73c0095cb637
                 //
                 QvMessageBoxWarn(nullptr, QObject::tr("Configuration Upgrade Failed"),
                                  QObject::tr("Unsupported config version number: ") + QSTRN(fromVersion) + NEWLINE + NEWLINE +
-                                     QObject::tr("Please upgrade firstly up to Qv2ray v2.0/v2.1 and try again."));
-                LOG("The configuration version of your old Qv2ray installation is out-of-date and that"
-                    " version is not supported anymore, please try to update to an intermediate version of Qv2ray first.");
-                qApp->exit(1);
+                                     QObject::tr("Please upgrade firstly up to qxray v2.0/v2.1 and try again."));
+                LOG("The configuration version of your old qxray installation is out-of-date and that"
+                    " version is not supported anymore, please try to update to an intermediate version of qxray first.");
+                return {};
             }
         }
         root["config_version"] = root["config_version"].toInt() + 1;
@@ -464,8 +464,10 @@ namespace Qv2ray
         for (int i = fromVersion; i < toVersion; i++)
         {
             root = UpgradeConfig_Inc(i, root);
+            if (root.isEmpty())
+                return {};
         }
 
         return root;
     }
-} // namespace Qv2ray
+} // namespace qxray

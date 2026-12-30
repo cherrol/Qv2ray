@@ -3,11 +3,11 @@
 #define SET_RUNTIME_CONFIG(conf, val) RuntimeConfig.conf = val();
 #define RESTORE_RUNTIME_CONFIG(conf, func) func(RuntimeConfig.conf);
 
-namespace Qv2ray::base
+namespace qxray::base
 {
-    struct Qv2rayRuntimeConfig
+    struct qxrayRuntimeConfig
     {
-        bool screenShotHideQv2ray = false;
+        bool screenShotHideqxray = false;
     };
-    inline base::Qv2rayRuntimeConfig RuntimeConfig = base::Qv2rayRuntimeConfig();
-} // namespace Qv2ray::base
+    inline base::qxrayRuntimeConfig RuntimeConfig = base::qxrayRuntimeConfig();
+} // namespace qxray::base

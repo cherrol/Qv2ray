@@ -1,24 +1,14 @@
 {
-  "description": "Official Windows x64 proxy cores bundled with the Qv2ray portable package.",
+  "description": "Official Windows x64 proxy core bundled with the qxray portable package. V2Ray-core is not bundled and remains an optional user-supplied core.",
   "cores": [
     {
       "id": "xray",
       "name": "Xray-core",
-      "version": "v26.11.9",
-      "url": "https://github.com/XTLS/Xray-core/releases/download/v26.11.9/Xray-windows-64.zip",
-      "sha256": "1262522266337b824f07beb8e1375786b437683b3890105469088f8e17e0a69d",
+      "version": "v26.12.22",
+      "url": "https://github.com/XTLS/Xray-core/releases/download/v26.12.22/Xray-windows-64.zip",
+      "sha256": "911102b2e68f91e38c44a54081657c25c586a1f4119a809b68e24c2e382a369d",
       "destination": "core/xray",
       "executable": "xray.exe",
-      "assets": ["geoip.dat", "geosite.dat"]
-    },
-    {
-      "id": "v2ray-v5",
-      "name": "V2Ray-core v5 (v2fly)",
-      "version": "v5.53.0",
-      "url": "https://github.com/v2fly/v2ray-core/releases/download/v5.53.0/v2ray-windows-64.zip",
-      "sha256": "46ee170d031ea3be79cc583e61e6335a612e4c87925deed2a7179b0a5fb79f60",
-      "destination": "core/v2ray-v5",
-      "executable": "v2ray.exe",
       "assets": ["geoip.dat", "geosite.dat"]
     }
   ]

@@ -13,7 +13,7 @@ TEST_CASE("Test VLESS URL Parsing")
 
     SECTION("VLESSTCPXTLSSplice")
     {
-        const static auto url = "vless://b0dd64e4-0fbd-4038-9139-d1f32a68a0dc@qv2ray.net:3279?security=xtls&flow=rprx-xtls-splice#VLESSTCPXTLSSplice";
+        const static auto url = "vless://b0dd64e4-0fbd-4038-9139-d1f32a68a0dc@qxray.net:3279?security=xtls&flow=rprx-xtls-splice#VLESSTCPXTLSSplice";
 
         const auto result = vless::Deserialize(url, &alias, &errMessage);
 
@@ -24,7 +24,7 @@ TEST_CASE("Test VLESS URL Parsing")
 
     SECTION("ALPN Parse Test")
     {
-        const static auto url = "vless://24a613c1-de83-4c63-ba73-a9d08c88fec3@qv2ray.net:13432?security=xtls&alpn=h2%2Chttp%2F1.1";
+        const static auto url = "vless://24a613c1-de83-4c63-ba73-a9d08c88fec3@qxray.net:13432?security=xtls&alpn=h2%2Chttp%2F1.1";
 
         const auto result = vless::Deserialize(url, &alias, &errMessage);
 
@@ -53,7 +53,7 @@ TEST_CASE("Test VLESS URL Parsing")
 
     SECTION("gRPC Parse Test")
     {
-        const static auto url = "vless://6d76fa31-8de2-40d4-8fee-6e61339c416f@qv2ray.net:123?type=grpc&security=tls&serviceName=FuckGFW&mode=multi";
+        const static auto url = "vless://6d76fa31-8de2-40d4-8fee-6e61339c416f@qxray.net:123?type=grpc&security=tls&serviceName=FuckGFW&mode=multi";
         const auto result = vless::Deserialize(url, &alias, &errMessage);
 
         INFO("Parsed: " << QJsonDocument(result).toJson().toStdString());
@@ -82,22 +82,22 @@ TEST_CASE("Test VLESS URL Parsing")
     SECTION("TLS Vision flow is preserved independently of security")
     {
         const static auto url =
-            "vless://6d76fa31-8de2-40d4-8fee-6e61339c416f@qv2ray.net:443?type=raw&security=tls&flow=xtls-rprx-vision&sni=qv2ray.net#Vision";
+            "vless://6d76fa31-8de2-40d4-8fee-6e61339c416f@qxray.net:443?type=raw&security=tls&flow=xtls-rprx-vision&sni=qxray.net#Vision";
         const auto result = vless::Deserialize(url, &alias, &errMessage);
 
         INFO("Parsed: " << QJsonDocument(result).toJson().toStdString());
         REQUIRE(errMessage.isEmpty());
         REQUIRE(QJsonIO::GetValue(result, { "outbounds", 0, "streamSettings", "security" }).toString() == "tls");
         REQUIRE(QJsonIO::GetValue(result, { "outbounds", 0, "streamSettings", "network" }).toString().isEmpty());
-        REQUIRE(QJsonIO::GetValue(result, { "outbounds", 0, "streamSettings", "tlsSettings", "serverName" }).toString() == "qv2ray.net");
+        REQUIRE(QJsonIO::GetValue(result, { "outbounds", 0, "streamSettings", "tlsSettings", "serverName" }).toString() == "qxray.net");
         REQUIRE(QJsonIO::GetValue(result, { "outbounds", 0, "settings", "vnext", 0, "users", 0, "flow" }).toString() ==
                 "xtls-rprx-vision");
     }
 
     SECTION("XHTTP transport settings and modern TLS parameters are parsed")
     {
-        const static auto url = "vless://6d76fa31-8de2-40d4-8fee-6e61339c416f@qv2ray.net:443?type=xhttp&security=tls&path=%2Fapi%2Fv1"
-                                "&host=edge.qv2ray.net&mode=stream-one&fp=chrome&allowInsecure=1&flow=xtls-rprx-vision#XHTTP";
+        const static auto url = "vless://6d76fa31-8de2-40d4-8fee-6e61339c416f@qxray.net:443?type=xhttp&security=tls&path=%2Fapi%2Fv1"
+                                "&host=edge.qxray.net&mode=stream-one&fp=chrome&allowInsecure=1&flow=xtls-rprx-vision#XHTTP";
         const auto result = vless::Deserialize(url, &alias, &errMessage);
 
         INFO("Parsed: " << QJsonDocument(result).toJson().toStdString());
@@ -105,7 +105,7 @@ TEST_CASE("Test VLESS URL Parsing")
         REQUIRE(QJsonIO::GetValue(result, { "outbounds", 0, "streamSettings", "network" }).toString() == "xhttp");
         REQUIRE(QJsonIO::GetValue(result, { "outbounds", 0, "streamSettings", "xhttpSettings", "path" }).toString() == "/api/v1");
         REQUIRE(QJsonIO::GetValue(result, { "outbounds", 0, "streamSettings", "xhttpSettings", "host" }).toString() ==
-                "edge.qv2ray.net");
+                "edge.qxray.net");
         REQUIRE(QJsonIO::GetValue(result, { "outbounds", 0, "streamSettings", "xhttpSettings", "mode" }).toString() == "stream-one");
         REQUIRE(QJsonIO::GetValue(result, { "outbounds", 0, "streamSettings", "tlsSettings", "fingerprint" }).toString() == "chrome");
         REQUIRE(QJsonIO::GetValue(result, { "outbounds", 0, "streamSettings", "tlsSettings", "allowInsecure" }).toBool());
@@ -115,7 +115,7 @@ TEST_CASE("Test VLESS URL Parsing")
 
     SECTION("XHTTP subscription defaults use automatic mode and secure TLS verification")
     {
-        const static auto url = "vless://6d76fa31-8de2-40d4-8fee-6e61339c416f@qv2ray.net:443?type=xhttp&security=tls&path=%2Fabc123"
+        const static auto url = "vless://6d76fa31-8de2-40d4-8fee-6e61339c416f@qxray.net:443?type=xhttp&security=tls&path=%2Fabc123"
                                 "&fp=chrome&allowInsecure=0&insecure=0#XHTTPDefaults";
         const auto result = vless::Deserialize(url, &alias, &errMessage);
 
@@ -132,14 +132,14 @@ TEST_CASE("Test VLESS URL Parsing")
     SECTION("Only modern VLESS flows are kept; obsolete XTLS flows are dropped")
     {
         const auto modern = vless::Deserialize(
-            "vless://6d76fa31-8de2-40d4-8fee-6e61339c416f@qv2ray.net:443?security=tls&flow=xtls-rprx-vision-udp443", &alias, &errMessage);
+            "vless://6d76fa31-8de2-40d4-8fee-6e61339c416f@qxray.net:443?security=tls&flow=xtls-rprx-vision-udp443", &alias, &errMessage);
         REQUIRE(errMessage.isEmpty());
         REQUIRE(QJsonIO::GetValue(modern, { "outbounds", 0, "settings", "vnext", 0, "users", 0, "flow" }).toString() ==
                 "xtls-rprx-vision-udp443");
         for (const auto *obsolete : { "xtls-rprx-direct", "xtls-rprx-splice", "xtls-rprx-origin", "xtls-rprx-direct-udp443",
                                       "xtls-rprx-splice-udp443", "xtls-rprx-origin-udp443" })
         {
-            const auto url = QStringLiteral("vless://6d76fa31-8de2-40d4-8fee-6e61339c416f@qv2ray.net:443?security=tls&flow=%1").arg(obsolete);
+            const auto url = QStringLiteral("vless://6d76fa31-8de2-40d4-8fee-6e61339c416f@qxray.net:443?security=tls&flow=%1").arg(obsolete);
             const auto result = vless::Deserialize(url, &alias, &errMessage);
             REQUIRE(errMessage.isEmpty());
             REQUIRE(!QJsonIO::GetValue(result, { "outbounds", 0, "settings", "vnext", 0, "users", 0 }).toObject().contains("flow"));
@@ -148,7 +148,7 @@ TEST_CASE("Test VLESS URL Parsing")
 
     SECTION("VLESS Encryption key generation and validation")
     {
-        using namespace Qv2ray::base::vless_encryption;
+        using namespace qxray::base::vless_encryption;
         for (const auto *mode : { "native", "xorpub", "random" })
         {
             QString decryption, encryption, error;
@@ -159,7 +159,7 @@ TEST_CASE("Test VLESS URL Parsing")
             REQUIRE(ValidateInboundDecryption(decryption, &error));
             REQUIRE(ValidateOutboundEncryption(encryption, &error));
 
-            const auto url = QStringLiteral("vless://6d76fa31-8de2-40d4-8fee-6e61339c416f@qv2ray.net:443?security=reality&encryption=%1").arg(encryption);
+            const auto url = QStringLiteral("vless://6d76fa31-8de2-40d4-8fee-6e61339c416f@qxray.net:443?security=reality&encryption=%1").arg(encryption);
             const auto result = vless::Deserialize(url, &alias, &errMessage);
             REQUIRE(errMessage.isEmpty());
             REQUIRE(QJsonIO::GetValue(result, { "outbounds", 0, "settings", "vnext", 0, "users", 0, "encryption" }).toString() == encryption);
@@ -190,7 +190,7 @@ TEST_CASE("Test VLESS URL Parsing")
         REQUIRE(!ValidateOutboundEncryption("mlkem768x25519plus.native.0rtt." + mlkemPublic.left(42), &error));
 
         const auto bad = vless::Deserialize(
-            "vless://6d76fa31-8de2-40d4-8fee-6e61339c416f@qv2ray.net:443?encryption=mlkem768x25519plus.native.0rtt.invalid", &alias,
+            "vless://6d76fa31-8de2-40d4-8fee-6e61339c416f@qxray.net:443?encryption=mlkem768x25519plus.native.0rtt.invalid", &alias,
             &errMessage);
         REQUIRE(bad.isEmpty());
         REQUIRE(!errMessage.isEmpty());
@@ -199,8 +199,8 @@ TEST_CASE("Test VLESS URL Parsing")
     SECTION("REALITY fields parse and round-trip through share links")
     {
         const QString pbk = "ptjHQxBQxTJ9MWr2cd5qWIflBSACHOevTauCQwa_71U";
-        const auto url = QStringLiteral("vless://6d76fa31-8de2-40d4-8fee-6e61339c416f@qv2ray.net:443?type=raw&security=reality"
-                                        "&sni=www.qv2ray.net&fp=chrome&pbk=%1&sid=abcd&spx=%2Fspider&pqv=verifyKey"
+        const auto url = QStringLiteral("vless://6d76fa31-8de2-40d4-8fee-6e61339c416f@qxray.net:443?type=raw&security=reality"
+                                        "&sni=www.qxray.net&fp=chrome&pbk=%1&sid=abcd&spx=%2Fspider&pqv=verifyKey"
                                         "&flow=xtls-rprx-vision#RealityNode")
                              .arg(pbk);
         const auto result = vless::Deserialize(url, &alias, &errMessage);
@@ -208,7 +208,7 @@ TEST_CASE("Test VLESS URL Parsing")
         REQUIRE(alias == "RealityNode");
         const auto streamJson = QJsonIO::GetValue(result, { "outbounds", 0, "streamSettings" }).toObject();
         const auto reality = QJsonIO::GetValue(streamJson, "realitySettings").toObject();
-        REQUIRE(reality.value("serverName").toString() == "www.qv2ray.net");
+        REQUIRE(reality.value("serverName").toString() == "www.qxray.net");
         REQUIRE(reality.value("fingerprint").toString() == "chrome");
         REQUIRE(reality.value("publicKey").toString() == pbk);
         REQUIRE(!reality.contains("password"));
@@ -222,7 +222,7 @@ TEST_CASE("Test VLESS URL Parsing")
         const auto reparsed = vless::Deserialize(serialized, &alias, &errMessage);
         REQUIRE(errMessage.isEmpty());
         const auto reparsedReality = QJsonIO::GetValue(reparsed, { "outbounds", 0, "streamSettings", "realitySettings" }).toObject();
-        REQUIRE(reparsedReality.value("serverName").toString() == "www.qv2ray.net");
+        REQUIRE(reparsedReality.value("serverName").toString() == "www.qxray.net");
         REQUIRE(reparsedReality.value("fingerprint").toString() == "chrome");
         REQUIRE(reparsedReality.value("publicKey").toString() == pbk);
         REQUIRE(reparsedReality.value("shortId").toString() == "abcd");

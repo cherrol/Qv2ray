@@ -34,9 +34,9 @@ set(QT_QRENCODE_SOURCES
 
 find_package(${QV_QT_LIBNAME} COMPONENTS Core Gui Svg REQUIRED)
 
-set(QV2RAY_QRENCODE_LIBRARY qv2ray_qrencode)
-add_library(qv2ray_qrencode STATIC ${QT_QRENCODE_SOURCES})
-target_compile_definitions(${QV2RAY_QRENCODE_LIBRARY} PRIVATE
+set(qxray_QRENCODE_LIBRARY qxray_qrencode)
+add_library(qxray_qrencode STATIC ${QT_QRENCODE_SOURCES})
+target_compile_definitions(${qxray_QRENCODE_LIBRARY} PRIVATE
     -DMAJOR_VERSION=4
     -DMINOR_VERSION=1
     -DMICRO_VERSION=1
@@ -45,13 +45,13 @@ target_compile_definitions(${QV2RAY_QRENCODE_LIBRARY} PRIVATE
     -DHAVE_SDL=0
     -DSTATIC_IN_RELEASE=static)
 if(MSVC)
-    target_compile_definitions(${QV2RAY_QRENCODE_LIBRARY} PRIVATE
+    target_compile_definitions(${qxray_QRENCODE_LIBRARY} PRIVATE
         -Dstrcasecmp=_stricmp
         -Dstrncasecmp=_strnicmp
         -D_CRT_SECURE_NO_WARNINGS
         -D_CRT_NONSTDC_NO_DEPRECATE)
 endif()
-target_link_libraries(${QV2RAY_QRENCODE_LIBRARY}
+target_link_libraries(${qxray_QRENCODE_LIBRARY}
     ${QV_QT_LIBNAME}::Core
     ${QV_QT_LIBNAME}::Gui
     ${QV_QT_LIBNAME}::Svg)

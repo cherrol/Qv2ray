@@ -9,7 +9,7 @@
 
 namespace
 {
-    using namespace Qv2rayPlugin;
+    using namespace qxrayPlugin;
 
     // The host stores connections as legacy Xray JSON. Interface v5 kernels
     // consume the structured envelope, so reconstruct it without changing the
@@ -41,7 +41,7 @@ namespace
     }
 } // namespace
 
-namespace Qv2ray::core::handler
+namespace qxray::core::handler
 {
 #define isConnected (vCoreInstance->IsKernelRunning() || !activeKernels.empty())
     KernelInstanceHandler::KernelInstanceHandler(QObject *parent) : QObject(parent)
@@ -83,13 +83,19 @@ namespace Qv2ray::core::handler
 
     std::optional<QString> KernelInstanceHandler::CheckPort(const QMap<QString, ProtocolSettingsInfoObject> &info, int plugins)
     {
-        QStringList portDetectionErrorMessage;
-        auto portDetectionMsg = tr("There are other processes occupying the ports necessary to start the connection:") + NEWLINE + NEWLINE;
+        QStringList occupiedPorts;
+        QStringList portCheckErrors;
         for (const auto &key : info.keys())
         {
             const auto result = components::port::CheckTCPPortStatus(info[key].address, info[key].port);
-            if (!result)
-                portDetectionErrorMessage << tr("Endpoint: %1:%2 for inbound: \"%3\"").arg(info[key].address).arg(info[key].port).arg(key);
+            if (result.isOccupied())
+                occupiedPorts << tr("Endpoint: %1:%2 for inbound: \"%3\"").arg(info[key].address).arg(info[key].port).arg(key);
+            else if (!result.isAvailable())
+                portCheckErrors << tr("Endpoint: %1:%2 for inbound: \"%3\" could not be checked: %4")
+                                       .arg(info[key].address)
+                                       .arg(info[key].port)
+                                       .arg(key)
+                                       .arg(result.errorString);
         }
         if (GlobalConfig.pluginConfig.v2rayIntegration)
         {
@@ -97,19 +103,29 @@ namespace Qv2ray::core::handler
             {
                 const auto thisPort = GlobalConfig.pluginConfig.portAllocationStart + i;
                 const auto result = components::port::CheckTCPPortStatus("127.0.0.1", thisPort);
-                if (!result)
-                    portDetectionErrorMessage << tr("Local port: %1 for plugin integration.").arg(thisPort);
+                if (result.isOccupied())
+                    occupiedPorts << tr("Local port: %1 for plugin integration.").arg(thisPort);
+                else if (!result.isAvailable())
+                    portCheckErrors << tr("Local port: %1 for plugin integration could not be checked: %2").arg(thisPort).arg(result.errorString);
             }
         }
-        if (!portDetectionErrorMessage.isEmpty())
-        {
-            portDetectionMsg += portDetectionErrorMessage.join(NEWLINE);
-            return portDetectionMsg;
-        }
-        else
-        {
+        if (occupiedPorts.isEmpty() && portCheckErrors.isEmpty())
             return std::nullopt;
+
+        QString portDetectionMsg;
+        if (!occupiedPorts.isEmpty())
+        {
+            portDetectionMsg += tr("There are other processes occupying the ports necessary to start the connection:") + NEWLINE + NEWLINE;
+            portDetectionMsg += occupiedPorts.join(NEWLINE);
         }
+        if (!portCheckErrors.isEmpty())
+        {
+            if (!portDetectionMsg.isEmpty())
+                portDetectionMsg += NEWLINE NEWLINE;
+            portDetectionMsg += tr("Some ports could not be checked:") + NEWLINE + NEWLINE;
+            portDetectionMsg += portCheckErrors.join(NEWLINE);
+        }
+        return portDetectionMsg;
     }
 
     std::optional<QString> KernelInstanceHandler::StartConnection(const ConnectionGroupPair &id, CONFIGROOT fullConfig)
@@ -147,19 +163,19 @@ namespace Qv2ray::core::handler
                     continue;
                 }
                 LOG("Creating kernel plugin instance for protocol" + outProtocol);
-                auto kernel = std::unique_ptr<Qv2rayPlugin::Kernel::PluginKernel>(CreateKernel(kernelMap.value(outProtocol)));
+                auto kernel = std::unique_ptr<qxrayPlugin::Kernel::PluginKernel>(CreateKernel(kernelMap.value(outProtocol)));
                 // New object does not need disconnect?
                 // disconnect(kernel, &QvPluginKernel::OnKernelStatsAvailable, this, &KernelInstanceHandler::OnStatsDataArrived_p);
                 //
-                QMap<Qv2rayPlugin::Kernel::KernelOptionFlags, QVariant> _inboundSettings;
+                QMap<qxrayPlugin::Kernel::KernelOptionFlags, QVariant> _inboundSettings;
 
                 LOG("V2RayIntegration: " + QSTRN(pluginPort) + " = " + outProtocol);
-                _inboundSettings[Qv2rayPlugin::Kernel::KERNEL_HTTP_ENABLED] = false;
-                _inboundSettings[Qv2rayPlugin::Kernel::KERNEL_SOCKS_ENABLED] = true;
-                _inboundSettings[Qv2rayPlugin::Kernel::KERNEL_SOCKS_PORT] = pluginPort;
-                _inboundSettings[Qv2rayPlugin::Kernel::KERNEL_SOCKS_UDP_ENABLED] = GlobalConfig.inboundConfig.socksSettings.enableUDP;
-                _inboundSettings[Qv2rayPlugin::Kernel::KERNEL_SOCKS_LOCAL_ADDRESS] = GlobalConfig.inboundConfig.socksSettings.localIP;
-                _inboundSettings[Qv2rayPlugin::Kernel::KERNEL_LISTEN_ADDRESS] = "127.0.0.1";
+                _inboundSettings[qxrayPlugin::Kernel::KERNEL_HTTP_ENABLED] = false;
+                _inboundSettings[qxrayPlugin::Kernel::KERNEL_SOCKS_ENABLED] = true;
+                _inboundSettings[qxrayPlugin::Kernel::KERNEL_SOCKS_PORT] = pluginPort;
+                _inboundSettings[qxrayPlugin::Kernel::KERNEL_SOCKS_UDP_ENABLED] = GlobalConfig.inboundConfig.socksSettings.enableUDP;
+                _inboundSettings[qxrayPlugin::Kernel::KERNEL_SOCKS_LOCAL_ADDRESS] = GlobalConfig.inboundConfig.socksSettings.localIP;
+                _inboundSettings[qxrayPlugin::Kernel::KERNEL_LISTEN_ADDRESS] = "127.0.0.1";
                 LOG("Sending connection settings to kernel.");
                 kernel->SetConnectionSettings(_inboundSettings, KernelEnvelope(outProtocol, outbound));
                 activeKernels.push_back({ outProtocol, std::move(kernel) });
@@ -185,6 +201,12 @@ namespace Qv2ray::core::handler
             if (portResult)
             {
                 LOG(*portResult);
+                // No plugin kernel has been started yet, but the candidate
+                // kernel objects are already in activeKernels. Drop them so a
+                // failed port check cannot leave state that later looks like
+                // an active connection.
+                activeKernels.clear();
+                currentId.clear();
                 return portResult;
             }
             auto firstOutbound = fullConfig["outbounds"].toArray().first().toObject();
@@ -192,14 +214,15 @@ namespace Qv2ray::core::handler
             if (GlobalConfig.pluginConfig.v2rayIntegration)
             {
                 LOG("Starting kernels with V2RayIntegration.");
+                currentId = id;
                 bool hasAllKernelStarted = true;
                 for (auto &[outboundProtocol, kernelObject] : activeKernels)
                 {
                     LOG("Starting kernel for protocol: " + outboundProtocol);
                     const bool status = kernelObject->PrepareConfigurations();
-                    connect(kernelObject.get(), &Qv2rayPlugin::Kernel::PluginKernel::OnCrashed, this, &KernelInstanceHandler::OnKernelCrashed_p,
+                    connect(kernelObject.get(), &qxrayPlugin::Kernel::PluginKernel::OnCrashed, this, &KernelInstanceHandler::OnKernelCrashed_p,
                             Qt::QueuedConnection);
-                    connect(kernelObject.get(), &Qv2rayPlugin::Kernel::PluginKernel::OnLog, this, &KernelInstanceHandler::OnPluginKernelLog_p,
+                    connect(kernelObject.get(), &qxrayPlugin::Kernel::PluginKernel::OnLog, this, &KernelInstanceHandler::OnPluginKernelLog_p,
                             Qt::QueuedConnection);
                     if (status)
                         kernelObject->Start();
@@ -215,7 +238,6 @@ namespace Qv2ray::core::handler
                     StopConnection();
                     return tr("A plugin kernel failed to start. Please check the outbound settings.");
                 }
-                currentId = id;
                 //
                 // Also start V2Ray-core.
                 auto result = vCoreInstance->StartConnection(fullConfig);
@@ -237,39 +259,39 @@ namespace Qv2ray::core::handler
                 // Connections without V2Ray Integration will have and ONLY have ONE kernel.
                 LOG("Starting kernel " + firstOutboundProtocol + " without V2Ray Integration");
                 {
-                    auto kernel = std::unique_ptr<Qv2rayPlugin::Kernel::PluginKernel>(
+                    auto kernel = std::unique_ptr<qxrayPlugin::Kernel::PluginKernel>(
                         CreateKernel(kernelMap.value(firstOutbound["protocol"].toString())));
                     activeKernels.push_back({ firstOutboundProtocol, std::move(kernel) });
                 }
                 Q_ASSERT(activeKernels.size() == 1);
 #define theKernel (activeKernels.front().second.get())
-                connect(theKernel, &Qv2rayPlugin::Kernel::PluginKernel::OnStatsAvailable, this,
+                connect(theKernel, &qxrayPlugin::Kernel::PluginKernel::OnStatsAvailable, this,
                         &KernelInstanceHandler::OnPluginStatsDataRcvd_p,
                         Qt::QueuedConnection);
-                connect(theKernel, &Qv2rayPlugin::Kernel::PluginKernel::OnCrashed, this, &KernelInstanceHandler::OnKernelCrashed_p,
+                connect(theKernel, &qxrayPlugin::Kernel::PluginKernel::OnCrashed, this, &KernelInstanceHandler::OnKernelCrashed_p,
                         Qt::QueuedConnection);
-                connect(theKernel, &Qv2rayPlugin::Kernel::PluginKernel::OnLog, this, &KernelInstanceHandler::OnPluginKernelLog_p,
+                connect(theKernel, &qxrayPlugin::Kernel::PluginKernel::OnLog, this, &KernelInstanceHandler::OnPluginKernelLog_p,
                         Qt::QueuedConnection);
                 currentId = id;
                 //
-                QMap<Qv2rayPlugin::Kernel::KernelOptionFlags, QVariant> pluginSettings;
+                QMap<qxrayPlugin::Kernel::KernelOptionFlags, QVariant> pluginSettings;
 
                 for (const auto &v : inboundInfo)
                 {
                     if (v.protocol != "http" && v.protocol != "socks")
                         continue;
-                    pluginSettings[Qv2rayPlugin::Kernel::KERNEL_HTTP_ENABLED] =
-                        pluginSettings[Qv2rayPlugin::Kernel::KERNEL_HTTP_ENABLED].toBool() || v.protocol == "http";
-                    pluginSettings[Qv2rayPlugin::Kernel::KERNEL_SOCKS_ENABLED] =
-                        pluginSettings[Qv2rayPlugin::Kernel::KERNEL_SOCKS_ENABLED].toBool() || v.protocol == "socks";
-                    pluginSettings.insert(v.protocol.toLower() == "http" ? Qv2rayPlugin::Kernel::KERNEL_HTTP_PORT
-                                                                        : Qv2rayPlugin::Kernel::KERNEL_SOCKS_PORT,
+                    pluginSettings[qxrayPlugin::Kernel::KERNEL_HTTP_ENABLED] =
+                        pluginSettings[qxrayPlugin::Kernel::KERNEL_HTTP_ENABLED].toBool() || v.protocol == "http";
+                    pluginSettings[qxrayPlugin::Kernel::KERNEL_SOCKS_ENABLED] =
+                        pluginSettings[qxrayPlugin::Kernel::KERNEL_SOCKS_ENABLED].toBool() || v.protocol == "socks";
+                    pluginSettings.insert(v.protocol.toLower() == "http" ? qxrayPlugin::Kernel::KERNEL_HTTP_PORT
+                                                                        : qxrayPlugin::Kernel::KERNEL_SOCKS_PORT,
                                           v.port);
                 }
 
-                pluginSettings[Qv2rayPlugin::Kernel::KERNEL_SOCKS_UDP_ENABLED] = GlobalConfig.inboundConfig.socksSettings.enableUDP;
-                pluginSettings[Qv2rayPlugin::Kernel::KERNEL_SOCKS_LOCAL_ADDRESS] = GlobalConfig.inboundConfig.socksSettings.localIP;
-                pluginSettings[Qv2rayPlugin::Kernel::KERNEL_LISTEN_ADDRESS] = GlobalConfig.inboundConfig.listenip;
+                pluginSettings[qxrayPlugin::Kernel::KERNEL_SOCKS_UDP_ENABLED] = GlobalConfig.inboundConfig.socksSettings.enableUDP;
+                pluginSettings[qxrayPlugin::Kernel::KERNEL_SOCKS_LOCAL_ADDRESS] = GlobalConfig.inboundConfig.socksSettings.localIP;
+                pluginSettings[qxrayPlugin::Kernel::KERNEL_LISTEN_ADDRESS] = GlobalConfig.inboundConfig.listenip;
                 //
                 theKernel->SetConnectionSettings(pluginSettings, KernelEnvelope(firstOutboundProtocol, firstOutbound));
                 bool kernelStarted = theKernel->PrepareConfigurations();
@@ -283,8 +305,8 @@ namespace Qv2ray::core::handler
                 }
                 else
                 {
-                    return tr("A plugin kernel failed to start. Please check the outbound settings.");
                     StopConnection();
+                    return tr("A plugin kernel failed to start. Please check the outbound settings.");
                 }
             }
             else
@@ -326,7 +348,7 @@ namespace Qv2ray::core::handler
             for (const auto &[_, kernel] : activeKernels)
                 pluginLogPrefixPadding = std::max(pluginLogPrefixPadding, kernel->GetKernelId().toString().length());
 
-        const auto kernel = static_cast<Qv2rayPlugin::Kernel::PluginKernel *>(sender());
+        const auto kernel = static_cast<qxrayPlugin::Kernel::PluginKernel *>(sender());
         const auto name = kernel ? kernel->GetKernelId().toString() : QStringLiteral("UNKNOWN");
         for (const auto &line : SplitLines(log))
             emitLogMessage(QString("[%1] ").arg(name, pluginLogPrefixPadding) + line.trimmed());
@@ -373,9 +395,9 @@ namespace Qv2ray::core::handler
         }
     }
 
-    void KernelInstanceHandler::OnPluginStatsDataRcvd_p(const Qv2rayPlugin::StatisticsObject &statistics)
+    void KernelInstanceHandler::OnPluginStatsDataRcvd_p(const qxrayPlugin::StatisticsObject &statistics)
     {
         OnV2RayStatsDataRcvd_p({ { API_OUTBOUND_PROXY,
                                    { static_cast<long>(statistics.proxyUp), static_cast<long>(statistics.proxyDown) } } });
     }
-} // namespace Qv2ray::core::handler
+} // namespace qxray::core::handler

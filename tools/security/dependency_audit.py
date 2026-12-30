@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Qv2ray dependency inventory, SBOM and OSV-based SCA helper.
+"""qxray dependency inventory, SBOM and OSV-based SCA helper.
 
 Subcommands:
   sbom        Generate a deterministic CycloneDX 1.5 SBOM at sbom.cdx.json
@@ -75,8 +75,8 @@ def submodule_components() -> list[dict]:
             "version": commit,
             "bom-ref": f"submodule:{path}",
             "properties": [
-                {"name": "qv2ray:submodule-path", "value": path},
-                {"name": "qv2ray:submodule-url", "value": url},
+                {"name": "qxray:submodule-path", "value": path},
+                {"name": "qxray:submodule-url", "value": url},
             ],
         }
         if purl:
@@ -97,10 +97,10 @@ def vendored_components(pins: dict) -> list[dict]:
                 "purl": item["purl"],
                 "licenses": [{"license": {"id": item["license"]}}],
                 "properties": [
-                    {"name": "qv2ray:source-path", "value": item["path"]},
-                    {"name": "qv2ray:source-url", "value": item["url"]},
-                    {"name": "qv2ray:upstream-commit", "value": item["commit"]},
-                    {"name": "qv2ray:scope", "value": "vendored-source"},
+                    {"name": "qxray:source-path", "value": item["path"]},
+                    {"name": "qxray:source-url", "value": item["url"]},
+                    {"name": "qxray:upstream-commit", "value": item["commit"]},
+                    {"name": "qxray:scope", "value": "vendored-source"},
                 ],
             }
         )
@@ -131,8 +131,8 @@ def build_environment_components(pins: dict) -> list[dict]:
                 "version": item["version"],
                 "purl": package_purl(item["name"], item["version"], ecosystem),
                 "properties": [
-                    {"name": "qv2ray:ecosystem", "value": ecosystem},
-                    {"name": "qv2ray:scope", "value": "historical-build-verification"},
+                    {"name": "qxray:ecosystem", "value": ecosystem},
+                    {"name": "qxray:scope", "value": "historical-build-verification"},
                 ],
             }
         )
@@ -146,7 +146,7 @@ def ci_toolchain_components(pins: dict) -> list[dict]:
             "name": item["name"],
             "version": item["version"],
             "purl": item["purl"],
-            "properties": [{"name": "qv2ray:scope", "value": "ci-toolchain"}],
+            "properties": [{"name": "qxray:scope", "value": "ci-toolchain"}],
         }
         for item in pins.get("ci_toolchain", [])
     ]
@@ -162,9 +162,9 @@ def windows_runtime_components(pins: dict) -> list[dict]:
             "bom-ref": f"vcpkg:x64-windows:{item['name']}",
             "licenses": [{"license": {"id": item["license"]}}],
             "properties": [
-                {"name": "qv2ray:ecosystem", "value": "vcpkg"},
-                {"name": "qv2ray:triplet", "value": "x64-windows"},
-                {"name": "qv2ray:scope", "value": "windows-runtime"},
+                {"name": "qxray:ecosystem", "value": "vcpkg"},
+                {"name": "qxray:triplet", "value": "x64-windows"},
+                {"name": "qxray:scope", "value": "windows-runtime"},
             ],
         }
         for item in pins.get("windows_runtime_components", [])
@@ -184,11 +184,11 @@ def windows_bundled_core_components() -> list[dict]:
                 "bom-ref": f"windows-portable-core:{item['id']}",
                 "purl": f"pkg:generic/{item['id']}@{item['version']}",
                 "properties": [
-                    {"name": "qv2ray:scope", "value": "windows-portable-bundled-core"},
-                    {"name": "qv2ray:source-url", "value": item["url"]},
-                    {"name": "qv2ray:sha256", "value": item["sha256"]},
-                    {"name": "qv2ray:install-path", "value": f"{item['destination']}/{item['executable']}"},
-                    {"name": "qv2ray:assets", "value": ", ".join(item["assets"])},
+                    {"name": "qxray:scope", "value": "windows-portable-bundled-core"},
+                    {"name": "qxray:source-url", "value": item["url"]},
+                    {"name": "qxray:sha256", "value": item["sha256"]},
+                    {"name": "qxray:install-path", "value": f"{item['destination']}/{item['executable']}"},
+                    {"name": "qxray:assets", "value": ", ".join(item["assets"])},
                 ],
             }
         )
@@ -207,7 +207,7 @@ def generate_sbom() -> dict:
         + windows_bundled_core_components()
     )
     components.sort(key=lambda item: (item["type"], item["name"], item.get("version", "")))
-    serial = uuid.uuid5(uuid.NAMESPACE_URL, f"https://github.com/Qv2ray/Qv2ray@{commit}")
+    serial = uuid.uuid5(uuid.NAMESPACE_URL, f"https://github.com/qxray/qxray@{commit}")
     return {
         "bomFormat": "CycloneDX",
         "specVersion": "1.5",
@@ -216,15 +216,15 @@ def generate_sbom() -> dict:
         "metadata": {
             "component": {
                 "type": "application",
-                "name": "Qv2ray",
+                "name": "qxray",
                 "version": project_version(),
-                "purl": f"pkg:github/Qv2ray/Qv2ray@{commit}",
+                "purl": f"pkg:github/qxray/qxray@{commit}",
                 "licenses": [{"license": {"id": "GPL-3.0-or-later"}}],
             },
-            "tools": [{"vendor": "Qv2ray", "name": "dependency_audit.py", "version": "1"}],
+            "tools": [{"vendor": "qxray", "name": "dependency_audit.py", "version": "1"}],
             "properties": [
-                {"name": "qv2ray:git-commit", "value": commit},
-                {"name": "qv2ray:sbom-generated-by", "value": "tools/security/dependency_audit.py"},
+                {"name": "qxray:git-commit", "value": commit},
+                {"name": "qxray:sbom-generated-by", "value": "tools/security/dependency_audit.py"},
             ],
         },
         "components": components,
@@ -254,7 +254,7 @@ def _inventory_view(data: dict) -> dict:
     if isinstance(purl, str) and "@" in purl:
         component["purl"] = purl.split("@", 1)[0]
     metadata["properties"] = [
-        item for item in metadata.get("properties", []) if item.get("name") != "qv2ray:git-commit"
+        item for item in metadata.get("properties", []) if item.get("name") != "qxray:git-commit"
     ]
     return view
 
@@ -281,7 +281,7 @@ def osv_query(payload: dict, retries: int = 3) -> list[dict]:
         request = urllib.request.Request(
             OSV_ENDPOINT,
             data=body,
-            headers={"Content-Type": "application/json", "User-Agent": "qv2ray-dependency-audit/1"},
+            headers={"Content-Type": "application/json", "User-Agent": "qxray-dependency-audit/1"},
         )
         try:
             with urllib.request.urlopen(request, timeout=30) as response:
@@ -300,7 +300,7 @@ VULN_ENDPOINT = "https://api.osv.dev/v1/vulns/"
 def osv_vuln_detail(vuln_id: str) -> dict:
     request = urllib.request.Request(
         VULN_ENDPOINT + urllib.parse.quote(vuln_id, safe=""),
-        headers={"User-Agent": "qv2ray-dependency-audit/1"},
+        headers={"User-Agent": "qxray-dependency-audit/1"},
     )
     try:
         with urllib.request.urlopen(request, timeout=30) as response:

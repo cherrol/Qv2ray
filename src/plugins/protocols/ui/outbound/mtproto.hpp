@@ -4,7 +4,7 @@
 #include "ui_PluginOutboundEditor.h"
 
 class SimplePluginOutboundEditor
-    : public Qv2rayPlugin::QvPluginEditor
+    : public qxrayPlugin::QvPluginEditor
     , private Ui::PluginOutboundEditor
 {
     Q_OBJECT

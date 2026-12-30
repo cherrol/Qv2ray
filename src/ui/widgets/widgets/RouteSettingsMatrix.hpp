@@ -1,6 +1,6 @@
 #pragma once
 #include "QvAutoCompleteTextEdit.hpp"
-#include "base/Qv2rayBase.hpp"
+#include "base/qxrayBase.hpp"
 #include "ui_RouteSettingsMatrix.h"
 
 #include <QMenu>
@@ -17,13 +17,24 @@ class RouteSettingsMatrixWidget
     RouteSettingsMatrixWidget(const QString &assetsDirPath, QWidget *parent = nullptr);
     void SetRouteConfig(const QvConfig_Route &conf);
     QvConfig_Route GetRouteConfig() const;
+    bool IsDirty() const
+    {
+        return dirty;
+    }
     ~RouteSettingsMatrixWidget();
+
+  signals:
+    // Emitted after any user edit (text, combo box, imported/built-in scheme).
+    // Parent windows that own the routing id can connect this to persist the
+    // result immediately instead of waiting for the dialog to be accepted.
+    void routeConfigChanged();
 
   private:
     std::optional<QString> openFileDialog();
     std::optional<QString> saveFileDialog();
     QList<QAction *> getBuiltInSchemes();
     QAction *schemeToAction(const QString &name, const QvConfig_Route &scheme);
+    void MarkDirty();
 
   private:
     QMenu *builtInSchemesMenu;
@@ -34,13 +45,15 @@ class RouteSettingsMatrixWidget
 
   private:
     const QString &assetsDirPath;
+    bool dirty = false;
+    bool updating = false;
 
   private:
-    Qv2ray::ui::widgets::AutoCompleteTextEdit *directDomainTxt;
-    Qv2ray::ui::widgets::AutoCompleteTextEdit *proxyDomainTxt;
-    Qv2ray::ui::widgets::AutoCompleteTextEdit *blockDomainTxt;
+    qxray::ui::widgets::AutoCompleteTextEdit *directDomainTxt;
+    qxray::ui::widgets::AutoCompleteTextEdit *proxyDomainTxt;
+    qxray::ui::widgets::AutoCompleteTextEdit *blockDomainTxt;
     //
-    Qv2ray::ui::widgets::AutoCompleteTextEdit *directIPTxt;
-    Qv2ray::ui::widgets::AutoCompleteTextEdit *blockIPTxt;
-    Qv2ray::ui::widgets::AutoCompleteTextEdit *proxyIPTxt;
+    qxray::ui::widgets::AutoCompleteTextEdit *directIPTxt;
+    qxray::ui::widgets::AutoCompleteTextEdit *blockIPTxt;
+    qxray::ui::widgets::AutoCompleteTextEdit *proxyIPTxt;
 };

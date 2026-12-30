@@ -5,7 +5,7 @@
 #include <QString>
 #include <QStringList>
 
-namespace Qv2ray::base::shadowsocks
+namespace qxray::base::shadowsocks
 {
     inline const QStringList &Supported2022Methods()
     {
@@ -110,4 +110,4 @@ namespace Qv2ray::base::shadowsocks
         password = QString::fromLatin1(key.toBase64(QByteArray::Base64Encoding));
         return true;
     }
-} // namespace Qv2ray::base::shadowsocks
+} // namespace qxray::base::shadowsocks

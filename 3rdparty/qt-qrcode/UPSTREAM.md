@@ -2,7 +2,7 @@
 
 This directory contains a minimal vendored copy of the Qt QRCode wrapper,
 converted from the `3rdparty/qt-qrcode` submodule so the embedded encoder can
-be updated and the wrapper fixes can be tracked with Qv2ray.
+be updated and the wrapper fixes can be tracked with qxray.
 
 - Wrapper source: <https://github.com/danielsanfr/qt-qrcode>, commit
   `2d57d9c6e2341689d10f9360a16a08831a4a820b`
@@ -17,4 +17,4 @@ be updated and the wrapper fixes can be tracked with Qv2ray.
   encoded symbol.
 
 The `widget`, `quickitem`, and qmake demo build files from the wrapper
-repository are not used by Qv2ray and are not vendored here.
+repository are not used by qxray and are not vendored here.

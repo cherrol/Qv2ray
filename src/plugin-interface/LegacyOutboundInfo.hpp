@@ -3,7 +3,7 @@
 #include <QMap>
 #include <QVariant>
 
-namespace Qv2rayPlugin
+namespace qxrayPlugin
 {
     // Host-side legacy JSON boundary descriptors. Interface v5 processors
     // expose PluginIOBoundData instead; the host translates at this boundary.
@@ -15,4 +15,4 @@ namespace Qv2rayPlugin
         INFO_SNI
     };
     using OutboundInfoObject = QMap<INFO_KEY, QVariant>;
-} // namespace Qv2rayPlugin
+} // namespace qxrayPlugin

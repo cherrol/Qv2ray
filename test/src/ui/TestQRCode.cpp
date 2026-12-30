@@ -18,7 +18,7 @@ SCENARIO("QR codes use the bundled libqrencode and preserve the full binary matr
         REQUIRE(minor == 1);
         REQUIRE(micro == 1);
 
-        const QByteArray payload("qv2ray://migration-qrencode-4.1.1?check=matrix");
+        const QByteArray payload("qxray://migration-qrencode-4.1.1?check=matrix");
         QtQrCode code;
         code.setData(payload);
 

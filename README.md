@@ -1,7 +1,7 @@
 <p>
-  <img width="210" height="210" src="https://raw.githubusercontent.com/Qv2ray/Qv2ray/master/assets/icons/qv2ray.png" alt="Qv2ray"/>
+  <img width="210" height="210" src="https://raw.githubusercontent.com/qxray/qxray/master/assets/icons/qxray.png" alt="qxray"/>
   </br>
-  <h1>Qv2ray - Unleash Your Xray</h1>
+  <h1>qxray - Unleash Your Xray</h1>
   基于 Qt 6 的跨平台 Xray / V2Ray-core v5 客户端，目标平台为 Windows、Linux 与 macOS
   </br>
   插件接口已迁移至 QvPlugin-Interface v5
@@ -16,8 +16,9 @@
 
 ## 核心支持
 
-默认使用 [Xray-core](https://github.com/XTLS/xray-core)，可选使用
-[v2fly/v2ray-core](https://github.com/v2fly/v2ray-core) 的 V2Ray-core v5。
+默认使用 [Xray-core](https://github.com/XTLS/xray-core)；内置便携包只捆绑 Xray-core。
+可选使用 [v2fly/v2ray-core](https://github.com/v2fly/v2ray-core) 的 V2Ray-core v5，
+需要用户自行提供其可执行文件与 GEO 数据。
 **V2Ray-core v4 支持已移除**：旧枚举、启动与校验分支、界面选项及打包项均已删除。
 
 - 新配置默认核心路径为 `core/xray`（Windows 为 `core/xray/xray.exe`），核心实现为 **Xray-core**。
@@ -36,13 +37,13 @@
 
 | 获取方式 | Xray-core | V2Ray-core v5 |
 | --- | --- | --- |
-| Windows 便携包 | 内置 `v26.11.9`，位于 `core/xray/xray.exe` | 内置 `v5.53.0`，位于 `core/v2ray-v5/v2ray.exe` |
-| Linux 通用便携包（AppImage / tar.zst） | 内置 `v26.11.9`，位于 `usr/share/qv2ray/core/xray/xray` | 内置 `v5.53.0`，位于 `usr/share/qv2ray/core/v2ray-v5/v2ray` |
+| Windows 便携包 | 内置 `v26.12.22`，位于 `core/xray/xray.exe` | 不内置，用户自行提供 v5 可执行文件及 GEO 数据 |
+| Linux 通用便携包（AppImage / tar.zst） | 内置 `v26.12.22`，位于 `usr/share/qxray/core/xray/xray` | 不内置，用户自行提供 v5 可执行文件及 GEO 数据 |
 | 普通源码构建、Debian 包及其他平台 | 用户自行提供 Xray 可执行文件及 GEO 数据 | 用户自行提供 v5 可执行文件及 GEO 数据 |
 
-Windows 便携包中的两个核心均由 [cores.json](packaging/windows/cores.json) 锁定版本、下载地址与
-SHA-256，并各自带有匹配的 `geoip.dat`、`geosite.dat`；打包说明见
-[Windows 便携包](packaging/windows/README.md)。Linux 通用包的 Xray/v2fly 版本和 SHA-256、Qt 依赖与打包工具由
+Windows 便携包中内置的 Xray 核心由 [cores.json](packaging/windows/cores.json) 锁定版本、下载地址与
+SHA-256，并带有匹配的 `geoip.dat`、`geosite.dat`；打包说明见
+[Windows 便携包](packaging/windows/README.md)。Linux 通用包的 Xray 版本和 SHA-256、Qt 依赖与打包工具由
 [packaging/linux/dependencies.json](packaging/linux/dependencies.json) 锁定；AppImage 与 tar.zst 使用同一份运行时与核心，
 由 [Linux 通用便携包](packaging/linux/README.md) 说明产物、运行方法与基线限制。普通构建不会下载或捆绑核心，默认在配置目录的
 `vcore/` 下查找；具体布局、自定义路径和校验规则见 [docs/core-support.md](docs/core-support.md)。
@@ -115,20 +116,20 @@ python tools/security/dependency_audit.py check-sbom
 
 ## CI 状态
 
-[![Qv2ray Debian packages](https://github.com/Qv2ray/Qv2ray/actions/workflows/deb.yml/badge.svg)](https://github.com/Qv2ray/Qv2ray/actions/workflows/deb.yml)
-[![Qv2ray Windows Installer](https://github.com/Qv2ray/Qv2ray/actions/workflows/nsis.yml/badge.svg)](https://github.com/Qv2ray/Qv2ray/actions/workflows/nsis.yml)
-[![Qv2ray build matrix - cmake](https://github.com/Qv2ray/Qv2ray/actions/workflows/build-qv2ray-cmake.yml/badge.svg)](https://github.com/Qv2ray/Qv2ray/actions/workflows/build-qv2ray-cmake.yml)
-[![Qv2ray security - SCA and SBOM](https://github.com/Qv2ray/Qv2ray/actions/workflows/security.yml/badge.svg)](https://github.com/Qv2ray/Qv2ray/actions/workflows/security.yml)
+[![qxray Debian packages](https://github.com/qxray/qxray/actions/workflows/deb.yml/badge.svg)](https://github.com/qxray/qxray/actions/workflows/deb.yml)
+[![qxray Windows Installer](https://github.com/qxray/qxray/actions/workflows/nsis.yml/badge.svg)](https://github.com/qxray/qxray/actions/workflows/nsis.yml)
+[![qxray build matrix - cmake](https://github.com/qxray/qxray/actions/workflows/build-qxray-cmake.yml/badge.svg)](https://github.com/qxray/qxray/actions/workflows/build-qxray-cmake.yml)
+[![qxray security - SCA and SBOM](https://github.com/qxray/qxray/actions/workflows/security.yml/badge.svg)](https://github.com/qxray/qxray/actions/workflows/security.yml)
 
 构建矩阵与 Windows 安装包工作流固定 Qt 6.12.1；Debian 打包工作流在 Debian trixie /
 unstable 容器中直接使用发行版的 Qt（6.8.2 / 6.11.2）。徽章反映远端 CI 状态，不代表
 这些平台已在本次本地验证中通过。
 
-Translation Platform: **[Crowdin](https://crowdin.com/project/qv2ray)**
+Translation Platform: **[Crowdin](https://crowdin.com/project/qxray)**
 
 ## Special Thanks
 
-**[JetBrains Developer Toolbox](https://www.jetbrains.com/?from=Qv2ray)**
+**[JetBrains Developer Toolbox](https://www.jetbrains.com/?from=qxray)**
 
 ---
 
@@ -140,10 +141,10 @@ This is free software, and you are welcome to redistribute it under certain cond
 
 See: [assets/credit.html](assets/credit.html)
 
-Qv2ray is licenced under [![License: GPL v3](https://img.shields.io/badge/License-GPL%20v3-blue.svg)](https://www.gnu.org/licenses/gpl-3.0)
+qxray is licenced under [![License: GPL v3](https://img.shields.io/badge/License-GPL%20v3-blue.svg)](https://www.gnu.org/licenses/gpl-3.0)
 
 ```
-    Qv2ray, a Qt frontend for V2Ray and Xray. Written in C++
+    qxray, a Qt frontend for V2Ray and Xray. Written in C++
 
     This program is free software: you can redistribute it and/or modify
     it under the terms of the GNU General Public License as published by
@@ -161,4 +162,4 @@ Qv2ray is licenced under [![License: GPL v3](https://img.shields.io/badge/Licens
 
 ## Star History
 
-![stars](https://starchart.cc/Qv2ray/Qv2ray.svg)
+![stars](https://starchart.cc/qxray/qxray.svg)

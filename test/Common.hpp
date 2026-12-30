@@ -1,14 +1,14 @@
-#include "base/Qv2rayBaseApplication.hpp"
-using namespace Qv2ray;
+#include "base/qxrayBaseApplication.hpp"
+using namespace qxray;
 int fakeArgc = 0;
 char *fakeArgv[]{ nullptr };
 
 class QvTestApplication
     : public QCoreApplication
-    , public Qv2rayApplicationInterface
+    , public qxrayApplicationInterface
 {
   public:
-    explicit QvTestApplication() : QCoreApplication(fakeArgc, fakeArgv), Qv2rayApplicationInterface(){};
+    explicit QvTestApplication() : QCoreApplication(fakeArgc, fakeArgv), qxrayApplicationInterface(){};
     virtual void MessageBoxWarn(QWidget *, const QString &, const QString &) override{};
     virtual void MessageBoxInfo(QWidget *, const QString &, const QString &) override{};
     virtual MessageOpt MessageBoxAsk(QWidget *, const QString &, const QString &, const QList<MessageOpt> &) override

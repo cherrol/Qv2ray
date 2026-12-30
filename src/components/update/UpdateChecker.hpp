@@ -2,12 +2,7 @@
 
 #include <QObject>
 
-namespace Qv2ray::common::network
-{
-    class NetworkRequestHelper;
-}
-
-namespace Qv2ray::components
+namespace qxray::components
 {
     struct QvUpdateInfo
     {
@@ -29,8 +24,8 @@ namespace Qv2ray::components
         void OnCheckUpdateCompleted(bool hasUpdate, const QvUpdateInfo &updateInfo);
 
       private:
-        Qv2ray::common::network::NetworkRequestHelper *requestHelper;
-        void static VersionUpdate(const QByteArray &data);
+        void VersionUpdate(const QByteArray &data);
+        friend struct UpdateCheckerTestAccess;
     };
-} // namespace Qv2ray::components
-using namespace Qv2ray::components;
+} // namespace qxray::components
+using namespace qxray::components;

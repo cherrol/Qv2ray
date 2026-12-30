@@ -6,7 +6,7 @@
 #include <QJsonArray>
 
 class HTTPInboundEditor
-    : public Qv2rayPlugin::QvPluginEditor
+    : public qxrayPlugin::QvPluginEditor
     , private Ui::httpInEditor
 {
     Q_OBJECT

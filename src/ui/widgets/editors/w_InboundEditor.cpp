@@ -1,5 +1,6 @@
 #include "w_InboundEditor.hpp"
 
+#include "base/models/ConnectionValidation.hpp"
 #include "core/CoreUtils.hpp"
 #include "core/connection/ConnectionIO.hpp"
 #include "plugin-interface/QvGUIPluginInterface.hpp"
@@ -77,8 +78,15 @@ QvMessageBusSlotImpl(InboundEditor)
 
 INBOUND InboundEditor::OpenEditor()
 {
-    int resultCode = this->exec();
-    return resultCode == QDialog::Accepted ? getResult() : original;
+    while (this->exec() == QDialog::Accepted)
+    {
+        auto result = getResult();
+        QString errorMessage;
+        if (qxray::base::validation::ValidateInboundConfig(result, &errorMessage))
+            return result;
+        QvMessageBoxWarn(this, tr("Invalid inbound configuration"), errorMessage);
+    }
+    return original;
 }
 
 INBOUND InboundEditor::getResult()
@@ -134,7 +142,7 @@ void InboundEditor::loadUI()
     {
         if (protocol == inboundProtocol)
         {
-            widget->settings = Qv2rayPlugin::IOProtocolSettings(settings);
+            widget->settings = qxrayPlugin::IOProtocolSettings(settings);
             widget->Load();
             inboundProtocolCombo->setCurrentIndex(inboundProtocolCombo->findData(protocol));
             processed = true;
@@ -261,6 +269,6 @@ void InboundEditor::on_stackedWidget_currentChanged(int)
     if (!widget)
         return;
     stackedWidget->setCurrentWidget(widget);
-    const auto hasStreamSettings = Qv2rayPlugin::GetProperty(widget, "QV2RAY_INTERNAL_HAS_STREAMSETTINGS");
+    const auto hasStreamSettings = qxrayPlugin::GetProperty(widget, "qxray_INTERNAL_HAS_STREAMSETTINGS");
     streamSettingsWidget->setEnabled(hasStreamSettings);
 }

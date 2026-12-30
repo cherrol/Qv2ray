@@ -7,7 +7,7 @@
 class QPushButton;
 
 class ShadowsocksOutboundEditor
-    : public Qv2rayPlugin::QvPluginEditor
+    : public qxrayPlugin::QvPluginEditor
     , private Ui::shadowsocksOutEditor
 {
     Q_OBJECT
@@ -25,13 +25,14 @@ class ShadowsocksOutboundEditor
         return { shadowsocks.address, shadowsocks.port };
     };
 
-    void SetContent(const QJsonObject &content) override
+    void SetContent(const QJsonObject &source) override
     {
+        this->content = source;
         PLUGIN_EDITOR_LOADING_SCOPE({
-            if (content["servers"].toArray().isEmpty())
-                content["servers"] = QJsonArray{ QJsonObject{} };
+            if (this->content["servers"].toArray().isEmpty())
+                this->content["servers"] = QJsonArray{ QJsonObject{} };
             // ShadowSocks Configs
-            shadowsocks = ShadowSocksServerObject::fromJson(content["servers"].toArray().first().toObject());
+            shadowsocks = ShadowSocksServerObject::fromJson(this->content["servers"].toArray().first().toObject());
             ss_passwordTxt->setText(shadowsocks.password);
             ss_encryptionMethod->setCurrentText(shadowsocks.method);
             updatePSKState();

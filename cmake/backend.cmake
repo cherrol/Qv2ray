@@ -26,20 +26,20 @@ set(PROTO_SRCS ${PROTO_GENERATED})
 list(FILTER PROTO_SRCS INCLUDE REGEX "\\.pb\\.cc$")
 list(FILTER PROTO_GENERATED INCLUDE REGEX "\\.pb\\.h$")
 set(PROTO_HDRS ${PROTO_GENERATED})
-# qv2ray_baselib directly compiles and uses protobuf-generated code as well as
+# qxray_baselib directly compiles and uses protobuf-generated code as well as
 # gRPC-generated code. Link protobuf explicitly: distro pkg-config metadata for
 # grpc++ moves protobuf to Libs.private, so relying on transitive linkage leaves
 # the final link without libprotobuf.
 if(TARGET protobuf::libprotobuf)
-    set(QV2RAY_PROTOBUF_LIBRARY protobuf::libprotobuf)
+    set(qxray_PROTOBUF_LIBRARY protobuf::libprotobuf)
 elseif(TARGET Protobuf::libprotobuf)
-    set(QV2RAY_PROTOBUF_LIBRARY Protobuf::libprotobuf)
+    set(qxray_PROTOBUF_LIBRARY Protobuf::libprotobuf)
 elseif(Protobuf_LIBRARIES)
-    set(QV2RAY_PROTOBUF_LIBRARY ${Protobuf_LIBRARIES})
+    set(qxray_PROTOBUF_LIBRARY ${Protobuf_LIBRARIES})
 else()
     message(FATAL_ERROR "Protobuf was found without a linkable library")
 endif()
-set(QV2RAY_BACKEND_LIBRARY gRPC::grpc++ ${QV2RAY_PROTOBUF_LIBRARY})
+set(qxray_BACKEND_LIBRARY gRPC::grpc++ ${qxray_PROTOBUF_LIBRARY})
 
 set(API_PROTO "${CMAKE_SOURCE_DIR}/assets/v2ray_api.proto")
 set(API_PROTO_PATH "${CMAKE_SOURCE_DIR}/assets")

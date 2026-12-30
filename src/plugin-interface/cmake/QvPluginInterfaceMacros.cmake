@@ -1,33 +1,33 @@
 # So high, so modern, so "cmake_path()"
 cmake_minimum_required(VERSION 3.20.0)
 
-option(QV2RAY_STATIC_PLUGINS "Create Static Plugins")
+option(qxray_STATIC_PLUGINS "Create Static Plugins")
 
-function(qv2ray_add_plugin_moc_sources TARGET)
+function(qxray_add_plugin_moc_sources TARGET)
     if(NOT QvPluginInterface_UseAsLib)
         get_filename_component(QvPluginInterface_Prefix "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/../include/" ABSOLUTE)
     else()
-        get_target_property(QvPluginInterface_Prefix Qv2ray::QvPluginInterface INTERFACE_INCLUDE_DIRECTORIES)
+        get_target_property(QvPluginInterface_Prefix qxray::QvPluginInterface INTERFACE_INCLUDE_DIRECTORIES)
     endif()
     target_sources(${TARGET} PRIVATE ${QvPluginInterface_Prefix}/QvPlugin/Utils/BindableProps.hpp)
 endfunction()
 
-function(qv2ray_add_plugin_gui_sources TARGET)
+function(qxray_add_plugin_gui_sources TARGET)
     if(NOT QvPluginInterface_UseAsLib)
         get_filename_component(QvPluginInterface_Prefix "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/../include/" ABSOLUTE)
     else()
-        get_target_property(QvPluginInterface_Prefix Qv2ray::QvPluginInterface INTERFACE_INCLUDE_DIRECTORIES)
+        get_target_property(QvPluginInterface_Prefix qxray::QvPluginInterface INTERFACE_INCLUDE_DIRECTORIES)
     endif()
     target_sources(${TARGET} PRIVATE ${QvPluginInterface_Prefix}/QvPlugin/Gui/QvGUIPluginInterface.hpp)
 endfunction()
 
-if(NOT TARGET _Qv2ray_AllPlugins)
-    add_library(_Qv2ray_AllPlugins INTERFACE)
-    add_library(Qv2ray::AllPlugins ALIAS _Qv2ray_AllPlugins)
-    message(STATUS "Added Qv2ray Plugins Meta Target")
+if(NOT TARGET _qxray_AllPlugins)
+    add_library(_qxray_AllPlugins INTERFACE)
+    add_library(qxray::AllPlugins ALIAS _qxray_AllPlugins)
+    message(STATUS "Added qxray Plugins Meta Target")
 endif()
 
-function(qv2ray_add_plugin TARGET_NAME)
+function(qxray_add_plugin TARGET_NAME)
     set(Stable_PluginInterface_VERSION 5)
     set(options GUI Quick Widgets NO_INSTALL NO_RPATH HTTP_TO_SOCKS STATIC DEV_INTERFACE DEBUGGING_EXECUTABLE)
     set(oneValueArgs INSTALL_PREFIX_LINUX INSTALL_PREFIX_WINDOWS INSTALL_PREFIX_MACOS INSTALL_PREFIX_ANDROID CLASS_NAME INTERFACE_VERSION)
@@ -64,7 +64,7 @@ function(qv2ray_add_plugin TARGET_NAME)
     endif()
 
     if((NOT DEFINED QVPLUGIN_INSTALL_PREFIX_LINUX) OR (QVPLUGIN_INSTALL_PREFIX_LINUX STREQUAL ""))
-        set(QVPLUGIN_INSTALL_PREFIX_LINUX "lib/Qv2rayBase/plugins")
+        set(QVPLUGIN_INSTALL_PREFIX_LINUX "lib/qxrayBase/plugins")
     endif()
 
     if((NOT DEFINED QVPLUGIN_INSTALL_PREFIX_WINDOWS) OR (QVPLUGIN_INSTALL_PREFIX_WINDOWS STREQUAL ""))
@@ -79,7 +79,7 @@ function(qv2ray_add_plugin TARGET_NAME)
         message("INSTALL_PREFIX_ANDROID is not used")
     endif()
 
-    if(${QVPLUGIN_STATIC} OR ${QV2RAY_STATIC_PLUGINS})
+    if(${QVPLUGIN_STATIC} OR ${qxray_STATIC_PLUGINS})
         set(QVPLUGIN_STATIC ON)
         set(QVPLUGIN_NO_INSTALL ON)
         if((NOT DEFINED QVPLUGIN_CLASS_NAME) OR (QVPLUGIN_CLASS_NAME STREQUAL ""))
@@ -107,21 +107,21 @@ function(qv2ray_add_plugin TARGET_NAME)
     if(NOT QvPluginInterface_UseAsLib)
         get_filename_component(QvPluginInterface_Prefix "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/../include/" ABSOLUTE)
     else()
-        get_target_property(QvPluginInterface_Prefix Qv2ray::QvPluginInterface INTERFACE_INCLUDE_DIRECTORIES)
+        get_target_property(QvPluginInterface_Prefix qxray::QvPluginInterface INTERFACE_INCLUDE_DIRECTORIES)
     endif()
 
     if(QVPLUGIN_STATIC)
         add_library(${TARGET_NAME} STATIC)
-        target_link_libraries(_Qv2ray_AllPlugins INTERFACE ${TARGET_NAME})
+        target_link_libraries(_qxray_AllPlugins INTERFACE ${TARGET_NAME})
         target_compile_definitions(${TARGET_NAME} PRIVATE "QT_STATICPLUGIN=1")
         message(STATUS "Generating static plugin importing source code for ${TARGET_NAME}")
 
         get_target_property(OUT ${TARGET_NAME} BINARY_DIR)
-        set(IMPORT_SRC "${OUT}/${TARGET_NAME}_qv2ray_static_plugin_import.cpp")
+        set(IMPORT_SRC "${OUT}/${TARGET_NAME}_qxray_static_plugin_import.cpp")
 
         # Write the file header
         file(WRITE ${IMPORT_SRC} [[
-// Qv2ray Static Plugin Import File
+// qxray Static Plugin Import File
 // File Generated via CMake script during configure time.
 // Please rerun CMake to update this file, this file will be overwrite at each CMake run.
 #include <QtPlugin>
@@ -133,11 +133,11 @@ function(qv2ray_add_plugin TARGET_NAME)
         set_target_properties(${TARGET_NAME} PROPERTIES CXX_VISIBILITY_PRESET hidden)
     else()
         add_library(${TARGET_NAME} SHARED)
-        qv2ray_add_plugin_moc_sources(${TARGET_NAME})
+        qxray_add_plugin_moc_sources(${TARGET_NAME})
     endif()
 
     set_target_properties(${TARGET_NAME} PROPERTIES AUTOMOC ON)
-    set_property(TARGET ${TARGET_NAME} APPEND PROPERTY AUTOMOC_MACRO_NAMES "QV2RAY_PLUGIN")
+    set_property(TARGET ${TARGET_NAME} APPEND PROPERTY AUTOMOC_MACRO_NAMES "qxray_PLUGIN")
 
     if(CMAKE_CXX_COMPILER_ID EQUAL Clang OR CMAKE_COMPILER_IS_GNUCC OR CMAKE_COMPILER_IS_GNUCXX)
         if(UNIX AND NOT APPLE)
@@ -148,7 +148,7 @@ function(qv2ray_add_plugin TARGET_NAME)
     target_compile_definitions(${TARGET_NAME} PRIVATE -DPLUGIN_INTERFACE_VERSION=${QVPLUGIN_INTERFACE_VERSION})
 
     find_package(Qt6 COMPONENTS Core Network REQUIRED)
-    target_link_libraries(${TARGET_NAME} PRIVATE Qt::Core Qt::Network Qv2ray::QvPluginInterface)
+    target_link_libraries(${TARGET_NAME} PRIVATE Qt::Core Qt::Network qxray::QvPluginInterface)
 
     if(QVPLUGIN_HTTP_TO_SOCKS)
         target_sources(${TARGET_NAME}
@@ -160,7 +160,7 @@ function(qv2ray_add_plugin TARGET_NAME)
     if(QVPLUGIN_GUI)
         find_package(Qt6 COMPONENTS Gui REQUIRED)
         target_link_libraries(${TARGET_NAME} PRIVATE Qt::Gui)
-        qv2ray_add_plugin_gui_sources(${TARGET_NAME})
+        qxray_add_plugin_gui_sources(${TARGET_NAME})
     endif()
 
     if(QVPLUGIN_Quick)
@@ -178,7 +178,7 @@ function(qv2ray_add_plugin TARGET_NAME)
         get_target_property(OUT ${TARGET_NAME} BINARY_DIR)
         set(EXEC_SOURCE "${OUT}/${TARGET_NAME}_exec.cpp")
         file(WRITE ${EXEC_SOURCE} [[
-// Qv2ray Plugin Debugging Executable Helper Launcher
+// qxray Plugin Debugging Executable Helper Launcher
 // File Generated via CMake script during configure time.
 // Please rerun CMake to update this file, this file will be overwrite at each CMake run.
 extern int plugin_main(int argc, char *argv[]);
@@ -191,7 +191,7 @@ int main(int argc, char *argv[])
         target_link_libraries(${TARGET_NAME}_exec PRIVATE ${TARGET_NAME})
     endif()
 
-    # Static plugins are archives linked into qv2ray, not Mach-O bundles, so
+    # Static plugins are archives linked into qxray, not Mach-O bundles, so
     # install_name_tool cannot add an LC_RPATH to them.
     if(APPLE AND NOT QVPLUGIN_NO_RPATH AND NOT QVPLUGIN_STATIC)
         add_custom_command(TARGET ${TARGET_NAME}
@@ -247,7 +247,7 @@ endforeach()
     endif()
 
     message(STATUS "==========================================================")
-    message(STATUS "Qv2ray Plugin ${TARGET_NAME}")
+    message(STATUS "qxray Plugin ${TARGET_NAME}")
     message(STATUS "   API Version: ${QVPLUGIN_INTERFACE_VERSION}")
     message(STATUS " Static Plugin: ${QVPLUGIN_STATIC}")
     message(STATUS "  Debug Helper: ${QVPLUGIN_DEBUGGING_EXECUTABLE}")

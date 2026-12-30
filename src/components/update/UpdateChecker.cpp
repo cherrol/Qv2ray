@@ -1,21 +1,22 @@
 #include "UpdateChecker.hpp"
 
 #include "3rdparty/libsemver/version.hpp"
-#include "base/Qv2rayBase.hpp"
+#include "base/qxrayBase.hpp"
 #include "core/settings/SettingsBackend.hpp"
 #include "utils/HTTPRequestHelper.hpp"
 #include "utils/QvHelpers.hpp"
 
 #include <QUrl>
+#include <QPointer>
 
 const inline QMap<int, QString> UpdateChannelLink //
     {
-        { 0, "https://api.github.com/repos/Qv2ray/Qv2ray/releases/latest" },    //
-        { 1, "https://api.github.com/repos/Qv2ray/Qv2ray/releases?per_page=1" } //
+        { 0, "https://api.github.com/repos/qxray/qxray/releases/latest" },    //
+        { 1, "https://api.github.com/repos/qxray/qxray/releases?per_page=1" } //
     };
 #define QV_MODULE_NAME "Update"
 
-namespace Qv2ray::components
+namespace qxray::components
 {
     QvUpdateChecker::QvUpdateChecker(QObject *parent) : QObject(parent)
     {
@@ -28,11 +29,16 @@ namespace Qv2ray::components
     void QvUpdateChecker::CheckUpdate()
     {
 #ifndef DISABLE_AUTO_UPDATE
-        if (QFile(QV2RAY_CONFIG_DIR + "QV2RAY_FEATURE_DISABLE_AUTO_UPDATE").exists())
+        if (QFile(qxray_CONFIG_DIR + "qxray_FEATURE_DISABLE_AUTO_UPDATE").exists())
             return;
         const auto &updateChannel = GlobalConfig.updateConfig.updateChannel;
         LOG("Start checking update for channel ID: " + QSTRN(updateChannel));
-        requestHelper->AsyncHttpGet(UpdateChannelLink[updateChannel], &QvUpdateChecker::VersionUpdate);
+        const auto url = UpdateChannelLink.value(updateChannel, UpdateChannelLink.value(0));
+        QPointer<QvUpdateChecker> self(this);
+        NetworkRequestHelper::AsyncHttpGet(url, [self](const QByteArray &data) {
+            if (self)
+                self->VersionUpdate(data);
+        });
 #endif
     }
 
@@ -46,9 +52,21 @@ namespace Qv2ray::components
         if (root.isEmpty())
             return;
 
-        const auto newVersionStr = root["tag_name"].toString("v").mid(1);
-        const auto currentVersionStr = QString(QV2RAY_VERSION_STRING);
-        const auto ignoredVersionStr = GlobalConfig.updateConfig.ignoredVersion.isEmpty() ? "0.0.0" : GlobalConfig.updateConfig.ignoredVersion;
+        auto normalizeVersion = [](QString version) {
+            version = version.trimmed();
+            if (version.startsWith('v', Qt::CaseInsensitive))
+                version = version.mid(1);
+            return version.trimmed();
+        };
+        const auto newVersionStr = normalizeVersion(root["tag_name"].toString());
+        if (newVersionStr.isEmpty())
+        {
+            LOG("Update response did not contain a valid tag_name.");
+            return;
+        }
+        const auto currentVersionStr = QString(qxray_VERSION_STRING);
+        const auto ignoredVersionStr = GlobalConfig.updateConfig.ignoredVersion.isEmpty() ? "0.0.0"
+                                                                                           : normalizeVersion(GlobalConfig.updateConfig.ignoredVersion);
         //
         bool hasUpdate = false;
         try
@@ -77,37 +95,15 @@ namespace Qv2ray::components
                 LOG("Found the recent release title with NO_RELEASE tag. Ignoring");
                 return;
             }
-            const auto link = root["html_url"].toString("");
-            const auto versionMessage =
-                QString("A new version of Qv2ray has been found:" NEWLINE "v%1" NEWLINE NEWLINE "%2" NEWLINE "------------" NEWLINE "%3")
-                    .arg(newVersionStr)
-                    .arg(name)
-                    .arg(root["body"].toString());
-
-            const auto result = QvMessageBoxAsk(nullptr, tr("Qv2ray Update"), versionMessage, { Yes, No, Ignore });
-            if (result == Yes)
-            {
-                const auto url = QUrl(link);
-                if (url.isValid() && (url.scheme().compare("https", Qt::CaseInsensitive) == 0 ||
-                                      url.scheme().compare("http", Qt::CaseInsensitive) == 0))
-                {
-                    QvCoreApplication->OpenURL(link);
-                }
-                else
-                {
-                    LOG("Refusing to open an update URL with an unsupported scheme.");
-                }
-            }
-            else if (result == Ignore)
-            {
-                // Set and save ingored version.
-                GlobalConfig.updateConfig.ignoredVersion = newVersionStr;
-                SaveGlobalSettings();
-            }
+            emit OnCheckUpdateCompleted(true,
+                                        QvUpdateInfo{ static_cast<int>(GlobalConfig.updateConfig.updateChannel), newVersionStr, name,
+                                                      root["body"].toString(), root["html_url"].toString() });
         }
         else
         {
             LOG("No suitable updates found on channel " + QSTRN(GlobalConfig.updateConfig.updateChannel));
+            emit OnCheckUpdateCompleted(false,
+                                        QvUpdateInfo{ static_cast<int>(GlobalConfig.updateConfig.updateChannel), newVersionStr, {}, {}, {} });
         }
     }
-} // namespace Qv2ray::components
+} // namespace qxray::components

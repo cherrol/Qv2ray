@@ -1,6 +1,6 @@
 #include "HTTPRequestHelper.hpp"
 
-#include "base/Qv2rayBase.hpp"
+#include "base/qxrayBase.hpp"
 #include "utils/SubscriptionCrypto.hpp"
 
 #include <QByteArray>
@@ -50,7 +50,7 @@ namespace
     }
 } // namespace
 
-namespace Qv2ray::common::network
+namespace qxray::common::network
 {
     void NetworkRequestHelper::setHeader(QNetworkRequest &request, const QByteArray &key, const QByteArray &value)
     {
@@ -63,13 +63,13 @@ namespace Qv2ray::common::network
     {
         switch (GlobalConfig.networkConfig.proxyType)
         {
-            case Qv2rayConfig_Network::QVPROXY_NONE:
+            case qxrayConfig_Network::QVPROXY_NONE:
             {
                 DEBUG("Get without proxy.");
                 accessManager.setProxy(QNetworkProxy(QNetworkProxy::ProxyType::NoProxy));
                 break;
             }
-            case Qv2rayConfig_Network::QVPROXY_SYSTEM:
+            case qxrayConfig_Network::QVPROXY_SYSTEM:
             {
                 const auto systemProxies = QNetworkProxyFactory::systemProxyForQuery();
                 if (systemProxies.isEmpty())
@@ -83,7 +83,7 @@ namespace Qv2ray::common::network
                 }
                 break;
             }
-            case Qv2rayConfig_Network::QVPROXY_CUSTOM:
+            case qxrayConfig_Network::QVPROXY_CUSTOM:
             {
                 QNetworkProxy p{
                     GlobalConfig.networkConfig.type == "http" ? QNetworkProxy::HttpProxy : QNetworkProxy::Socks5Proxy, //
@@ -119,7 +119,7 @@ namespace Qv2ray::common::network
 #endif
 
         auto ua = GlobalConfig.networkConfig.userAgent;
-        ua.replace("$VERSION", QV2RAY_VERSION_STRING);
+        ua.replace("$VERSION", qxray_VERSION_STRING);
         if (!userAgentOverride.isEmpty())
             ua = userAgentOverride;
         request.setHeader(QNetworkRequest::KnownHeaders::UserAgentHeader, ua);
@@ -248,4 +248,4 @@ namespace Qv2ray::common::network
             url, [funcPtr = std::move(funcPtr)](const HttpResponse &response) { funcPtr(response.body); }, maxBytes, timeoutMs);
     }
 
-} // namespace Qv2ray::common::network
+} // namespace qxray::common::network

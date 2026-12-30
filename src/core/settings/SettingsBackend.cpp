@@ -1,13 +1,13 @@
 #include "SettingsBackend.hpp"
 
-#include "base/Qv2rayLog.hpp"
+#include "base/qxrayLog.hpp"
 #include "core/kernel/KernelCore.hpp"
 #include "utils/QvHelpers.hpp"
 
 #define QV_MODULE_NAME "SettingsBackend"
-constexpr auto QV2RAY_CONFIG_PATH_ENV_NAME = "QV2RAY_CONFIG_PATH";
+constexpr auto qxray_CONFIG_PATH_ENV_NAME = "qxray_CONFIG_PATH";
 
-namespace Qv2ray::core::config
+namespace qxray::core::config
 {
     namespace
     {
@@ -19,7 +19,7 @@ namespace Qv2ray::core::config
             // the normal per-user local application data directory instead.
             const auto localAppData = qEnvironmentVariable("LOCALAPPDATA");
             if (!localAppData.isEmpty())
-                return QDir::cleanPath(QDir(localAppData).filePath(QStringLiteral("Qv2ray") + QV2RAY_CONFIG_DIR_SUFFIX));
+                return QDir::cleanPath(QDir(localAppData).filePath(QStringLiteral("qxray") + qxray_CONFIG_DIR_SUFFIX));
 #endif
             return QStandardPaths::writableLocation(QStandardPaths::AppConfigLocation);
         }
@@ -50,7 +50,7 @@ namespace Qv2ray::core::config
 
         bool MigrateLegacyConfiguration(const QString &source, const QString &destination)
         {
-            const auto staging = destination + QStringLiteral(".qv2ray-migration");
+            const auto staging = destination + QStringLiteral(".qxray-migration");
             QDir(staging).removeRecursively();
 
             const auto parent = QFileInfo(destination).absolutePath();
@@ -60,7 +60,7 @@ namespace Qv2ray::core::config
                 return false;
             }
 
-            // A directory without Qv2ray.conf is not an existing configuration.
+            // A directory without qxray.conf is not an existing configuration.
             // Remove an empty leftover so the completed copy can be renamed
             // into place in one step.
             QDir destinationDir(destination);
@@ -73,11 +73,11 @@ namespace Qv2ray::core::config
                 QDir(staging).removeRecursively();
                 return false;
             }
-            return QFile::exists(QDir(destination).filePath(QStringLiteral("Qv2ray.conf")));
+            return QFile::exists(QDir(destination).filePath(QStringLiteral("qxray.conf")));
         }
     } // namespace
 
-#if defined(Q_OS_LINUX) && defined(QV2RAY_BUNDLED_CORES)
+#if defined(Q_OS_LINUX) && defined(qxray_BUNDLED_CORES)
     QString RebaseBundledCorePath(const QString &savedPath, const QString &applicationDirPath)
     {
         if (savedPath.isEmpty())
@@ -86,7 +86,7 @@ namespace Qv2ray::core::config
         // FUSE mounts use /tmp/.mount_<name><suffix>; extract-and-run uses
         // /tmp/appimage_extracted_<hash>. Both directories live outside the
         // persistent user configuration and can differ on the next launch.
-        static const auto coreMarker = QStringLiteral("/usr/share/qv2ray/core/");
+        static const auto coreMarker = QStringLiteral("/usr/share/qxray/core/");
         const auto cleaned = QDir::cleanPath(savedPath);
         const auto markerIndex = cleaned.lastIndexOf(coreMarker);
         if (markerIndex < 0)
@@ -112,7 +112,7 @@ namespace Qv2ray::core::config
     void SaveGlobalSettings()
     {
         const auto str = JsonToString(GlobalConfig.toJson());
-        StringToFileSensitive(str, QV2RAY_CONFIG_FILE);
+        StringToFileSensitive(str, qxray_CONFIG_FILE);
     }
 
     void SetConfigDirPath(const QString &path)
@@ -138,7 +138,7 @@ namespace Qv2ray::core::config
 
         {
             // A temp file used to test file permissions in that folder.
-            QFile testFile(path + ".qv2ray_test_file" + QSTRN(QTime::currentTime().msecsSinceStartOfDay()));
+            QFile testFile(path + ".qxray_test_file" + QSTRN(QTime::currentTime().msecsSinceStartOfDay()));
 
             if (!testFile.open(QFile::OpenModeFlag::ReadWrite))
             {
@@ -147,7 +147,7 @@ namespace Qv2ray::core::config
                 return false;
             }
 
-            testFile.write("Qv2ray test file, feel free to remove.");
+            testFile.write("qxray test file, feel free to remove.");
             testFile.flush();
             testFile.close();
 
@@ -167,7 +167,7 @@ namespace Qv2ray::core::config
         }
 
         // Check if an existing config is found.
-        QFile configFile(path + "Qv2ray.conf");
+        QFile configFile(path + "qxray.conf");
 
         // No such config file.
         if (!configFile.exists())
@@ -197,16 +197,16 @@ namespace Qv2ray::core::config
     {
         LOG("Application exec path: " + qApp->applicationDirPath());
         // Non-standard paths needs special handing for "_debug"
-        const auto currentPathConfig = qApp->applicationDirPath() + "/config" QV2RAY_CONFIG_DIR_SUFFIX;
-        const auto homeQv2ray = QDir::homePath() + "/.qv2ray" QV2RAY_CONFIG_DIR_SUFFIX;
+        const auto currentPathConfig = qApp->applicationDirPath() + "/config" qxray_CONFIG_DIR_SUFFIX;
+        const auto homeqxray = QDir::homePath() + "/.qxray" qxray_CONFIG_DIR_SUFFIX;
         // Installed builds keep their configuration with the current user's
         // local application data, outside the installation directory.
-        const auto configQv2ray = PerUserConfigPath();
+        const auto configqxray = PerUserConfigPath();
         //
         //
-        // Some built-in search paths for Qv2ray to find configs. (load the first one if possible).
-        const auto useManualConfigPath = qEnvironmentVariableIsSet(QV2RAY_CONFIG_PATH_ENV_NAME);
-        const auto manualConfigPath = qEnvironmentVariable(QV2RAY_CONFIG_PATH_ENV_NAME);
+        // Some built-in search paths for qxray to find configs. (load the first one if possible).
+        const auto useManualConfigPath = qEnvironmentVariableIsSet(qxray_CONFIG_PATH_ENV_NAME);
+        const auto manualConfigPath = qEnvironmentVariable(qxray_CONFIG_PATH_ENV_NAME);
         //
         QStringList configFilePaths;
         if (useManualConfigPath)
@@ -216,7 +216,7 @@ namespace Qv2ray::core::config
         }
         else
         {
-            configFilePaths << configQv2ray;
+            configFilePaths << configqxray;
         }
 
         QString configPath = "";
@@ -244,7 +244,7 @@ namespace Qv2ray::core::config
             }
         }
 
-        if (!useManualConfigPath && !hasExistingConfig && !QFile::exists(QDir(configQv2ray).filePath(QStringLiteral("Qv2ray.conf"))))
+        if (!useManualConfigPath && !hasExistingConfig && !QFile::exists(QDir(configqxray).filePath(QStringLiteral("qxray.conf"))))
         {
             // Older Windows builds stored the configuration next to the
             // executable (or in one of the legacy standard locations). Move the
@@ -253,12 +253,12 @@ namespace Qv2ray::core::config
             QStringList legacyPaths;
             legacyPaths << currentPathConfig;
             const auto standardConfig = QStandardPaths::writableLocation(QStandardPaths::AppConfigLocation);
-            if (standardConfig != configQv2ray)
+            if (standardConfig != configqxray)
                 legacyPaths << standardConfig;
             const auto roamingConfig = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
-            if (roamingConfig != configQv2ray)
+            if (roamingConfig != configqxray)
                 legacyPaths << roamingConfig;
-            legacyPaths << homeQv2ray;
+            legacyPaths << homeqxray;
             legacyPaths.removeDuplicates();
 
             for (const auto &legacyPath : legacyPaths)
@@ -267,10 +267,10 @@ namespace Qv2ray::core::config
                     continue;
 
                 LOG("Found legacy configuration at:", legacyPath);
-                if (MigrateLegacyConfiguration(legacyPath, configQv2ray) && CheckSettingsPathAvailability(configQv2ray, true))
+                if (MigrateLegacyConfiguration(legacyPath, configqxray) && CheckSettingsPathAvailability(configqxray, true))
                 {
-                    LOG("Migrated legacy configuration to:", configQv2ray);
-                    configPath = configQv2ray;
+                    LOG("Migrated legacy configuration to:", configqxray);
+                    configPath = configqxray;
                     hasExistingConfig = true;
                 }
                 else
@@ -287,8 +287,8 @@ namespace Qv2ray::core::config
         {
             // Use the config path found by the checks above
             SetConfigDirPath(configPath);
-            EnsurePrivateDirectory(QV2RAY_CONFIG_DIR);
-            LOG("Using ", QV2RAY_CONFIG_DIR, " as the config path.");
+            EnsurePrivateDirectory(qxray_CONFIG_DIR);
+            LOG("Using ", qxray_CONFIG_DIR, " as the config path.");
         }
         else
         {
@@ -301,10 +301,10 @@ namespace Qv2ray::core::config
             }
             else
             {
-#if defined(Q_OS_WIN) && !defined(QV2RAY_NO_ASIDECONFIG)
+#if defined(Q_OS_WIN) && !defined(qxray_NO_ASIDECONFIG)
                 configPath = currentPathConfig;
 #else
-                configPath = configQv2ray;
+                configPath = configqxray;
 #endif
             }
 
@@ -315,46 +315,46 @@ namespace Qv2ray::core::config
                 // None of the path above can be used as a dir for storing config.
                 // Even the last folder failed to pass the check.
                 LOG("FATAL");
-                LOG(" ---> CANNOT find a proper place to store Qv2ray config files.");
-                QvMessageBoxWarn(nullptr, QObject::tr("Cannot Start Qv2ray"),
+                LOG(" ---> CANNOT find a proper place to store qxray config files.");
+                QvMessageBoxWarn(nullptr, QObject::tr("Cannot Start qxray"),
                                  QObject::tr("Cannot find a place to store config files.") + NEWLINE +                                          //
-                                     QObject::tr("Qv2ray has searched these paths below:") + NEWLINE + NEWLINE +                                //
+                                     QObject::tr("qxray has searched these paths below:") + NEWLINE + NEWLINE +                                //
                                      configFilePaths.join(NEWLINE) + NEWLINE +                                                                  //
                                      QObject::tr("It usually means you don't have the write permission to all of those locations.") + NEWLINE + //
-                                     QObject::tr("Qv2ray will now exit."));                                                                     //
+                                     QObject::tr("qxray will now exit."));                                                                     //
                 return false;
             }
 
             // Found a valid config dir, with write permission, but assume no config is located in it.
             LOG("Set " + configPath + " as the config path.");
             SetConfigDirPath(configPath);
-            EnsurePrivateDirectory(QV2RAY_CONFIG_DIR);
+            EnsurePrivateDirectory(qxray_CONFIG_DIR);
 
-            if (QFile::exists(QV2RAY_CONFIG_FILE))
+            if (QFile::exists(qxray_CONFIG_FILE))
             {
                 // As we already tried to load config from every possible dir.
                 //
                 // This condition branch (!hasExistingConfig check) holds the fact that current config dir,
                 // should NOT contain any valid file (at least in the same name)
                 //
-                // It usually means that QV2RAY_CONFIG_FILE here has a corrupted JSON format.
+                // It usually means that qxray_CONFIG_FILE here has a corrupted JSON format.
                 //
-                // Otherwise Qv2ray would have loaded this config already instead of notifying to create a new config in this folder.
+                // Otherwise qxray would have loaded this config already instead of notifying to create a new config in this folder.
                 //
-                LOG("This should not occur: Qv2ray config exists but failed to load.");
-                QvMessageBoxWarn(nullptr, QObject::tr("Failed to initialise Qv2ray"),
+                LOG("This should not occur: qxray config exists but failed to load.");
+                QvMessageBoxWarn(nullptr, QObject::tr("Failed to initialise qxray"),
                                  QObject::tr("Failed to determine the location of config file:") + NEWLINE +                                   //
-                                     QObject::tr("Qv2ray has found a config file, but it failed to be loaded due to some errors.") + NEWLINE + //
-                                     QObject::tr("A workaround is to remove the this file and restart Qv2ray:") + NEWLINE +                    //
-                                     QV2RAY_CONFIG_FILE + NEWLINE +                                                                            //
-                                     QObject::tr("Qv2ray will now exit.") + NEWLINE +                                                          //
+                                     QObject::tr("qxray has found a config file, but it failed to be loaded due to some errors.") + NEWLINE + //
+                                     QObject::tr("A workaround is to remove the this file and restart qxray:") + NEWLINE +                    //
+                                     qxray_CONFIG_FILE + NEWLINE +                                                                            //
+                                     QObject::tr("qxray will now exit.") + NEWLINE +                                                          //
                                      QObject::tr("Please report if you think it's a bug."));                                                   //
                 return false;
             }
 
-            GlobalConfig.kernelConfig.KernelPath(QV2RAY_DEFAULT_VCORE_PATH);
-            GlobalConfig.kernelConfig.AssetsPath(QV2RAY_DEFAULT_VASSETS_PATH);
-            GlobalConfig.kernelConfig.coreType = Qv2ray::core::kernel::DefaultCoreType();
+            GlobalConfig.kernelConfig.KernelPath(qxray_DEFAULT_VCORE_PATH);
+            GlobalConfig.kernelConfig.AssetsPath(qxray_DEFAULT_VASSETS_PATH);
+            GlobalConfig.kernelConfig.coreType = qxray::core::kernel::DefaultCoreType();
             GlobalConfig.logLevel = 3;
             GlobalConfig.uiConfig.language = QLocale::system().name();
             GlobalConfig.defaultRouteConfig.dnsConfig.servers.append({ "1.1.1.1" });
@@ -366,36 +366,38 @@ namespace Qv2ray::core::config
             LOG("Created initial config file.");
         }
 
-        if (!QDir(QV2RAY_GENERATED_DIR).exists())
+        if (!QDir(qxray_GENERATED_DIR).exists())
         {
             // The dir used to generate final config file, for core interaction.
-            QDir().mkdir(QV2RAY_GENERATED_DIR);
-            EnsurePrivateDirectory(QV2RAY_GENERATED_DIR);
-            LOG("Created config generation dir at: " + QV2RAY_GENERATED_DIR);
+            QDir().mkdir(qxray_GENERATED_DIR);
+            EnsurePrivateDirectory(qxray_GENERATED_DIR);
+            LOG("Created config generation dir at: " + qxray_GENERATED_DIR);
         }
         //
         // BEGIN LOAD CONFIGURATIONS
         //
         {
             // Load the config for upgrade, but do not parse it to the struct.
-            auto conf = JsonFromString(StringFromFile(QV2RAY_CONFIG_FILE));
+            auto conf = JsonFromString(StringFromFile(qxray_CONFIG_FILE));
             const auto configVersion = conf["config_version"].toInt();
 
-            if (configVersion > QV2RAY_CONFIG_VERSION)
+            if (configVersion > qxray_CONFIG_VERSION)
             {
                 // Config version is larger than the current version...
                 // This is rare but it may happen....
-                QvMessageBoxWarn(nullptr, QObject::tr("Qv2ray Cannot Continue"),                                                           //
-                                 QObject::tr("You are running a lower version of Qv2ray compared to the current config file.") + NEWLINE + //
+                QvMessageBoxWarn(nullptr, QObject::tr("qxray Cannot Continue"),                                                           //
+                                 QObject::tr("You are running a lower version of qxray compared to the current config file.") + NEWLINE + //
                                      QObject::tr("Please check if there's an issue explaining about it.") + NEWLINE +                      //
                                      QObject::tr("Or submit a new issue if you think this is an error.") + NEWLINE + NEWLINE +             //
-                                     QObject::tr("Qv2ray will now exit."));
+                                     QObject::tr("qxray will now exit."));
                 return false;
             }
-            else if (configVersion < QV2RAY_CONFIG_VERSION)
+            else if (configVersion < qxray_CONFIG_VERSION)
             {
                 // That is the config file needs to be upgraded.
-                conf = Qv2ray::UpgradeSettingsVersion(configVersion, QV2RAY_CONFIG_VERSION, conf);
+                conf = qxray::UpgradeSettingsVersion(configVersion, qxray_CONFIG_VERSION, conf);
+                if (conf.isEmpty())
+                    return false;
             }
 
             // Let's save the config.
@@ -405,7 +407,7 @@ namespace Qv2ray::core::config
             // before saving or opening the UI.
             if (GlobalConfig.kernelConfig.coreType != CORE_XRAY && GlobalConfig.kernelConfig.coreType != CORE_V2RAY_V5)
                 GlobalConfig.kernelConfig.coreType = CORE_XRAY;
-#if defined(Q_OS_LINUX) && defined(QV2RAY_BUNDLED_CORES)
+#if defined(Q_OS_LINUX) && defined(qxray_BUNDLED_CORES)
             // A portable package can be launched from a different AppImage mount
             // each time. Rebase its saved bundled paths before persisting them.
             const auto applicationDir = QCoreApplication::applicationDirPath();
@@ -417,6 +419,6 @@ namespace Qv2ray::core::config
         }
     }
 
-} // namespace Qv2ray::core::config
+} // namespace qxray::core::config
 
-using namespace Qv2ray::core::config;
+using namespace qxray::core::config;

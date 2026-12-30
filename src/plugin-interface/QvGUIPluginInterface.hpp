@@ -2,7 +2,7 @@
 
 #include "QvPlugin/Gui/QvGUIPluginInterface.hpp"
 
-namespace Qv2rayPlugin
+namespace qxrayPlugin
 {
     template<typename T>
     inline bool GetProperty(const T *object, const char *name)
@@ -67,7 +67,7 @@ namespace Qv2rayPlugin
     };
 
     using QvPluginMainWindowWidget = Gui::PluginMainWindowWidget;
-} // namespace Qv2rayPlugin
+} // namespace qxrayPlugin
 
 #define PLUGIN_EDITOR_LOADING_SCOPE(SCOPE)                                                                                                         \
     {                                                                                                                                              \

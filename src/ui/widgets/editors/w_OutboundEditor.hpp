@@ -1,5 +1,5 @@
 #pragma once
-#include "base/Qv2rayBase.hpp"
+#include "base/qxrayBase.hpp"
 #include "components/plugins/QvPluginHost.hpp"
 #include "ui/common/QvMessageBus.hpp"
 #include "ui/widgets/widgets/StreamSettingsWidget.hpp"
@@ -49,5 +49,5 @@ class OutboundEditor
     //
     StreamSettingsWidget *streamSettingsWidget;
     //
-    QMap<QString, Qv2rayPlugin::Gui::PluginProtocolEditor *> pluginWidgets;
+    QMap<QString, qxrayPlugin::Gui::PluginProtocolEditor *> pluginWidgets;
 };

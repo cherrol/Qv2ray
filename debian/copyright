@@ -1,19 +1,19 @@
 Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
-Upstream-Name: QV2ray
-Upstream-Contact: https://github.com/cherrol/Qv2ray/issues
-Source: https://github.com/cherrol/Qv2ray
-Comment: Qv2ray is distributed under the GNU General Public License,
+Upstream-Name: qxray
+Upstream-Contact: https://github.com/cherrol/qxray/issues
+Source: https://github.com/cherrol/qxray
+Comment: qxray is distributed under the GNU General Public License,
  version 3 or later. Bundled third-party components under 3rdparty/ and
  the plugin interface under src/plugin-interface/ carry their own
  licenses; see the LICENSE/COPYING files in those directories and the
  CycloneDX SBOM (sbom.cdx.json) for details.
 
 Files: *
-Copyright: 2019-2026 Qv2ray Development Group
+Copyright: 2019-2026 qxray Development Group
 License: GPL-3.0-or-later
 
-Files: assets/qv2ray.metainfo.xml
-Copyright: 2019-2026 Qv2ray Development Group
+Files: assets/qxray.metainfo.xml
+Copyright: 2019-2026 qxray Development Group
 License: CC-BY-SA-3.0
 
 Files: debian/*

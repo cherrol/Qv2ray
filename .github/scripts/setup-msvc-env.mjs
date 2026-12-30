@@ -70,7 +70,7 @@ function findVcvarsAll() {
 }
 
 function captureDeveloperEnvironment(vcvarsAll, arch) {
-  const tempDir = mkdtempSync(join(tmpdir(), 'qv2ray-msvc-'));
+  const tempDir = mkdtempSync(join(tmpdir(), 'qxray-msvc-'));
   const script = join(tempDir, 'setup.cmd');
   try {
     writeFileSync(

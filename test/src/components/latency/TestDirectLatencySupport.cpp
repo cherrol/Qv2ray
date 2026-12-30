@@ -3,7 +3,7 @@
 #define CATCH_CONFIG_MAIN
 #include "catch.hpp"
 
-using Qv2ray::components::latency::IsDirectLatencyTestSupported;
+using qxray::components::latency::IsDirectLatencyTestSupported;
 
 TEST_CASE("Direct latency probes are disabled for Hysteria transports", "[LatencySupport]")
 {
@@ -25,7 +25,7 @@ TEST_CASE("Direct latency probes remain available for TCP-based transports", "[L
 
 TEST_CASE("Unsupported latency is distinct from an error and from no data", "[LatencySupport]")
 {
-    using namespace Qv2ray::base;
+    using namespace qxray::base;
     static_assert(LATENCY_TEST_VALUE_UNSUPPORTED != LATENCY_TEST_VALUE_ERROR, "Unsupported must not display as Error");
     static_assert(LATENCY_TEST_VALUE_UNSUPPORTED != LATENCY_TEST_VALUE_NODATA, "Unsupported must not display as untested");
     static_assert(LATENCY_TEST_VALUE_UNSUPPORTED != 0, "Unsupported must not display as a zero-millisecond result");

@@ -1,30 +1,30 @@
 # Core support
 
-The Qv2ray executable does not embed a proxy core, and an ordinary source build
+The qxray executable does not embed a proxy core, and an ordinary source build
 does not download or bundle one. **Xray-core is the default core**;
-V2Ray-core v5 (v2fly) is the only selectable alternative. Legacy V2Ray-core v4
-support has been removed from the source, settings migration, validation and
-packaging.
+V2Ray-core v5 (v2fly) remains an optional selectable core supplied by the user.
+Legacy V2Ray-core v4 support has been removed from the source, settings
+migration, validation and packaging.
 
 ## Bundled portable cores
 
 The Windows x64 portable archive and the Linux x64 portable packages
-(`.AppImage` / `.tar.zst`) are exceptions to the user-supplied rule. They are
+(`.AppImage` / `.tar.zst`) are exceptions to the user-supplied rule, but bundle
+only Xray-core. They are
 built by [`packaging/windows/package-portable.mjs`](../packaging/windows/package-portable.mjs)
 and [`packaging/linux/package-portable.mjs`](../packaging/linux/package-portable.mjs)
 from their pinned core manifests:
 
 | Platform | Implementation | Pinned release | Executable in the package |
 |---|---|---|---|
-| Windows x64 | Xray-core (default) | `v26.11.9` | `core/xray/xray.exe` |
-| Windows x64 | V2Ray-core v5 (v2fly) | `v5.53.0` | `core/v2ray-v5/v2ray.exe` |
-| Linux x64 | Xray-core (default) | `v26.11.9` | `usr/share/qv2ray/core/xray/xray` |
-| Linux x64 | V2Ray-core v5 (v2fly) | `v5.53.0` | `usr/share/qv2ray/core/v2ray-v5/v2ray` |
+| Windows x64 | Xray-core (default) | `v26.12.22` | `core/xray/xray.exe` |
+| Linux x64 | Xray-core (default) | `v26.12.22` | `usr/share/qxray/core/xray/xray` |
 
 Each directory also contains the matching `geoip.dat` and `geosite.dat`. The
 archives are checksum-verified during packaging, and the Windows `.7z` and NSIS
 installer both come from the same installed runtime tree. There is no
-`core/v2ray-v4` directory and no legacy v4 entry in `cores.json`. See
+`core/v2ray-v4` or `core/v2ray-v5` directory and no V2Ray entry in the package
+manifests; V2Ray-core v5 is not bundled. See
 [`packaging/windows/README.md`](../packaging/windows/README.md) for the selection
 steps and update procedure. The Linux AppImage and `.tar.zst` come from the same
 staged runtime tree as well; their core paths are relative to that tree. See
@@ -50,18 +50,18 @@ New configurations using the user-managed default location expect:
 <configdir>/vcore/geosite.dat
 ```
 
-`<configdir>` is Qv2ray's configuration directory (shown in the About page).
+`<configdir>` is qxray's configuration directory (shown in the About page).
 
-The Linux portable workflow compiles with `-DQV2RAY_BUNDLED_CORES=ON`. With that
+The Linux portable workflow compiles with `-Dqxray_BUNDLED_CORES=ON`. With that
 option, a **new** configuration defaults its core executable to
-`<appdir>/usr/share/qv2ray/core/xray/xray` and its core assets to
-`<appdir>/usr/share/qv2ray/core/xray/`, where `<appdir>` is the extracted tar
+`<appdir>/usr/share/qxray/core/xray/xray` and its core assets to
+`<appdir>/usr/share/qxray/core/xray/`, where `<appdir>` is the extracted tar
 directory or the AppImage mount. Existing configurations are not migrated in
 general. However, if a saved core or assets path points inside an AppImage's
 temporary mount (`.mount_*` or `appimage_extracted_*`), startup rebases that
 bundled path to the current AppImage mount and persists the update. Other saved
 paths, including user-selected cores and fixed tar.zst paths, are kept
-unchanged. The bundled v2fly executable can be selected
+unchanged. To use V2Ray-core v5 instead, download it separately and select it
 manually under **Preferences → Kernel Settings**.
 
 ## Installing Xray-core
@@ -74,12 +74,12 @@ manually under **Preferences → Kernel Settings**.
    `Xray-core (default)`, then press **Check Core Settings**.
 
 The release archive's binary name and the default executable name are both
-`xray`; the executable does not need to be renamed. Qv2ray sets both
+`xray`; the executable does not need to be renamed. qxray sets both
 `XRAY_LOCATION_ASSET` and `v2ray.location.asset` when it starts a core, so geo
 data next to the binary is found automatically.
 
 On Unix-like systems the extracted binary must be executable (`chmod +x xray`).
-Qv2ray refuses to launch a core without the owner execute bit, and macOS may
+qxray refuses to launch a core without the owner execute bit, and macOS may
 also require clearing the quarantine attribute for downloaded archives.
 
 ## Supported core implementations
@@ -90,8 +90,8 @@ also require clearing the quarantine attribute for downloaded archives.
 | V2Ray-core v5 (v2fly) | `version` | `run -c <config>` | `test -c <config>` |
 
 The v5 command line differs from the Xray dialect: v5 uses the
-`version`, `run` and `test` subcommands, so Qv2ray no longer relies on the old
-compile-time `QV2RAY_USE_V5_CORE` switch. The implementation is selected at
+`version`, `run` and `test` subcommands, so qxray no longer relies on the old
+compile-time `qxray_USE_V5_CORE` switch. The implementation is selected at
 runtime in **Preferences → Kernel Settings → Core Implementation**.
 
 To use v2fly's new core, install the v5 release from
@@ -99,12 +99,12 @@ To use v2fly's new core, install the v5 release from
 `<configdir>/vcore/v2ray` (or `v2ray.exe`), then select **V2Ray-core v5
 (v2fly)**. Keep `geoip.dat` and `geosite.dat` in the same directory.
 
-Qv2ray also validates that the version output identifies the selected
+qxray also validates that the version output identifies the selected
 implementation. If the selected implementation and executable do not match,
 **Check Core Settings** and connection startup report the mismatch instead of
 launching the core with incompatible arguments.
 
-Version probing is dialect-safe: Qv2ray probes `--version` first for Xray and
+Version probing is dialect-safe: qxray probes `--version` first for Xray and
 only queries the v5 `version` subcommand when `--version` is rejected. This
 still distinguishes Xray from v2fly v5. Legacy v4 binaries are rejected with a
 clear version-mismatch error and are never launched with a v5 command line.
@@ -112,11 +112,11 @@ The version banner of a custom or forked core must still contain `Xray` or
 `V2Ray` to pass validation.
 
 For builds that ship an executable whose filename does not contain `xray` or
-`v2ray`, packagers can set `-DQV2RAY_DEFAULT_CORE_TYPE=xray` or `v2ray-v5`
-together with `QV2RAY_DEFAULT_VCORE_PATH`. The default `auto`
+`v2ray`, packagers can set `-Dqxray_DEFAULT_CORE_TYPE=xray` or `v2ray-v5`
+together with `qxray_DEFAULT_VCORE_PATH`. The default `auto`
 infers the implementation from the default executable name.
 
-## Upgrading from an older Qv2ray configuration
+## Upgrading from an older qxray configuration
 
 Configuration format version 14 is migrated to version 15 on startup. Existing
 kernel paths are preserved:
@@ -136,13 +136,13 @@ To use Xray-core on an existing installation, install the Xray binary and select
 **Core Implementation → Xray-core (default)** and the new executable path in
 **Preferences → Kernel Settings**.
 
-Configurations saved by this version use format version 15. Older Qv2ray builds
+Configurations saved by this version use format version 15. Older qxray builds
 refuse to load a newer configuration format, so downgrading requires restoring
 a backed-up configuration or resetting it.
 
 ## Configuration notes
 
-Xray-core shares the V2Ray configuration format for the features Qv2ray
+Xray-core shares the V2Ray configuration format for the features qxray
 generates (inbounds, routing, DNS, stats/API, TLS and VMess/VLESS outbounds).
 Modern Xray releases have removed legacy XTLS transports and flows:
 
@@ -159,11 +159,11 @@ Modern Xray releases have removed legacy XTLS transports and flows:
   unless TLS/REALITY (or VLESS encryption) is configured. Loopback and private
   addresses are still allowed; use TLS for public VLESS servers.
 - REALITY-specific settings are not exposed by the classic profile editors.
-  Editing a REALITY profile through those editors can drop fields that Qv2ray
+  Editing a REALITY profile through those editors can drop fields that qxray
   does not model; keep such profiles in a JSON editor or preserve them until a
   dedicated REALITY editor is available.
 
-v2fly V2Ray-core v5 accepts the configuration Qv2ray generates, including
+v2fly V2Ray-core v5 accepts the configuration qxray generates, including
 legacy `security=xtls` streams and the older XTLS flows; it does not require the
 Xray-specific normalization. v5 deprecates the root `fakedns` object, but
-Qv2ray emits a complete non-empty object, which v5 accepts.
+qxray emits a complete non-empty object, which v5 accepts.

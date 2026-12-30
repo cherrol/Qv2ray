@@ -1,9 +1,9 @@
 #include "dokodemo-door.hpp"
 
-DokodemoDoorInboundEditor::DokodemoDoorInboundEditor(QWidget *parent) : Qv2rayPlugin::QvPluginEditor(parent)
+DokodemoDoorInboundEditor::DokodemoDoorInboundEditor(QWidget *parent) : qxrayPlugin::QvPluginEditor(parent)
 {
     setupUi(this);
-    setProperty("QV2RAY_INTERNAL_HAS_STREAMSETTINGS", true);
+    setProperty("qxray_INTERNAL_HAS_STREAMSETTINGS", true);
 }
 
 void DokodemoDoorInboundEditor::changeEvent(QEvent *e)

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-// Build the Windows x64 portable Qv2ray package together with every proxy
-// core implementation supported by Qv2ray. Core archives are downloaded from
+// Build the Windows x64 portable qxray package together with every proxy
+// core implementation supported by qxray. Core archives are downloaded from
 // their official GitHub releases and checked against the pins in cores.json.
 
 import { createHash } from "node:crypto";
@@ -69,7 +69,7 @@ function parseArgs(argv) {
 
 function findSevenZip() {
   const candidates = [
-    process.env.QV2RAY_SEVENZIP,
+    process.env.qxray_SEVENZIP,
     "C:/Program Files/7-Zip/7z.exe",
     "C:/Program Files (x86)/7-Zip/7z.exe",
     "D:/app/7zip/7z.exe",
@@ -82,7 +82,7 @@ function findSevenZip() {
       if (!probe.error && probe.status === 0) return candidate;
     }
   }
-  throw new Error("7-Zip was not found. Set QV2RAY_SEVENZIP to the full path of 7z.exe.");
+  throw new Error("7-Zip was not found. Set qxray_SEVENZIP to the full path of 7z.exe.");
 }
 
 function runSevenZip(sevenZip, args, options = {}) {
@@ -111,7 +111,7 @@ async function ensureCoreArchive(core, cacheDir) {
       console.log(`[download] ${core.name} ${core.version} (attempt ${attempt}/3)`);
       const response = await fetch(core.url, {
         redirect: "follow",
-        headers: { "User-Agent": "Qv2ray-Windows-Portable-Packager" },
+        headers: { "User-Agent": "qxray-Windows-Portable-Packager" },
       });
       if (!response.ok) throw new Error(`HTTP ${response.status} ${response.statusText}`);
       writeFileSync(temporary, Buffer.from(await response.arrayBuffer()));
@@ -139,7 +139,7 @@ function copyDeploymentRuntime(deployment, stage) {
     cpSync(path.join(deployment, entry), path.join(stage, entry), { recursive: true, preserveTimestamps: true });
     count++;
   }
-  for (const required of ["qv2ray.exe"]) {
+  for (const required of ["qxray.exe"]) {
     if (!existsSync(path.join(stage, required))) throw new Error(`Deployment is missing ${required}: ${deployment}`);
   }
   return count;
@@ -147,15 +147,16 @@ function copyDeploymentRuntime(deployment, stage) {
 
 async function main() {
   const options = parseArgs(process.argv.slice(2));
-  if (!existsSync(path.join(options.deployment, "qv2ray.exe")))
-    throw new Error(`Qv2ray has not been built or deployed at ${options.deployment}`);
+  if (!existsSync(path.join(options.deployment, "qxray.exe")))
+    throw new Error(`qxray has not been built or deployed at ${options.deployment}`);
   const sevenZip = findSevenZip();
 
-  const packageName = `Qv2ray-${options.version}-Windows-x64`;
+  const packageName = `qxray-${options.version}-Windows-x64`;
+  const archiveName = `${packageName}-Portable`;
   const stage = path.join(options.stage, packageName);
   rmSync(stage, { recursive: true, force: true });
   mkdirSync(stage, { recursive: true });
-  console.log(`[stage] Copying Qv2ray runtime (without local config) to ${stage}`);
+  console.log(`[stage] Copying qxray runtime (without local config) to ${stage}`);
   const copiedEntries = copyDeploymentRuntime(options.deployment, stage);
 
   for (const core of manifest.cores) {
@@ -182,8 +183,8 @@ async function main() {
   console.log(`[deploy] Updated bundled cores in ${deployedCoreDir}`);
 
   mkdirSync(options.output, { recursive: true });
-  const archivePath = path.join(options.output, `${packageName}.7z`);
-  const partialPath = path.join(options.output, `${packageName}.building.7z`);
+  const archivePath = path.join(options.output, `${archiveName}.7z`);
+  const partialPath = path.join(options.output, `${archiveName}.building.7z`);
   rmSync(partialPath, { force: true });
   console.log(`[archive] Creating ${archivePath}`);
   runSevenZip(sevenZip, ["a", "-t7z", "-mx=7", "-bd", "-bso0", "-bsp0", partialPath, "."], { cwd: stage });
@@ -191,7 +192,7 @@ async function main() {
   const archiveHash = sha256File(archivePath);
   writeFileSync(`${archivePath}.sha256`, `${archiveHash}  ${path.basename(archivePath)}\n`);
 
-  console.log(`\nPackaged ${packageName}`);
+  console.log(`\nPackaged ${archiveName}`);
   console.log(`  Runtime entries copied: ${copiedEntries}`);
   for (const core of manifest.cores) {
     console.log(`  ${core.name} ${core.version}: ${core.destination}/${core.executable}`);

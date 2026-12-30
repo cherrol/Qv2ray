@@ -112,12 +112,16 @@ void GroupManager::onRCMExportConnectionTriggered()
             // Apply export filter
             exportConnectionFilter(root);
             //
-            if (filePath.endsWith(".json"))
+            if (!filePath.endsWith(".json", Qt::CaseInsensitive))
             {
                 filePath += ".json";
             }
             //
-            StringToFile(JsonToString(root), filePath);
+            if (!StringToFile(JsonToString(root), filePath))
+            {
+                QvMessageBoxWarn(this, tr("Export Connection(s)"), tr("Failed to write the exported connection file."));
+                return;
+            }
             QDesktopServices::openUrl(QUrl::fromLocalFile(QFileInfo(filePath).absoluteDir().absolutePath()));
             break;
         }
@@ -135,7 +139,11 @@ void GroupManager::onRCMExportConnectionTriggered()
                 exportConnectionFilter(root);
                 //
                 const auto fileName = RemoveInvalidFileName(GetDisplayName(id)) + ".json";
-                StringToFile(JsonToString(root), path + "/" + fileName);
+                if (!StringToFile(JsonToString(root), path + "/" + fileName))
+                {
+                    QvMessageBoxWarn(this, tr("Export Connection(s)"), tr("Failed to write the exported connection file."));
+                    return;
+                }
             }
             QDesktopServices::openUrl(QUrl::fromLocalFile(path));
             break;
@@ -260,8 +268,8 @@ void GroupManager::onRCMActionTriggered_Move()
 
 void GroupManager::updateColorScheme()
 {
-    addGroupButton->setIcon(QIcon(QV2RAY_COLORSCHEME_FILE("add")));
-    removeGroupButton->setIcon(QIcon(QV2RAY_COLORSCHEME_FILE("ashbin")));
+    addGroupButton->setIcon(QIcon(qxray_COLORSCHEME_FILE("add")));
+    removeGroupButton->setIcon(QIcon(qxray_COLORSCHEME_FILE("ashbin")));
 }
 
 QvMessageBusSlotImpl(GroupManager)
@@ -319,13 +327,22 @@ void GroupManager::on_updateButton_clicked()
 
 void GroupManager::on_removeGroupButton_clicked()
 {
+    if (currentGroupId == DefaultGroupId)
+    {
+        QvMessageBoxWarn(this, tr("Remove a Group"), tr("The default group cannot be removed."));
+        return;
+    }
     if (QvMessageBoxAsk(this, tr("Remove a Group"), tr("All connections will be moved to default group, do you want to continue?")) == Yes)
     {
-        ConnectionManager->DeleteGroup(currentGroupId);
+        const auto error = ConnectionManager->DeleteGroup(currentGroupId);
+        if (error)
+        {
+            QvMessageBoxWarn(this, tr("Remove a Group"), *error);
+            return;
+        }
         auto item = groupList->currentItem();
         int index = groupList->row(item);
-        groupList->removeItemWidget(item);
-        delete item;
+        delete groupList->takeItem(index);
         if (groupList->count() > 0)
         {
             index = std::max(index, 0);
@@ -510,9 +527,10 @@ void GroupManager::exportConnectionFilter(CONFIGROOT &root)
     for (auto iter = inbounds.begin(); iter != inbounds.end();)
     {
         auto obj = iter->toObject();
-        if (obj["tag"] == API_TAG_INBOUND)
+        if (obj["tag"].toString() == API_TAG_INBOUND)
             iter = inbounds.erase(iter);
-        iter++;
+        else
+            ++iter;
     }
     root["inbounds"] = inbounds;
 }

@@ -1,13 +1,16 @@
 #pragma once
-#include "base/Qv2rayBase.hpp"
+#include "base/qxrayBase.hpp"
 #include "v2ray_api.grpc.pb.h"
 
 #include <grpc++/grpc++.h>
 
-// Check 10 times before telling user that API has failed.
-constexpr auto QV2RAY_API_CALL_FAILEDCHECK_THRESHOLD = 30;
+#include <condition_variable>
+#include <mutex>
 
-namespace Qv2ray::core::kernel
+// Check 10 times before telling user that API has failed.
+constexpr auto qxray_API_CALL_FAILEDCHECK_THRESHOLD = 30;
+
+namespace qxray::core::kernel
 {
     struct APIConfigObject
     {
@@ -36,15 +39,24 @@ namespace Qv2ray::core::kernel
         void process();
 
       private:
-        qint64 CallStatsAPIByName(const QString &name);
+        qint64 CallStatsAPIByName(::v2ray::core::app::stats::command::StatsService::Stub *stub, const QString &name);
         QvAPITagProtocolConfig tagProtocolConfig;
-        QThread *workThread;
+        QThread *workThread = nullptr;
         //
+        // Shared between the owner thread (StartAPI / StopAPI / destructor)
+        // and the API worker thread. Always access under stateMutex.
+        mutable std::mutex stateMutex;
+        std::condition_variable stateCondition;
         bool started = false;
         bool running = false;
-        std::shared_ptr<::grpc::Channel> grpc_channel;
-        std::unique_ptr<::v2ray::core::app::stats::command::StatsService::Stub> stats_service_stub;
+        quint64 sessionGeneration = 0;
+        QString statsAddress;
+        // Points at the ClientContext of the RPC currently in flight. It is
+        // only valid while the worker holds the lock while clearing it, which
+        // lets StopAPI cancel a blocked call without holding the lock across
+        // the RPC itself.
+        ::grpc::ClientContext *activeContext = nullptr;
     };
-} // namespace Qv2ray::core::kernel
+} // namespace qxray::core::kernel
 
-using namespace Qv2ray::core::kernel;
+using namespace qxray::core::kernel;

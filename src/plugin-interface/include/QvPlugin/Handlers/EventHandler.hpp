@@ -4,7 +4,7 @@
 
 #include <QMap>
 
-namespace Qv2rayPlugin::Event
+namespace qxrayPlugin::Event
 {
     struct ConnectionStats
     {
@@ -77,4 +77,4 @@ namespace Qv2rayPlugin::Event
     class IEventHandler : public _details::Qp<Connectivity::EventObject, ConnectionEntry::EventObject, ConnectionStats::EventObject>
     {
     };
-} // namespace Qv2rayPlugin::Event
+} // namespace qxrayPlugin::Event

@@ -1,14 +1,14 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.5",
-  "serialNumber": "urn:uuid:06fba5d2-fd67-595b-8b54-64a232b3dacd",
+  "serialNumber": "urn:uuid:7fd60a4e-724f-57bd-8106-b61c2bfeaaa0",
   "version": 1,
   "metadata": {
     "component": {
       "type": "application",
-      "name": "Qv2ray",
-      "version": "3.0.0",
-      "purl": "pkg:github/Qv2ray/Qv2ray@7d08d73acbd5cebe4a445a0fc066969799851511",
+      "name": "qxray",
+      "version": "3.0.3",
+      "purl": "pkg:github/qxray/qxray@0762ce42ef413f1028e513511dd1ed94345d6830",
       "licenses": [
         {
           "license": {
@@ -19,18 +19,18 @@
     },
     "tools": [
       {
-        "vendor": "Qv2ray",
+        "vendor": "qxray",
         "name": "dependency_audit.py",
         "version": "1"
       }
     ],
     "properties": [
       {
-        "name": "qv2ray:git-commit",
-        "value": "7d08d73acbd5cebe4a445a0fc066969799851511"
+        "name": "qxray:git-commit",
+        "value": "0762ce42ef413f1028e513511dd1ed94345d6830"
       },
       {
-        "name": "qv2ray:sbom-generated-by",
+        "name": "qxray:sbom-generated-by",
         "value": "tools/security/dependency_audit.py"
       }
     ]
@@ -38,58 +38,29 @@
   "components": [
     {
       "type": "application",
-      "name": "V2Ray-core v5 (v2fly)",
-      "version": "v5.53.0",
-      "bom-ref": "windows-portable-core:v2ray-v5",
-      "purl": "pkg:generic/v2ray-v5@v5.53.0",
-      "properties": [
-        {
-          "name": "qv2ray:scope",
-          "value": "windows-portable-bundled-core"
-        },
-        {
-          "name": "qv2ray:source-url",
-          "value": "https://github.com/v2fly/v2ray-core/releases/download/v5.53.0/v2ray-windows-64.zip"
-        },
-        {
-          "name": "qv2ray:sha256",
-          "value": "46ee170d031ea3be79cc583e61e6335a612e4c87925deed2a7179b0a5fb79f60"
-        },
-        {
-          "name": "qv2ray:install-path",
-          "value": "core/v2ray-v5/v2ray.exe"
-        },
-        {
-          "name": "qv2ray:assets",
-          "value": "geoip.dat, geosite.dat"
-        }
-      ]
-    },
-    {
-      "type": "application",
       "name": "Xray-core",
-      "version": "v26.11.9",
+      "version": "v26.12.22",
       "bom-ref": "windows-portable-core:xray",
-      "purl": "pkg:generic/xray@v26.11.9",
+      "purl": "pkg:generic/xray@v26.12.22",
       "properties": [
         {
-          "name": "qv2ray:scope",
+          "name": "qxray:scope",
           "value": "windows-portable-bundled-core"
         },
         {
-          "name": "qv2ray:source-url",
-          "value": "https://github.com/XTLS/Xray-core/releases/download/v26.11.9/Xray-windows-64.zip"
+          "name": "qxray:source-url",
+          "value": "https://github.com/XTLS/Xray-core/releases/download/v26.12.22/Xray-windows-64.zip"
         },
         {
-          "name": "qv2ray:sha256",
-          "value": "1262522266337b824f07beb8e1375786b437683b3890105469088f8e17e0a69d"
+          "name": "qxray:sha256",
+          "value": "911102b2e68f91e38c44a54081657c25c586a1f4119a809b68e24c2e382a369d"
         },
         {
-          "name": "qv2ray:install-path",
+          "name": "qxray:install-path",
           "value": "core/xray/xray.exe"
         },
         {
-          "name": "qv2ray:assets",
+          "name": "qxray:assets",
           "value": "geoip.dat, geosite.dat"
         }
       ]
@@ -101,7 +72,7 @@
       "purl": "pkg:generic/qt@6.8.2",
       "properties": [
         {
-          "name": "qv2ray:scope",
+          "name": "qxray:scope",
           "value": "ci-toolchain"
         }
       ]
@@ -113,7 +84,7 @@
       "purl": "pkg:generic/qt@6.12.1",
       "properties": [
         {
-          "name": "qv2ray:scope",
+          "name": "qxray:scope",
           "value": "ci-toolchain"
         }
       ]
@@ -123,7 +94,7 @@
       "name": "QJsonStruct",
       "version": "d9970466ae6b51f623f74c54e9480300754763a8",
       "bom-ref": "vendored:3rdparty/QJsonStruct",
-      "purl": "pkg:github/Qv2ray/QJsonStruct@d9970466ae6b51f623f74c54e9480300754763a8",
+      "purl": "pkg:github/qxray/QJsonStruct@d9970466ae6b51f623f74c54e9480300754763a8",
       "licenses": [
         {
           "license": {
@@ -133,19 +104,19 @@
       ],
       "properties": [
         {
-          "name": "qv2ray:source-path",
+          "name": "qxray:source-path",
           "value": "3rdparty/QJsonStruct"
         },
         {
-          "name": "qv2ray:source-url",
-          "value": "https://github.com/Qv2ray/QJsonStruct"
+          "name": "qxray:source-url",
+          "value": "https://github.com/qxray/QJsonStruct"
         },
         {
-          "name": "qv2ray:upstream-commit",
+          "name": "qxray:upstream-commit",
           "value": "d9970466ae6b51f623f74c54e9480300754763a8"
         },
         {
-          "name": "qv2ray:scope",
+          "name": "qxray:scope",
           "value": "vendored-source"
         }
       ]
@@ -157,22 +128,22 @@
       "bom-ref": "submodule:3rdparty/QNodeEditor",
       "properties": [
         {
-          "name": "qv2ray:submodule-path",
+          "name": "qxray:submodule-path",
           "value": "3rdparty/QNodeEditor"
         },
         {
-          "name": "qv2ray:submodule-url",
-          "value": "https://github.com/Qv2ray/QNodeEditor"
+          "name": "qxray:submodule-url",
+          "value": "https://github.com/qxray/QNodeEditor"
         }
       ],
-      "purl": "pkg:github/Qv2ray/QNodeEditor@808a7cf0359771a474db17a82cbf631746d8735d"
+      "purl": "pkg:github/qxray/QNodeEditor@808a7cf0359771a474db17a82cbf631746d8735d"
     },
     {
       "type": "library",
       "name": "QvPlugin-Interface",
       "version": "f576dcd75331da77142f4c56e73ddd9ef5e2e7f1",
       "bom-ref": "vendored:src/plugin-interface",
-      "purl": "pkg:github/Qv2ray/QvPlugin-Interface@f576dcd75331da77142f4c56e73ddd9ef5e2e7f1",
+      "purl": "pkg:github/qxray/QvPlugin-Interface@f576dcd75331da77142f4c56e73ddd9ef5e2e7f1",
       "licenses": [
         {
           "license": {
@@ -182,19 +153,19 @@
       ],
       "properties": [
         {
-          "name": "qv2ray:source-path",
+          "name": "qxray:source-path",
           "value": "src/plugin-interface"
         },
         {
-          "name": "qv2ray:source-url",
-          "value": "https://github.com/Qv2ray/QvPlugin-Interface"
+          "name": "qxray:source-url",
+          "value": "https://github.com/qxray/QvPlugin-Interface"
         },
         {
-          "name": "qv2ray:upstream-commit",
+          "name": "qxray:upstream-commit",
           "value": "f576dcd75331da77142f4c56e73ddd9ef5e2e7f1"
         },
         {
-          "name": "qv2ray:scope",
+          "name": "qxray:scope",
           "value": "vendored-source"
         }
       ]
@@ -214,19 +185,19 @@
       ],
       "properties": [
         {
-          "name": "qv2ray:source-path",
+          "name": "qxray:source-path",
           "value": "3rdparty/SingleApplication"
         },
         {
-          "name": "qv2ray:source-url",
+          "name": "qxray:source-url",
           "value": "https://github.com/itay-grudev/SingleApplication"
         },
         {
-          "name": "qv2ray:upstream-commit",
+          "name": "qxray:upstream-commit",
           "value": "a218603d76a55dddb65b84f2b49ecaa8efc074ea"
         },
         {
-          "name": "qv2ray:scope",
+          "name": "qxray:scope",
           "value": "vendored-source"
         }
       ]
@@ -246,15 +217,15 @@
       ],
       "properties": [
         {
-          "name": "qv2ray:ecosystem",
+          "name": "qxray:ecosystem",
           "value": "vcpkg"
         },
         {
-          "name": "qv2ray:triplet",
+          "name": "qxray:triplet",
           "value": "x64-windows"
         },
         {
-          "name": "qv2ray:scope",
+          "name": "qxray:scope",
           "value": "windows-runtime"
         }
       ]
@@ -274,15 +245,15 @@
       ],
       "properties": [
         {
-          "name": "qv2ray:ecosystem",
+          "name": "qxray:ecosystem",
           "value": "vcpkg"
         },
         {
-          "name": "qv2ray:triplet",
+          "name": "qxray:triplet",
           "value": "x64-windows"
         },
         {
-          "name": "qv2ray:scope",
+          "name": "qxray:scope",
           "value": "windows-runtime"
         }
       ]
@@ -294,11 +265,11 @@
       "purl": "pkg:deb/ubuntu/cmake@3.22.1-1ubuntu1.22.04.2",
       "properties": [
         {
-          "name": "qv2ray:ecosystem",
+          "name": "qxray:ecosystem",
           "value": "Ubuntu:22.04"
         },
         {
-          "name": "qv2ray:scope",
+          "name": "qxray:scope",
           "value": "historical-build-verification"
         }
       ]
@@ -318,15 +289,15 @@
       ],
       "properties": [
         {
-          "name": "qv2ray:ecosystem",
+          "name": "qxray:ecosystem",
           "value": "vcpkg"
         },
         {
-          "name": "qv2ray:triplet",
+          "name": "qxray:triplet",
           "value": "x64-windows"
         },
         {
-          "name": "qv2ray:scope",
+          "name": "qxray:scope",
           "value": "windows-runtime"
         }
       ]
@@ -338,11 +309,11 @@
       "purl": "pkg:deb/ubuntu/g++@4%3A11.2.0-1ubuntu1",
       "properties": [
         {
-          "name": "qv2ray:ecosystem",
+          "name": "qxray:ecosystem",
           "value": "Ubuntu:22.04"
         },
         {
-          "name": "qv2ray:scope",
+          "name": "qxray:scope",
           "value": "historical-build-verification"
         }
       ]
@@ -354,11 +325,11 @@
       "purl": "pkg:deb/ubuntu/gcc@4%3A11.2.0-1ubuntu1",
       "properties": [
         {
-          "name": "qv2ray:ecosystem",
+          "name": "qxray:ecosystem",
           "value": "Ubuntu:22.04"
         },
         {
-          "name": "qv2ray:scope",
+          "name": "qxray:scope",
           "value": "historical-build-verification"
         }
       ]
@@ -370,11 +341,11 @@
       "purl": "pkg:deb/ubuntu/git@1%3A2.34.1-1ubuntu1.20",
       "properties": [
         {
-          "name": "qv2ray:ecosystem",
+          "name": "qxray:ecosystem",
           "value": "Ubuntu:22.04"
         },
         {
-          "name": "qv2ray:scope",
+          "name": "qxray:scope",
           "value": "historical-build-verification"
         }
       ]
@@ -394,15 +365,15 @@
       ],
       "properties": [
         {
-          "name": "qv2ray:ecosystem",
+          "name": "qxray:ecosystem",
           "value": "vcpkg"
         },
         {
-          "name": "qv2ray:triplet",
+          "name": "qxray:triplet",
           "value": "x64-windows"
         },
         {
-          "name": "qv2ray:scope",
+          "name": "qxray:scope",
           "value": "windows-runtime"
         }
       ]
@@ -414,11 +385,11 @@
       "purl": "pkg:deb/ubuntu/libcurl4-openssl-dev@7.81.0-1ubuntu1.30",
       "properties": [
         {
-          "name": "qv2ray:ecosystem",
+          "name": "qxray:ecosystem",
           "value": "Ubuntu:22.04"
         },
         {
-          "name": "qv2ray:scope",
+          "name": "qxray:scope",
           "value": "historical-build-verification"
         }
       ]
@@ -430,11 +401,11 @@
       "purl": "pkg:deb/ubuntu/libgrpc++-dev@1.30.2-3build6",
       "properties": [
         {
-          "name": "qv2ray:ecosystem",
+          "name": "qxray:ecosystem",
           "value": "Ubuntu:22.04"
         },
         {
-          "name": "qv2ray:scope",
+          "name": "qxray:scope",
           "value": "historical-build-verification"
         }
       ]
@@ -446,11 +417,11 @@
       "purl": "pkg:deb/ubuntu/libprotobuf-dev@3.12.4-1ubuntu7.22.04.6",
       "properties": [
         {
-          "name": "qv2ray:ecosystem",
+          "name": "qxray:ecosystem",
           "value": "Ubuntu:22.04"
         },
         {
-          "name": "qv2ray:scope",
+          "name": "qxray:scope",
           "value": "historical-build-verification"
         }
       ]
@@ -470,19 +441,19 @@
       ],
       "properties": [
         {
-          "name": "qv2ray:source-path",
+          "name": "qxray:source-path",
           "value": "3rdparty/qt-qrcode/lib/libqrencode"
         },
         {
-          "name": "qv2ray:source-url",
+          "name": "qxray:source-url",
           "value": "https://github.com/fukuchi/libqrencode"
         },
         {
-          "name": "qv2ray:upstream-commit",
+          "name": "qxray:upstream-commit",
           "value": "715e29fd4cd71b6e452ae0f4e36d917b43122ce8"
         },
         {
-          "name": "qv2ray:scope",
+          "name": "qxray:scope",
           "value": "vendored-source"
         }
       ]
@@ -494,11 +465,11 @@
       "purl": "pkg:deb/ubuntu/libqrencode-dev@4.1.1-1",
       "properties": [
         {
-          "name": "qv2ray:ecosystem",
+          "name": "qxray:ecosystem",
           "value": "Ubuntu:22.04"
         },
         {
-          "name": "qv2ray:scope",
+          "name": "qxray:scope",
           "value": "historical-build-verification"
         }
       ]
@@ -510,11 +481,11 @@
       "purl": "pkg:deb/ubuntu/libqt5svg5-dev@5.15.3-1",
       "properties": [
         {
-          "name": "qv2ray:ecosystem",
+          "name": "qxray:ecosystem",
           "value": "Ubuntu:22.04"
         },
         {
-          "name": "qv2ray:scope",
+          "name": "qxray:scope",
           "value": "historical-build-verification"
         }
       ]
@@ -534,19 +505,19 @@
       ],
       "properties": [
         {
-          "name": "qv2ray:source-path",
+          "name": "qxray:source-path",
           "value": "3rdparty/libsemver"
         },
         {
-          "name": "qv2ray:source-url",
+          "name": "qxray:source-url",
           "value": "https://github.com/emcrisostomo/semver-utils"
         },
         {
-          "name": "qv2ray:upstream-commit",
+          "name": "qxray:upstream-commit",
           "value": "6ee489282f82789867d9e6a20f1ff494264c7d54"
         },
         {
-          "name": "qv2ray:scope",
+          "name": "qxray:scope",
           "value": "vendored-source"
         }
       ]
@@ -558,11 +529,11 @@
       "purl": "pkg:deb/ubuntu/libssl-dev@3.0.2-0ubuntu1.31",
       "properties": [
         {
-          "name": "qv2ray:ecosystem",
+          "name": "qxray:ecosystem",
           "value": "Ubuntu:22.04"
         },
         {
-          "name": "qv2ray:scope",
+          "name": "qxray:scope",
           "value": "historical-build-verification"
         }
       ]
@@ -574,11 +545,11 @@
       "bom-ref": "submodule:3rdparty/libuv",
       "properties": [
         {
-          "name": "qv2ray:submodule-path",
+          "name": "qxray:submodule-path",
           "value": "3rdparty/libuv"
         },
         {
-          "name": "qv2ray:submodule-url",
+          "name": "qxray:submodule-url",
           "value": "https://github.com/libuv/libuv"
         }
       ],
@@ -591,11 +562,11 @@
       "purl": "pkg:deb/ubuntu/libuv1-dev@1.43.0-1ubuntu0.1",
       "properties": [
         {
-          "name": "qv2ray:ecosystem",
+          "name": "qxray:ecosystem",
           "value": "Ubuntu:22.04"
         },
         {
-          "name": "qv2ray:scope",
+          "name": "qxray:scope",
           "value": "historical-build-verification"
         }
       ]
@@ -607,11 +578,11 @@
       "purl": "pkg:deb/ubuntu/libxkbcommon-dev@1.4.0-1",
       "properties": [
         {
-          "name": "qv2ray:ecosystem",
+          "name": "qxray:ecosystem",
           "value": "Ubuntu:22.04"
         },
         {
-          "name": "qv2ray:scope",
+          "name": "qxray:scope",
           "value": "historical-build-verification"
         }
       ]
@@ -623,11 +594,11 @@
       "purl": "pkg:deb/ubuntu/ninja-build@1.10.1-1",
       "properties": [
         {
-          "name": "qv2ray:ecosystem",
+          "name": "qxray:ecosystem",
           "value": "Ubuntu:22.04"
         },
         {
-          "name": "qv2ray:scope",
+          "name": "qxray:scope",
           "value": "historical-build-verification"
         }
       ]
@@ -647,15 +618,15 @@
       ],
       "properties": [
         {
-          "name": "qv2ray:ecosystem",
+          "name": "qxray:ecosystem",
           "value": "vcpkg"
         },
         {
-          "name": "qv2ray:triplet",
+          "name": "qxray:triplet",
           "value": "x64-windows"
         },
         {
-          "name": "qv2ray:scope",
+          "name": "qxray:scope",
           "value": "windows-runtime"
         }
       ]
@@ -667,11 +638,11 @@
       "purl": "pkg:deb/ubuntu/pkg-config@0.29.2-1ubuntu3",
       "properties": [
         {
-          "name": "qv2ray:ecosystem",
+          "name": "qxray:ecosystem",
           "value": "Ubuntu:22.04"
         },
         {
-          "name": "qv2ray:scope",
+          "name": "qxray:scope",
           "value": "historical-build-verification"
         }
       ]
@@ -691,15 +662,15 @@
       ],
       "properties": [
         {
-          "name": "qv2ray:ecosystem",
+          "name": "qxray:ecosystem",
           "value": "vcpkg"
         },
         {
-          "name": "qv2ray:triplet",
+          "name": "qxray:triplet",
           "value": "x64-windows"
         },
         {
-          "name": "qv2ray:scope",
+          "name": "qxray:scope",
           "value": "windows-runtime"
         }
       ]
@@ -711,11 +682,11 @@
       "purl": "pkg:deb/ubuntu/protobuf-compiler@3.12.4-1ubuntu7.22.04.6",
       "properties": [
         {
-          "name": "qv2ray:ecosystem",
+          "name": "qxray:ecosystem",
           "value": "Ubuntu:22.04"
         },
         {
-          "name": "qv2ray:scope",
+          "name": "qxray:scope",
           "value": "historical-build-verification"
         }
       ]
@@ -727,15 +698,15 @@
       "bom-ref": "submodule:3rdparty/puresource",
       "properties": [
         {
-          "name": "qv2ray:submodule-path",
+          "name": "qxray:submodule-path",
           "value": "3rdparty/puresource"
         },
         {
-          "name": "qv2ray:submodule-url",
-          "value": "https://github.com/Qv2ray/PureSource"
+          "name": "qxray:submodule-url",
+          "value": "https://github.com/qxray/PureSource"
         }
       ],
-      "purl": "pkg:github/Qv2ray/PureSource@a4872c1fb429ed70eb183c3846bcf791bda75459"
+      "purl": "pkg:github/qxray/PureSource@a4872c1fb429ed70eb183c3846bcf791bda75459"
     },
     {
       "type": "library",
@@ -752,19 +723,19 @@
       ],
       "properties": [
         {
-          "name": "qv2ray:source-path",
+          "name": "qxray:source-path",
           "value": "3rdparty/qt-qrcode"
         },
         {
-          "name": "qv2ray:source-url",
+          "name": "qxray:source-url",
           "value": "https://github.com/danielsanfr/qt-qrcode"
         },
         {
-          "name": "qv2ray:upstream-commit",
+          "name": "qxray:upstream-commit",
           "value": "2d57d9c6e2341689d10f9360a16a08831a4a820b"
         },
         {
-          "name": "qv2ray:scope",
+          "name": "qxray:scope",
           "value": "vendored-source"
         }
       ]
@@ -776,11 +747,11 @@
       "purl": "pkg:deb/ubuntu/qtbase5-dev@5.15.3%2Bdfsg-2ubuntu0.2",
       "properties": [
         {
-          "name": "qv2ray:ecosystem",
+          "name": "qxray:ecosystem",
           "value": "Ubuntu:22.04"
         },
         {
-          "name": "qv2ray:scope",
+          "name": "qxray:scope",
           "value": "historical-build-verification"
         }
       ]
@@ -800,15 +771,15 @@
       ],
       "properties": [
         {
-          "name": "qv2ray:ecosystem",
+          "name": "qxray:ecosystem",
           "value": "vcpkg"
         },
         {
-          "name": "qv2ray:triplet",
+          "name": "qxray:triplet",
           "value": "x64-windows"
         },
         {
-          "name": "qv2ray:scope",
+          "name": "qxray:scope",
           "value": "windows-runtime"
         }
       ]
@@ -828,15 +799,15 @@
       ],
       "properties": [
         {
-          "name": "qv2ray:ecosystem",
+          "name": "qxray:ecosystem",
           "value": "vcpkg"
         },
         {
-          "name": "qv2ray:triplet",
+          "name": "qxray:triplet",
           "value": "x64-windows"
         },
         {
-          "name": "qv2ray:scope",
+          "name": "qxray:scope",
           "value": "windows-runtime"
         }
       ]
@@ -848,11 +819,11 @@
       "bom-ref": "submodule:3rdparty/uvw",
       "properties": [
         {
-          "name": "qv2ray:submodule-path",
+          "name": "qxray:submodule-path",
           "value": "3rdparty/uvw"
         },
         {
-          "name": "qv2ray:submodule-url",
+          "name": "qxray:submodule-url",
           "value": "https://github.com/skypjack/uvw"
         }
       ],
@@ -873,15 +844,15 @@
       ],
       "properties": [
         {
-          "name": "qv2ray:ecosystem",
+          "name": "qxray:ecosystem",
           "value": "vcpkg"
         },
         {
-          "name": "qv2ray:triplet",
+          "name": "qxray:triplet",
           "value": "x64-windows"
         },
         {
-          "name": "qv2ray:scope",
+          "name": "qxray:scope",
           "value": "windows-runtime"
         }
       ]
@@ -893,11 +864,11 @@
       "purl": "pkg:deb/ubuntu/zlib1g-dev@1%3A1.2.11.dfsg-2ubuntu9.2",
       "properties": [
         {
-          "name": "qv2ray:ecosystem",
+          "name": "qxray:ecosystem",
           "value": "Ubuntu:22.04"
         },
         {
-          "name": "qv2ray:scope",
+          "name": "qxray:scope",
           "value": "historical-build-verification"
         }
       ]

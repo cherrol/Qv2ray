@@ -1,4 +1,9 @@
+# Upstream does not publish detached OpenPGP signatures for its release tags,
+# so pgpmode=none is intentional. Do not point uscan at a non-existent signature
+# URL. Release artifacts are checksummed by the GitHub Actions workflows
+# (.github/workflows/deb.yml, nsis.yml and build-qxray-cmake.yml) and audited
+# by .github/workflows/security.yml.
 version=4
 opts="filenamemangle=s%(?:.*?)?v?(\d[\d.]*(?:-(?:alpha|beta|pre|rc)\.?\d*)?)\.tar\.gz%<project>-$1.tar.gz%,uversionmangle=s/-(alpha|beta|pre|rc)\./~$1./,pgpmode=none" \
-   https://github.com/cherrol/Qv2ray/tags \
+   https://github.com/cherrol/qxray/tags \
    (?:.*?/)?v?(\d[\d.]*(?:-(?:alpha|beta|pre|rc)\.?\d*)?)\.tar\.gz

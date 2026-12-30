@@ -1,12 +1,12 @@
 # ==================================================================================
-# Qv2ray Translations
+# qxray Translations
 # ==================================================================================
 
 set(TRANSLATIONS_DIR ${CMAKE_SOURCE_DIR}/translations)
 file(GLOB TRANSLATIONS_TS ${TRANSLATIONS_DIR}/*.ts)
 
 find_package(${QV_QT_LIBNAME} COMPONENTS Linguist REQUIRED)
-qt_add_translation(QV2RAY_QM_FILES ${TRANSLATIONS_TS})
+qt_add_translation(qxray_QM_FILES ${TRANSLATIONS_TS})
 
 if(CMAKE_BUILD_TYPE MATCHES "^[Dd][Ee][Bb][Uu][Gg]$" OR NOT DEFINED CMAKE_BUILD_TYPE)
     # Only do this in Debug Build
@@ -19,5 +19,5 @@ if(CMAKE_BUILD_TYPE MATCHES "^[Dd][Ee][Bb][Uu][Gg]$" OR NOT DEFINED CMAKE_BUILD_
         -no-obsolete
         -no-sort
         WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
-    add_dependencies(qv2ray_baselib lupdate)
+    add_dependencies(qxray_baselib lupdate)
 endif()

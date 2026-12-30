@@ -1,5 +1,6 @@
 #include "w_OutboundEditor.hpp"
 
+#include "base/models/ConnectionValidation.hpp"
 #include "core/connection/Generation.hpp"
 #include "plugin-interface/QvGUIPluginInterface.hpp"
 #include "ui/widgets/common/WidgetUIBase.hpp"
@@ -29,7 +30,10 @@ OutboundEditor::OutboundEditor(QWidget *parent) : QDialog(parent), tag(OUTBOUND_
         const auto guiInterface = plugin->pluginInterface->GetGUIInterface();
 
         if (!guiInterface)
+        {
             LOG("Found a plugin with COMPONENT_GUI but returns an invalid GUI interface: " + plugin->metadata.Name);
+            continue;
+        }
 
         if (!guiInterface->GetComponents().contains(GUI_COMPONENT_OUTBOUND_EDITOR))
             continue;
@@ -69,8 +73,15 @@ OutboundEditor::~OutboundEditor()
 
 OUTBOUND OutboundEditor::OpenEditor()
 {
-    int resultCode = this->exec();
-    return resultCode == QDialog::Accepted ? resultConfig : originalConfig;
+    while (this->exec() == QDialog::Accepted)
+    {
+        resultConfig = generateConnectionJson();
+        QString errorMessage;
+        if (qxray::base::validation::ValidateOutboundConfig(resultConfig, &errorMessage))
+            return resultConfig;
+        QvMessageBoxWarn(this, tr("Invalid outbound configuration"), errorMessage);
+    }
+    return originalConfig;
 }
 
 QString OutboundEditor::GetFriendlyName()
@@ -89,11 +100,11 @@ OUTBOUND OutboundEditor::generateConnectionJson()
     {
         if (protocol == outboundType)
         {
-            if (auto *legacyEditor = dynamic_cast<Qv2rayPlugin::QvPluginEditor *>(widget))
+            if (auto *legacyEditor = dynamic_cast<qxrayPlugin::QvPluginEditor *>(widget))
                 legacyEditor->SetHostAddress(serverAddress, serverPort);
             widget->Store();
             settings = OUTBOUNDSETTING(widget->settings.toJson());
-            const auto hasStreamSettings = Qv2rayPlugin::GetProperty(widget, "QV2RAY_INTERNAL_HAS_STREAMSETTINGS");
+            const auto hasStreamSettings = qxrayPlugin::GetProperty(widget, "qxray_INTERNAL_HAS_STREAMSETTINGS");
             if (!hasStreamSettings)
                 streaming = {};
             processed = true;
@@ -106,7 +117,7 @@ OUTBOUND OutboundEditor::generateConnectionJson()
                          tr("The specified outbound type is not supported, this may happen due to a plugin failure."));
     }
     auto root = GenerateOutboundEntry(tag, outboundType, settings, streaming, muxConfig);
-    root[QV2RAY_USE_FPROXY_KEY] = useForwardProxy;
+    root[qxray_USE_FPROXY_KEY] = useForwardProxy;
     return root;
 }
 
@@ -116,7 +127,7 @@ void OutboundEditor::reloadGUI()
     tagTxt->setText(tag);
     outboundType = originalConfig["protocol"].toString("vmess");
     muxConfig = originalConfig.contains("mux") ? originalConfig["mux"].toObject() : QJsonObject{};
-    useForwardProxy = originalConfig[QV2RAY_USE_FPROXY_KEY].toBool(false);
+    useForwardProxy = originalConfig[qxray_USE_FPROXY_KEY].toBool(false);
     streamSettingsWidget->SetStreamObject(StreamSettingsObject::fromJson(originalConfig["streamSettings"].toObject()));
     //
     useFPCB->setChecked(useForwardProxy);
@@ -131,11 +142,11 @@ void OutboundEditor::reloadGUI()
         if (protocol == outboundType)
         {
             outBoundTypeCombo->setCurrentIndex(outBoundTypeCombo->findData(protocol));
-            widget->settings = Qv2rayPlugin::IOProtocolSettings(settings);
+            widget->settings = qxrayPlugin::IOProtocolSettings(settings);
             widget->Load();
             serverAddress.clear();
             serverPort = 0;
-            if (auto *legacyEditor = dynamic_cast<Qv2rayPlugin::QvPluginEditor *>(widget))
+            if (auto *legacyEditor = dynamic_cast<qxrayPlugin::QvPluginEditor *>(widget))
             {
                 const auto &[_address, _port] = legacyEditor->GetHostAddress();
                 serverAddress = _address;
@@ -200,8 +211,8 @@ void OutboundEditor::on_outBoundTypeCombo_currentIndexChanged(int)
     if (!newWidget)
         return;
     outboundTypeStackView->setCurrentWidget(newWidget);
-    const auto hasStreamSettings = Qv2rayPlugin::GetProperty(newWidget, "QV2RAY_INTERNAL_HAS_STREAMSETTINGS");
-    const auto hasForwardProxy = Qv2rayPlugin::GetProperty(newWidget, "QV2RAY_INTERNAL_HAS_FORWARD_PROXY");
+    const auto hasStreamSettings = qxrayPlugin::GetProperty(newWidget, "qxray_INTERNAL_HAS_STREAMSETTINGS");
+    const auto hasForwardProxy = qxrayPlugin::GetProperty(newWidget, "qxray_INTERNAL_HAS_FORWARD_PROXY");
     streamSettingsWidget->setEnabled(hasStreamSettings);
     useFPCB->setEnabled(hasForwardProxy);
     if (!hasForwardProxy)

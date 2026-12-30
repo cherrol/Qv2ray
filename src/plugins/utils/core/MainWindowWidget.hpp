@@ -4,7 +4,7 @@
 #include "ui_MainWindowWidget.h"
 
 class MainWindowWidget
-    : public Qv2rayPlugin::QvPluginMainWindowWidget
+    : public qxrayPlugin::QvPluginMainWindowWidget
     , private Ui::MainWindowWidget
 {
     Q_OBJECT

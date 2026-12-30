@@ -1,32 +1,32 @@
 #include "QvTranslator.hpp"
 
-#ifdef QV2RAY_TRANSLATION_PATH
+#ifdef qxray_TRANSLATION_PATH
 #include <QApplication>
 #endif
-#include "base/Qv2rayBase.hpp"
+#include "base/qxrayBase.hpp"
 #include "utils/QvHelpers.hpp"
 
 #define QV_MODULE_NAME "Translator"
 
-using namespace Qv2ray::base;
+using namespace qxray::base;
 
 // path searching list.
 QStringList getLanguageSearchPaths()
 {
     // Configuration Path
     QStringList list = QvCoreApplication->GetAssetsPaths("lang");
-#ifdef QV2RAY_EMBED_TRANSLATIONS
+#ifdef qxray_EMBED_TRANSLATIONS
     // If the translations have been embedded.
     list << QString(":/translations/");
 #endif
-#ifdef QV2RAY_TRANSLATION_PATH
+#ifdef qxray_TRANSLATION_PATH
     // Platform-specific dir, if specified.
-    list << QString(QV2RAY_TRANSLATION_PATH);
+    list << QString(qxray_TRANSLATION_PATH);
 #endif
     return list;
 }
 
-namespace Qv2ray::common
+namespace qxray::common
 {
     QvTranslator::QvTranslator()
     {
@@ -39,10 +39,14 @@ namespace Qv2ray::common
         languages.clear();
         for (const auto &path : searchPaths)
         {
-            languages << QDir(path).entryList({ "*.qm" }, QDir::Hidden | QDir::Files);
+            for (const auto &fileName : QDir(path).entryList({ "*.qm" }, QDir::Hidden | QDir::Files))
+            {
+                if (!fileName.isEmpty() && fileName.endsWith(".qm", Qt::CaseSensitive))
+                    languages << fileName.chopped(3);
+            }
         }
-        std::transform(languages.begin(), languages.end(), languages.begin(), [](QString &fileName) { return fileName.replace(".qm", ""); });
         languages.removeDuplicates();
+        languages.sort();
         DEBUG("Found translations: " + languages.join(" "));
     }
 
@@ -53,18 +57,26 @@ namespace Qv2ray::common
             if (FileExistsIn(QDir(path), code + ".qm"))
             {
                 DEBUG("Found " + code + " in folder: " + path);
-                QTranslator *translatorNew = new QTranslator();
+                auto translatorNew = std::make_unique<QTranslator>();
                 bool success = translatorNew->load(code + ".qm", path);
                 if (!success)
                 {
                     LOG("Cannot load translation: " + code);
+                    // Try the next search path. Keep the currently installed
+                    // translator untouched so a broken file cannot disable i18n.
+                    continue;
+                }
+                if (!qApp)
+                {
+                    LOG("Cannot install translation without a QCoreApplication instance: " + code);
+                    return false;
                 }
                 if (pTranslator)
                 {
                     LOG("Removed translations");
                     qApp->removeTranslator(pTranslator.get());
                 }
-                this->pTranslator.reset(translatorNew);
+                this->pTranslator = std::move(translatorNew);
                 qApp->installTranslator(pTranslator.get());
                 LOG("Successfully installed a translator for", code);
                 return true;
@@ -72,4 +84,4 @@ namespace Qv2ray::common
         }
         return false;
     }
-} // namespace Qv2ray::common
+} // namespace qxray::common

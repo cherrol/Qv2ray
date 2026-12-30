@@ -1,7 +1,10 @@
 #include "QvHelpers.hpp"
 
 #include "3rdparty/puresource/src/PureJson.hpp"
-#include "base/Qv2rayBase.hpp"
+#include "base/qxrayBase.hpp"
+
+#include <QJsonArray>
+#include <QSet>
 
 #if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
 #include <QStringConverter>
@@ -9,7 +12,7 @@
 
 #define QV_MODULE_NAME "Utils"
 
-namespace Qv2ray::common
+namespace qxray::common
 {
     const QString GenerateRandomString(int len)
     {
@@ -65,18 +68,28 @@ namespace Qv2ray::common
 
     bool StringToFile(const QString &text, const QString &targetpath)
     {
-        bool override = false;
-        {
-            QFileInfo info(targetpath);
-            override = info.exists();
-            if (!override && !info.dir().exists())
-                info.dir().mkpath(info.dir().path());
-        }
+        QFileInfo info(targetpath);
+        if (!info.dir().exists())
+            info.dir().mkpath(info.dir().path());
         QSaveFile f{ targetpath };
-        f.open(QIODevice::WriteOnly);
-        f.write(text.toUtf8());
-        f.commit();
-        return override;
+        if (!f.open(QIODevice::WriteOnly))
+        {
+            LOG("Failed to open file for writing: " + targetpath + " (" + f.errorString() + ")");
+            return false;
+        }
+        const auto data = text.toUtf8();
+        if (f.write(data) != data.size())
+        {
+            LOG("Failed to write file: " + targetpath + " (" + f.errorString() + ")");
+            f.cancelWriting();
+            return false;
+        }
+        if (!f.commit())
+        {
+            LOG("Failed to commit file: " + targetpath + " (" + f.errorString() + ")");
+            return false;
+        }
+        return true;
     }
 
     bool StringToFileSensitive(const QString &text, const QString &targetpath)
@@ -104,19 +117,102 @@ namespace Qv2ray::common
 #endif
     }
 
+    namespace
+    {
+        const QString REDACTED_VALUE = QStringLiteral("<redacted>");
+
+        bool IsSensitiveKeyName(const QString &key)
+        {
+            static const QSet<QString> sensitiveKeys = {
+                QStringLiteral("password"),       QStringLiteral("passwd"),        QStringLiteral("pass"),
+                QStringLiteral("secret"),         QStringLiteral("token"),         QStringLiteral("accesstoken"),
+                QStringLiteral("refreshtoken"),   QStringLiteral("idtoken"),       QStringLiteral("apikey"),
+                QStringLiteral("apisecret"),      QStringLiteral("privatekey"),    QStringLiteral("presharedkey"),
+                QStringLiteral("decryptionkey"),  QStringLiteral("encryptionkey"), QStringLiteral("authkey"),
+                QStringLiteral("proxypassword"),  QStringLiteral("subscriptionpassword"), QStringLiteral("authorization"),
+                QStringLiteral("cookie"),
+            };
+            // Compare case-insensitively with separators removed so that
+            // variants such as "API_KEY", "apiKey" and "api-key" are covered.
+            QString normalized;
+            normalized.reserve(key.size());
+            for (const QChar ch : key)
+            {
+                if (ch == QLatin1Char('_') || ch == QLatin1Char('-'))
+                    continue;
+                normalized.append(ch.toLower());
+            }
+            return sensitiveKeys.contains(normalized);
+        }
+
+        QJsonValue RedactSensitiveValue(const QJsonValue &value);
+
+        QJsonObject RedactSensitiveObject(const QJsonObject &object)
+        {
+            QJsonObject redacted;
+            for (auto it = object.begin(); it != object.end(); ++it)
+            {
+                const auto &key = it.key();
+                if (IsSensitiveKeyName(key))
+                {
+                    redacted[key] = REDACTED_VALUE;
+                    continue;
+                }
+                if (key == QStringLiteral("forwardProxyConfig") && it.value().isObject())
+                {
+                    auto forwardProxy = it.value().toObject();
+                    if (forwardProxy.contains(QStringLiteral("username")))
+                        forwardProxy[QStringLiteral("username")] = REDACTED_VALUE;
+                    if (forwardProxy.contains(QStringLiteral("password")))
+                        forwardProxy[QStringLiteral("password")] = REDACTED_VALUE;
+                    redacted[key] = RedactSensitiveValue(forwardProxy);
+                    continue;
+                }
+                if (key == QStringLiteral("subscriptionOption") && it.value().isObject())
+                {
+                    auto subscription = it.value().toObject();
+                    if (subscription.contains(QStringLiteral("decryptionKey")))
+                        subscription[QStringLiteral("decryptionKey")] = REDACTED_VALUE;
+                    redacted[key] = RedactSensitiveValue(subscription);
+                    continue;
+                }
+                redacted[key] = RedactSensitiveValue(it.value());
+            }
+            return redacted;
+        }
+
+        QJsonValue RedactSensitiveValue(const QJsonValue &value)
+        {
+            if (value.isObject())
+                return RedactSensitiveObject(value.toObject());
+            if (value.isArray())
+            {
+                QJsonArray redactedArray;
+                for (const auto &entry : value.toArray())
+                    redactedArray.append(RedactSensitiveValue(entry));
+                return redactedArray;
+            }
+            return value;
+        }
+    } // namespace
+
     QJsonObject RedactSensitiveConfig(const QJsonObject &config)
     {
-        auto redacted = config;
+        auto redacted = RedactSensitiveObject(config);
+        if (!redacted.contains(QStringLiteral("inboundConfig")) || !redacted[QStringLiteral("inboundConfig")].isObject())
+            return redacted;
         auto inbound = redacted["inboundConfig"].toObject();
         for (const auto &settingsName : { QStringLiteral("httpSettings"), QStringLiteral("socksSettings"),
                                           QStringLiteral("tProxySettings") })
         {
+            if (!inbound.contains(settingsName) || !inbound[settingsName].isObject())
+                continue;
             auto settings = inbound[settingsName].toObject();
-            if (!settings.contains("account"))
+            if (!settings.contains("account") || !settings["account"].isObject())
                 continue;
             auto account = settings["account"].toObject();
-            account["user"] = "<redacted>";
-            account["pass"] = "<redacted>";
+            account["user"] = REDACTED_VALUE;
+            account["pass"] = REDACTED_VALUE;
             settings["account"] = account;
             inbound[settingsName] = settings;
         }
@@ -287,4 +383,4 @@ namespace Qv2ray::common
         return QvCoreApplication->MessageBoxAsk(parent, title, text, options);
     }
 
-} // namespace Qv2ray::common
+} // namespace qxray::common

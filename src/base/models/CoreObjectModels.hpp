@@ -1,23 +1,24 @@
 #pragma once
 #include "3rdparty/QJsonStruct/QJsonIO.hpp"
 #include "3rdparty/QJsonStruct/QJsonStruct.hpp"
+#include "ProtocolObjectModels.hpp"
 
 #include <QList>
 #include <QMap>
 #include <QString>
 
-namespace Qv2ray::base::objects
+namespace qxray::base::objects
 {
     struct DNSObject
     {
         struct DNSServerObject
         {
-            bool QV2RAY_DNS_IS_COMPLEX_DNS;
+            bool qxray_DNS_IS_COMPLEX_DNS;
             QString address;
             int port;
             QList<QString> domains;
             QList<QString> expectIPs;
-            DNSServerObject() : QV2RAY_DNS_IS_COMPLEX_DNS(false), port(53){};
+            DNSServerObject() : qxray_DNS_IS_COMPLEX_DNS(false), port(53){};
             DNSServerObject(const QString &_address) : DNSServerObject()
             {
                 address = _address;
@@ -25,7 +26,7 @@ namespace Qv2ray::base::objects
 
             friend bool operator==(const DNSServerObject &left, const DNSServerObject &right)
             {
-                return left.QV2RAY_DNS_IS_COMPLEX_DNS == right.QV2RAY_DNS_IS_COMPLEX_DNS && //
+                return left.qxray_DNS_IS_COMPLEX_DNS == right.qxray_DNS_IS_COMPLEX_DNS && //
                        left.address == right.address &&                                     //
                        left.port == right.port &&                                           //
                        left.domains == right.domains &&                                     //
@@ -42,10 +43,10 @@ namespace Qv2ray::base::objects
                 if (___json_object_.isString())
                 {
                     address = ___json_object_.toString();
-                    QV2RAY_DNS_IS_COMPLEX_DNS = false;
+                    qxray_DNS_IS_COMPLEX_DNS = false;
                     return;
                 }
-                FOREACH_CALL_FUNC(___DESERIALIZE_FROM_JSON_EXTRACT_B_F, F(QV2RAY_DNS_IS_COMPLEX_DNS, address, port, domains, expectIPs));
+                FOREACH_CALL_FUNC(___DESERIALIZE_FROM_JSON_EXTRACT_B_F, F(qxray_DNS_IS_COMPLEX_DNS, address, port, domains, expectIPs));
             }
             [[nodiscard]] static auto fromJson(const QJsonValue &___json_object_)
             {
@@ -57,7 +58,7 @@ namespace Qv2ray::base::objects
             {
                 QJsonObject ___json_object_;
                 DNSServerObject ___qjsonstruct_default_check;
-                FOREACH_CALL_FUNC(___SERIALIZE_TO_JSON_EXTRACT_B_F, F(QV2RAY_DNS_IS_COMPLEX_DNS, address, port, domains, expectIPs));
+                FOREACH_CALL_FUNC(___SERIALIZE_TO_JSON_EXTRACT_B_F, F(qxray_DNS_IS_COMPLEX_DNS, address, port, domains, expectIPs));
                 return ___json_object_;
             }
         };
@@ -98,8 +99,8 @@ namespace Qv2ray::base::objects
     //
     struct RuleObject
     {
-        bool QV2RAY_RULE_ENABLED = true;
-        QString QV2RAY_RULE_TAG = "New Rule";
+        bool qxray_RULE_ENABLED = true;
+        QString qxray_RULE_TAG = "New Rule";
         //
         QString type = "field";
         QList<QString> inboundTag;
@@ -117,11 +118,11 @@ namespace Qv2ray::base::objects
         QList<QString> protocol;
         QString attrs;
         JSONSTRUCT_COMPARE(RuleObject, type, outboundTag, balancerTag, //
-                           QV2RAY_RULE_ENABLED, QV2RAY_RULE_TAG,       //
+                           qxray_RULE_ENABLED, qxray_RULE_TAG,       //
                            domain, ip, port, sourcePort, network, source, inboundTag, protocol, attrs)
         JSONSTRUCT_REGISTER(RuleObject,                              //
                             A(type, outboundTag, balancerTag),       //
-                            A(QV2RAY_RULE_ENABLED, QV2RAY_RULE_TAG), //
+                            A(qxray_RULE_ENABLED, qxray_RULE_TAG), //
                             F(domain, ip, port, sourcePort, network, source, inboundTag, protocol, attrs))
     };
     //
@@ -439,60 +440,6 @@ namespace Qv2ray::base::objects
         JSONSTRUCT_COMPARE(FakeDNSObject, ipPool, poolSize)
     };
 
-    //
-    // Some protocols from: https://v2ray.com/chapter_02/02_protocols.html
-    namespace protocol
-    {
-        //
-        // VMess Server
-        constexpr auto VMESS_USER_ALTERID_DEFAULT = 0;
-        struct VMessServerObject
-        {
-            struct UserObject
-            {
-                QString id;
-                int alterId = VMESS_USER_ALTERID_DEFAULT;
-                QString security = "auto";
-                int level = 0;
-                JSONSTRUCT_COMPARE(UserObject, id, alterId, security, level)
-                JSONSTRUCT_REGISTER(UserObject, F(id, alterId, security, level))
-            };
-
-            QString address;
-            int port;
-            QList<UserObject> users;
-            JSONSTRUCT_COMPARE(VMessServerObject, address, port, users)
-            JSONSTRUCT_REGISTER(VMessServerObject, F(address, port, users))
-        };
-        //
-        // ShadowSocks Server
-        struct ShadowSocksServerObject
-        {
-            QString address;
-            QString method;
-            QString password;
-            int port;
-            JSONSTRUCT_COMPARE(ShadowSocksServerObject, address, method, password)
-            JSONSTRUCT_REGISTER(ShadowSocksServerObject, F(address, port, method, password))
-        };
-        //
-        // VLESS Server
-        struct VLESSServerObject
-        {
-            struct UserObject
-            {
-                QString id;
-                QString encryption = "none";
-                QString flow;
-                JSONSTRUCT_COMPARE(UserObject, id, encryption, flow)
-                JSONSTRUCT_REGISTER(UserObject, F(id, encryption, flow))
-            };
-
-            QString address;
-            int port = 0;
-            QList<UserObject> users;
-            JSONSTRUCT_COMPARE(VLESSServerObject, address, port, users)
-            JSONSTRUCT_REGISTER(VLESSServerObject, F(address, port, users))
-        };
-    } // namespace protocol
-} // namespace Qv2ray::base::objects
+    // Protocol server/user models live in ProtocolObjectModels.hpp and are
+    // shared with the built-in protocol plugin.
+} // namespace qxray::base::objects

@@ -1,46 +1,47 @@
 # Packaging
-# Qv2ray Development and Research WorkGroup
-set(CPACK_PACKAGE_VENDOR "Qv2ray Development Group")
-set(CPACK_PACKAGE_VERSION ${QV2RAY_VERSION_STRING})
+# qxray Development and Research WorkGroup
+set(CPACK_PACKAGE_VENDOR "qxray Development Group")
+set(CPACK_PACKAGE_VERSION ${qxray_VERSION_STRING})
 set(CPACK_PACKAGE_DESCRIPTION "Cross-platform Xray/V2Ray Client written in Qt.")
-set(CPACK_PACKAGE_HOMEPAGE_URL "https://qv2ray.net")
-set(CPACK_PACKAGE_ICON "${CMAKE_SOURCE_DIR}/assets/icons/qv2ray.ico")
+set(CPACK_PACKAGE_HOMEPAGE_URL "https://qxray.net")
+set(CPACK_PACKAGE_ICON "${CMAKE_SOURCE_DIR}/assets/icons/qxray.ico")
 set(CPACK_RESOURCE_FILE_LICENSE "${CMAKE_SOURCE_DIR}/LICENSE")
 
 if(WIN32)
     set(CMAKE_INSTALL_SYSTEM_RUNTIME_DESTINATION .)
     if(BUILD_NSIS)
-        add_definitions(-DQV2RAY_NO_ASIDECONFIG)
-        set(CPACK_PACKAGE_ICON "${CMAKE_SOURCE_DIR}/assets/icons\\\\qv2ray.ico")
+        add_definitions(-Dqxray_NO_ASIDECONFIG)
+        # makensis only resolves !include with native (backslash) paths.
+        file(TO_NATIVE_PATH "${CMAKE_SOURCE_DIR}/packaging/windows/nsis/stop-processes.nsh" qxray_STOP_PROCESSES_NSH)
+        set(CPACK_PACKAGE_ICON "${CMAKE_SOURCE_DIR}/assets/icons\\\\qxray.ico")
         set(CPACK_GENERATOR "NSIS")
-        set(CPACK_NSIS_MUI_ICON "${CMAKE_SOURCE_DIR}/assets/icons/qv2ray.ico")
-        set(CPACK_NSIS_MUI_UNIICON "${CMAKE_SOURCE_DIR}/assets/icons/qv2ray.ico")
-        set(CPACK_NSIS_DISPLAY_NAME "Qv2ray")
-        set(CPACK_NSIS_PACKAGE_NAME "Qv2ray")
+        set(CPACK_NSIS_MUI_ICON "${CMAKE_SOURCE_DIR}/assets/icons/qxray.ico")
+        set(CPACK_NSIS_MUI_UNIICON "${CMAKE_SOURCE_DIR}/assets/icons/qxray.ico")
+        set(CPACK_NSIS_DISPLAY_NAME "qxray")
+        set(CPACK_NSIS_PACKAGE_NAME "qxray")
         set(CPACK_NSIS_EXTRA_PREINSTALL_COMMANDS "
-            ExecWait \\\"taskkill /f /im qv2ray.exe\\\"
-            ExecWait \\\"taskkill /f /im v2ray.exe\\\"
-            ExecWait \\\"taskkill /f /im wv2ray.exe\\\"
-            ExecWait \\\"taskkill /f /im xray.exe\\\"
+            !include \\\"${qxray_STOP_PROCESSES_NSH}\\\"
+            !insertmacro QV_STOP_PROCESSES_IN_DIR $INSTDIR preinstall
             ")
         set(CPACK_NSIS_EXTRA_INSTALL_COMMANDS "
-            CreateShortCut \\\"$DESKTOP\\\\Qv2ray.lnk\\\" \\\"$INSTDIR\\\\qv2ray.exe\\\"
-            CreateDirectory \\\"$SMPROGRAMS\\\\$STARTMENU_FOLDER\\\\Qv2ray\\\"
-            CreateShortCut \\\"$SMPROGRAMS\\\\$STARTMENU_FOLDER\\\\Qv2ray\\\\Qv2ray.lnk\\\" \\\"$INSTDIR\\\\qv2ray.exe\\\"
-            WriteRegStr HKLM \\\"Software\\\\Microsoft\\\\Windows\\\\CurrentVersion\\\\Uninstall\\\\qv2ray\\\" \\\"DisplayIcon\\\" \\\"$INSTDIR\\\\qv2ray.exe\\\"
-            WriteRegStr HKLM \\\"Software\\\\Microsoft\\\\Windows\\\\CurrentVersion\\\\Uninstall\\\\qv2ray\\\" \\\"HelpLink\\\" \\\"https://qv2ray.net\\\"
-            WriteRegStr HKLM \\\"Software\\\\Microsoft\\\\Windows\\\\CurrentVersion\\\\Uninstall\\\\qv2ray\\\" \\\"InstallLocation\\\" \\\"$INSTDIR\\\"
-            WriteRegStr HKLM \\\"Software\\\\Microsoft\\\\Windows\\\\CurrentVersion\\\\Uninstall\\\\qv2ray\\\" \\\"URLUpdateInfo\\\" \\\"https://github.com/Qv2ray/Qv2ray/releases\\\"
-            WriteRegStr HKLM \\\"Software\\\\Microsoft\\\\Windows\\\\CurrentVersion\\\\Uninstall\\\\qv2ray\\\" \\\"URLInfoAbout\\\" \\\"https://github.com/Qv2ray/Qv2ray\\\"
+            CreateShortCut \\\"$DESKTOP\\\\qxray.lnk\\\" \\\"$INSTDIR\\\\qxray.exe\\\"
+            CreateDirectory \\\"$SMPROGRAMS\\\\$STARTMENU_FOLDER\\\\qxray\\\"
+            CreateShortCut \\\"$SMPROGRAMS\\\\$STARTMENU_FOLDER\\\\qxray\\\\qxray.lnk\\\" \\\"$INSTDIR\\\\qxray.exe\\\"
+            WriteRegStr HKLM \\\"Software\\\\Microsoft\\\\Windows\\\\CurrentVersion\\\\Uninstall\\\\qxray\\\" \\\"DisplayIcon\\\" \\\"$INSTDIR\\\\qxray.exe\\\"
+            WriteRegStr HKLM \\\"Software\\\\Microsoft\\\\Windows\\\\CurrentVersion\\\\Uninstall\\\\qxray\\\" \\\"HelpLink\\\" \\\"https://qxray.net\\\"
+            WriteRegStr HKLM \\\"Software\\\\Microsoft\\\\Windows\\\\CurrentVersion\\\\Uninstall\\\\qxray\\\" \\\"InstallLocation\\\" \\\"$INSTDIR\\\"
+            WriteRegStr HKLM \\\"Software\\\\Microsoft\\\\Windows\\\\CurrentVersion\\\\Uninstall\\\\qxray\\\" \\\"URLUpdateInfo\\\" \\\"https://github.com/qxray/qxray/releases\\\"
+            WriteRegStr HKLM \\\"Software\\\\Microsoft\\\\Windows\\\\CurrentVersion\\\\Uninstall\\\\qxray\\\" \\\"URLInfoAbout\\\" \\\"https://github.com/qxray/qxray\\\"
             ")
         set(CPACK_NSIS_EXTRA_UNINSTALL_COMMANDS "
-            ExecWait \\\"taskkill /f /im qv2ray.exe\\\"
-            Delete \\\"$DESKTOP\\\\Qv2ray.lnk\\\"
-            Delete \\\"$SMPROGRAMS\\\\$STARTMENU_FOLDER\\\\Qv2ray\\\\Qv2ray.lnk\\\"
-            RMDir \\\"$SMPROGRAMS\\\\$STARTMENU_FOLDER\\\\Qv2ray\\\"
-            DeleteRegKey HKLM \\\"Software\\\\Microsoft\\\\Windows\\\\CurrentVersion\\\\Uninstall\\\\qv2ray\\\"
+            !include \\\"${qxray_STOP_PROCESSES_NSH}\\\"
+            !insertmacro QV_STOP_PROCESSES_IN_DIR $INSTDIR uninstall
+            Delete \\\"$DESKTOP\\\\qxray.lnk\\\"
+            Delete \\\"$SMPROGRAMS\\\\$STARTMENU_FOLDER\\\\qxray\\\\qxray.lnk\\\"
+            RMDir \\\"$SMPROGRAMS\\\\$STARTMENU_FOLDER\\\\qxray\\\"
+            DeleteRegKey HKLM \\\"Software\\\\Microsoft\\\\Windows\\\\CurrentVersion\\\\Uninstall\\\\qxray\\\"
             ")
-        set(CPACK_PACKAGE_INSTALL_DIRECTORY "qv2ray")
+        set(CPACK_PACKAGE_INSTALL_DIRECTORY "qxray")
     endif()
 endif()
 
@@ -48,8 +49,6 @@ if(APPLE)
     set(CPACK_GENERATOR "DragNDrop")
     if(DS_STORE_SCRIPT)
         set(CPACK_DMG_DS_STORE_SETUP_SCRIPT "${CMAKE_SOURCE_DIR}/cmake/CMakeDMGSetup.scpt")
-    else()
-        set(CPACK_DMG_DS_STORE "${CMAKE_SOURCE_DIR}/assets/DS_Store")
     endif()
     set(CPACK_DMG_BACKGROUND_IMAGE "${CMAKE_SOURCE_DIR}/assets/CMakeDMGBackground.png")
     configure_file("${CMAKE_SOURCE_DIR}/assets/package_dmg.json.in" "${CMAKE_SOURCE_DIR}/assets/package_dmg.json" @ONLY)

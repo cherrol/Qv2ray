@@ -180,7 +180,7 @@ namespace semver
                    std::string patch,
                    std::string prerelease,
                    std::string metadata) :
-    // Qv2ray: validate and parse through the vector constructor. The upstream
+    // qxray: validate and parse through the vector constructor. The upstream
     // 2.0.0 five-string constructor only stored the strings, leaving
     // prerelease_comp empty, so every prerelease comparison returned false.
     version(std::vector<std::string>{ std::move(major), std::move(minor), std::move(patch) },
@@ -346,7 +346,7 @@ namespace semver
     // If either one, but not both, are release versions, release is greater.
     if (is_release() ^ v.is_release()) return !is_release();
 
-    // Qv2ray: compare identifiers explicitly. SemVer 2.0.0 section 11 says that
+    // qxray: compare identifiers explicitly. SemVer 2.0.0 section 11 says that
     // a larger set of pre-release fields has higher precedence when all the
     // preceding identifiers are equal. Relying on std::vector's relational
     // operator here made 1.0.0-alpha compare greater than 1.0.0-alpha.1 with

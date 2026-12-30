@@ -4,7 +4,7 @@
 #include "ui_loopback.h"
 
 class LoopbackSettingsEditor
-    : public Qv2rayPlugin::QvPluginEditor
+    : public qxrayPlugin::QvPluginEditor
     , private Ui::loopback
 {
     Q_OBJECT
@@ -20,7 +20,7 @@ class LoopbackSettingsEditor
     void SetContent(const QJsonObject &content)
     {
         loopbackSettings = content;
-        inboundTagTxt->setText(content["inboundTag"].toString());
+        PLUGIN_EDITOR_LOADING_SCOPE({ inboundTagTxt->setText(content["inboundTag"].toString()); })
     }
 
     const QJsonObject GetContent() const
@@ -29,7 +29,7 @@ class LoopbackSettingsEditor
     }
 
   protected:
-    void changeEvent(QEvent *e);
+    void changeEvent(QEvent *e) override;
 
   private slots:
     void on_inboundTagTxt_textEdited(const QString &arg1);

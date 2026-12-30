@@ -1,4 +1,4 @@
-name: Qv2ray Windows Installer
+name: qxray Windows Installer
 
 on:
   release:
@@ -56,8 +56,8 @@ jobs:
 
     runs-on: ${{ matrix.platform }}
     env:
-      _QV2RAY_BUILD_INFO_: "Qv2ray built from Github Action"
-      _QV2RAY_BUILD_EXTRA_INFO_: "qt${{ matrix.qt_version }}-${{ github.sha }}-ci.${{ matrix.platform }}"
+      _qxray_BUILD_INFO_: "qxray built from Github Action"
+      _qxray_BUILD_EXTRA_INFO_: "qt${{ matrix.qt_version }}-${{ github.sha }}-ci.${{ matrix.platform }}"
       VCPKG_DEFAULT_BINARY_CACHE: ${{ github.workspace }}/vcpkg-cache
 
     steps:
@@ -124,7 +124,7 @@ jobs:
           cd build
           cmake .. -GNinja \
             -DCMAKE_TOOLCHAIN_FILE="$VCPKG_INSTALLATION_ROOT/scripts/buildsystems/vcpkg.cmake" \
-            -DQV2RAY_QT6=ON \
+            -Dqxray_QT6=ON \
             -DBUILD_TESTING=ON \
             -DBUILD_NSIS=ON \
             -DCMAKE_INSTALL_PREFIX=./deployment \
@@ -156,13 +156,13 @@ jobs:
           cpack --config CPackConfig.cmake -G NSIS -B "$GITHUB_WORKSPACE/build/nsis-artifacts" \
             -D "CPACK_INSTALLED_DIRECTORIES=${core_dir};core" \
             -D "CPACK_COMPONENTS_ALL="
-          installer="$(find "$GITHUB_WORKSPACE/build/nsis-artifacts" -maxdepth 1 -type f -name 'qv2ray-*.exe' -print -quit)"
+          installer="$(find "$GITHUB_WORKSPACE/build/nsis-artifacts" -maxdepth 1 -type f -name 'qxray-*.exe' -print -quit)"
           if [ -z "$installer" ]; then
             echo "::error::CPack did not produce an NSIS installer"
             exit 1
           fi
           listing="$(7z l "$installer")"
-          for entry in 'core\xray\xray.exe' 'core\xray\geoip.dat' 'core\xray\geosite.dat' 'core\v2ray-v5\v2ray.exe' 'core\v2ray-v5\geoip.dat' 'core\v2ray-v5\geosite.dat'; do
+          for entry in 'core\xray\xray.exe' 'core\xray\geoip.dat' 'core\xray\geosite.dat'; do
             if ! grep -Fq "$entry" <<< "$listing"; then
               echo "::error::Installer is missing verified payload: $entry"
               exit 1
@@ -172,9 +172,13 @@ jobs:
             echo "::error::Installer contains the retired V2Ray v4 payload"
             exit 1
           fi
+          if grep -Fq 'core\v2ray-v5\' <<< "$listing"; then
+            echo "::error::Installer contains the retired bundled V2Ray v5 payload"
+            exit 1
+          fi
           mkdir -p "$GITHUB_WORKSPACE/build/release-assets"
           package_version="$(cat "$GITHUB_WORKSPACE/makespec/VERSION")$(cat "$GITHUB_WORKSPACE/makespec/VERSIONSUFFIX")"
-          asset="$GITHUB_WORKSPACE/build/release-assets/Qv2ray-${package_version}-Windows-x64-Setup.exe"
+          asset="$GITHUB_WORKSPACE/build/release-assets/qxray-${package_version}-Windows-x64-Installer.exe"
           cp "$installer" "$asset"
           (cd "$GITHUB_WORKSPACE/build/release-assets" && sha256sum "$(basename "$asset")" > "$(basename "$asset").sha256")
       - name: Windows - Report build failure
@@ -190,17 +194,17 @@ jobs:
       - name: Win-${{ matrix.arch }} - ${{ matrix.qt_version }} - Uploading installer artifacts
         uses: actions/upload-artifact@v7
         with:
-          name: Qv2ray-${{ github.sha }}.Windows-${{ matrix.arch }}.qt${{ matrix.qt_version }}.exe
+          name: qxray-${{ github.sha }}.Windows-${{ matrix.arch }}.qt${{ matrix.qt_version }}.exe
           path: |
-            build/release-assets/Qv2ray-*-Windows-x64-Setup.exe
-            build/release-assets/Qv2ray-*-Windows-x64-Setup.exe.sha256
+            build/release-assets/qxray-*-Windows-x64-Installer.exe
+            build/release-assets/qxray-*-Windows-x64-Installer.exe.sha256
       - name: Win-${{ matrix.arch }} - ${{ matrix.qt_version }} - Upload installer to release
         uses: svenstaro/upload-release-action@v2
         if: github.event_name == 'release'
         with:
           repo_token: ${{ secrets.GITHUB_TOKEN }}
-          file: build/release-assets/Qv2ray-${{ steps.get_version.outputs.VERSION }}-Windows-x64-Setup.exe
-          asset_name: Qv2ray-${{ steps.get_version.outputs.VERSION }}-Windows-x64-Setup.exe
+          file: build/release-assets/qxray-${{ steps.get_version.outputs.VERSION }}-Windows-x64-Installer.exe
+          asset_name: qxray-${{ steps.get_version.outputs.VERSION }}-Windows-x64-Installer.exe
           tag: ${{ github.ref }}
           overwrite: true
       - name: Win-${{ matrix.arch }} - ${{ matrix.qt_version }} - Upload installer checksum to release
@@ -208,7 +212,7 @@ jobs:
         if: github.event_name == 'release'
         with:
           repo_token: ${{ secrets.GITHUB_TOKEN }}
-          file: build/release-assets/Qv2ray-${{ steps.get_version.outputs.VERSION }}-Windows-x64-Setup.exe.sha256
-          asset_name: Qv2ray-${{ steps.get_version.outputs.VERSION }}-Windows-x64-Setup.exe.sha256
+          file: build/release-assets/qxray-${{ steps.get_version.outputs.VERSION }}-Windows-x64-Installer.exe.sha256
+          asset_name: qxray-${{ steps.get_version.outputs.VERSION }}-Windows-x64-Installer.exe.sha256
           tag: ${{ github.ref }}
           overwrite: true

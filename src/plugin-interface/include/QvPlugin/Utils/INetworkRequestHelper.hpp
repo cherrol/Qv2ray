@@ -1,7 +1,7 @@
 #pragma once
 #include <QNetworkReply>
 
-namespace Qv2rayPlugin::Utils
+namespace qxrayPlugin::Utils
 {
     class INetworkRequestHelper
     {
@@ -10,4 +10,4 @@ namespace Qv2rayPlugin::Utils
         typedef std::function<void(QNetworkReply *)> EncryptedCallback;
         virtual GetResult Get(const QUrl &url, const EncryptedCallback &onEncrypted = {}) = 0;
     };
-} // namespace Qv2rayPlugin::Utils
+} // namespace qxrayPlugin::Utils

@@ -4,7 +4,7 @@
 
 #include <optional>
 
-namespace Qv2rayPlugin::Outbound
+namespace qxrayPlugin::Outbound
 {
     class IOutboundProcessor
     {
@@ -19,4 +19,4 @@ namespace Qv2rayPlugin::Outbound
         virtual QList<QString> SupportedProtocols() const = 0;
         virtual QList<QString> SupportedLinkPrefixes() const = 0;
     };
-} // namespace Qv2rayPlugin::Outbound
+} // namespace qxrayPlugin::Outbound

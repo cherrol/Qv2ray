@@ -9,7 +9,7 @@
 
 #define QV_MODULE_NAME "VMessIPCImporter"
 
-namespace Qv2ray::core::connection
+namespace qxray::core::connection
 {
     namespace serialization::vmess_new
     {
@@ -68,7 +68,7 @@ namespace Qv2ray::core::connection
                 {
                     const auto pswd = url.password();
                     // Current links only carry the UUID in the password part.
-                    // Older Qv2ray links appended "-<alterId>"; accept those for
+                    // Older qxray links appended "-<alterId>"; accept those for
                     // import but normalise alterId to VMess AEAD's value (0).
                     static const QRegularExpression legacyUuidSuffix(
                         QStringLiteral("^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})-(\\d+)$"));
@@ -232,4 +232,4 @@ namespace Qv2ray::core::connection
             return url.toString();
         }
     } // namespace serialization::vmess_new
-} // namespace Qv2ray::core::connection
+} // namespace qxray::core::connection

@@ -1,12 +1,12 @@
 #include "core/connection/Generation.hpp"
-namespace Qv2ray::core::connection::generation::routing
+namespace qxray::core::connection::generation::routing
 {
     QJsonObject GenerateDNS(const QvConfig_DNS &dnsServer)
     {
         QJsonObject root = dnsServer.toJson();
         QJsonArray servers;
         for (const auto &serv : dnsServer.servers)
-            servers << (serv.QV2RAY_DNS_IS_COMPLEX_DNS ? serv.toJson() : QJsonValue(serv.address));
+            servers << (serv.qxray_DNS_IS_COMPLEX_DNS ? serv.toJson() : QJsonValue(serv.address));
         root["servers"] = servers;
         return root;
     }
@@ -84,4 +84,4 @@ namespace Qv2ray::core::connection::generation::routing
         return root;
     }
 
-} // namespace Qv2ray::core::connection::generation::routing
+} // namespace qxray::core::connection::generation::routing

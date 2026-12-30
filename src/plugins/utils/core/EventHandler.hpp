@@ -4,7 +4,7 @@
 
 #include <QtCore/qglobal.h>
 
-class EventHandler : public Qv2rayPlugin::PluginEventHandler
+class EventHandler : public qxrayPlugin::PluginEventHandler
 {
   public:
     EventHandler();

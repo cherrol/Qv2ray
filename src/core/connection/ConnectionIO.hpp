@@ -1,9 +1,9 @@
 #pragma once
-#include "base/Qv2rayBase.hpp"
-namespace Qv2ray::core::connection::connectionIO
+#include "base/qxrayBase.hpp"
+namespace qxray::core::connection::connectionIO
 {
     CONFIGROOT ConvertConfigFromFile(const QString &sourceFilePath, bool importComplex);
-} // namespace Qv2ray::core::connection::connectionIO
+} // namespace qxray::core::connection::connectionIO
 
-using namespace Qv2ray::core::connection;
-using namespace Qv2ray::core::connection::connectionIO;
+using namespace qxray::core::connection;
+using namespace qxray::core::connection::connectionIO;

@@ -1,5 +1,6 @@
 #include "w_RoutesEditor.hpp"
 
+#include "base/models/ConnectionValidation.hpp"
 #include "components/plugins/QvPluginHost.hpp"
 #include "core/connection/Generation.hpp"
 #include "core/handler/ConfigHandler.hpp"
@@ -28,7 +29,7 @@
 #define QV_MODULE_NAME "RouteEditor"
 
 using namespace QtNodes;
-using namespace Qv2ray::ui::nodemodels;
+using namespace qxray::ui::nodemodels;
 
 namespace
 {
@@ -61,8 +62,8 @@ namespace
 void RouteEditor::updateColorScheme()
 {
     // Setup icons according to the theme settings.
-    addInboundBtn->setIcon(QIcon(QV2RAY_COLORSCHEME_FILE("add")));
-    addOutboundBtn->setIcon(QIcon(QV2RAY_COLORSCHEME_FILE("add")));
+    addInboundBtn->setIcon(QIcon(qxray_COLORSCHEME_FILE("add")));
+    addOutboundBtn->setIcon(QIcon(qxray_COLORSCHEME_FILE("add")));
     if (GlobalConfig.uiConfig.useDarkTheme)
     {
         QtNodes::NodeStyle::reset();
@@ -166,12 +167,12 @@ void RouteEditor::OnDispatcherOutboundCreated(std::shared_ptr<OutboundObjectMeta
 
 void RouteEditor::OnDispatcherRuleCreated(std::shared_ptr<RuleObject> rule, QtNodes::Node &)
 {
-    ruleListWidget->addItem(rule->QV2RAY_RULE_TAG);
+    ruleListWidget->addItem(rule->qxray_RULE_TAG);
 }
 
 void RouteEditor::OnDispatcherRuleDeleted(const RuleObject &rule)
 {
-    const auto items = ruleListWidget->findItems(rule.QV2RAY_RULE_TAG, Qt::MatchExactly);
+    const auto items = ruleListWidget->findItems(rule.qxray_RULE_TAG, Qt::MatchExactly);
     if (!items.isEmpty())
         ruleListWidget->takeItem(ruleListWidget->row(items.first()));
 }
@@ -217,9 +218,8 @@ void RouteEditor::OnDispatcherEditChainRequested(const QString &)
 
 CONFIGROOT RouteEditor::OpenEditor()
 {
-    auto result = this->exec();
-    if (result != QDialog::Accepted)
-        return original;
+    while (this->exec() == QDialog::Accepted)
+    {
 
     const auto &[inbounds, rules, outbounds] = nodeDispatcher->GetData();
     //
@@ -312,7 +312,12 @@ CONFIGROOT RouteEditor::OpenEditor()
         observatory["subjectSelector"] = QJsonArray::fromStringList(SplitLines(obSubjectSelectorTxt->toPlainText()));
         root["observatory"] = observatory;
     }
-    return root;
+    QString validationError;
+    if (qxray::base::validation::ValidateRouteConfig(root, &validationError))
+        return root;
+    QvMessageBoxWarn(this, tr("Invalid route configuration"), validationError);
+    }
+    return original;
 }
 
 RouteEditor::~RouteEditor()

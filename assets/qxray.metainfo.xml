@@ -1,0 +1,68 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>com.github.qxray</id>
+  <metadata_license>CC-BY-SA-3.0</metadata_license>
+  <project_license>GPL-3.0+</project_license>
+  <name>qxray</name>
+  <summary>qxray is a cross-platform Xray/V2Ray graphical frontend written in Qt</summary>
+
+  <description>
+    <p>
+      qxray is a cross-platform Xray/V2Ray graphical frontend written in Qt which can improve the proxy user experience.
+      Xray-core is the default core, while V2Ray-core v5 (v2fly) is also selectable.
+      qxray helps users manage connections and routing and can automatically set the system proxy.
+    </p>
+  </description>
+
+  <categories>
+    <category>Network</category>
+  </categories>
+
+  <developer>
+    <name>Leroy.H.Y</name>
+  </developer>
+
+  <launchable type="desktop-id">qxray.desktop</launchable>
+
+  <screenshots>
+    <screenshot type="default">
+      <caption>The main window</caption>
+      <image>https://user-images.githubusercontent.com/7822648/72329040-ffcd9180-36ee-11ea-80de-0f30bd59fa22.png</image>
+    </screenshot>
+  </screenshots>
+
+  <releases>
+    <release version="3.0.1" date="2026-12-27">
+      <description>
+        <p>
+          New upstream release with Qt 6 and Xray-core support.
+        </p>
+        <ul>
+          <li>Migrate to Qt 6 and refresh Linux build dependencies for Debian 13</li>
+          <li>Add Xray-core as the default core and support V2Ray-core v5 (v2fly)</li>
+          <li>Add Hysteria, Shadowsocks 2022 and VLESS encryption options</li>
+          <li>Add encrypted subscriptions and portable core bundles</li>
+          <li>Add PineJade light and dark themes</li>
+          <li>Add an upgrade-aware Windows installer and configuration migration</li>
+        </ul>
+      </description>
+    </release>
+    <release version="2.0.1" date="2019-1-28">
+      <description>
+        <p>
+          New bugfix version.
+        </p>
+        <ul>
+          <li>Prevent messing up vcore logs</li>
+          <li>upstream: solved QTimer issue and golang memory leak issue</li>
+          <li>fix: fixed duplicated scheme:// in GNOME system settings</li>
+          <li>add: added os process signals support</li>
+          <li>add: enable hiding qxray when performing screenshot, fixed #283</li>
+        </ul>
+      </description>
+    </release>
+  </releases>
+  <content_rating type="oars-1.1" />
+  <url type="homepage">https://github.com/qxray/qxray</url>
+  <url type="bugtracker">https://github.com/qxray/qxray/issues</url>
+</component>

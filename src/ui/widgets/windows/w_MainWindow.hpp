@@ -10,12 +10,13 @@
 #include "ui_w_MainWindow.h"
 
 #include <QHostAddress>
+#include <QElapsedTimer>
 #include <QMainWindow>
 #include <QMenu>
 #include <QSet>
 #include <QTimer>
 
-namespace Qv2rayPlugin
+namespace qxrayPlugin
 {
 }
 
@@ -63,6 +64,23 @@ class MainWindow
   private:
     // Do not declare as slots, we connect them manually.
 
+    struct SystemProxyEndpoint
+    {
+        QString address;
+        int httpPort = 0;
+        int socksPort = 0;
+
+        bool isValid() const
+        {
+            return !address.isEmpty() && ((httpPort > 0 && httpPort < 65536) || (socksPort > 0 && socksPort < 65536));
+        }
+
+        QString key() const
+        {
+            return address + "|" + QString::number(httpPort) + "|" + QString::number(socksPort);
+        }
+    };
+
     void Action_Exit();
     void Action_Start();
     void Action_SetAutoConnection();
@@ -91,15 +109,19 @@ class MainWindow
     void OnVCoreLogAvailable(const ConnectionGroupPair &id, const QString &log);
     //
     void SortConnectionList(ConnectionInfoRole byCol, bool asending);
-    void SortConnectionList(Qv2ray::base::view_state::ConnectionSortField field, bool ascending);
-    void SetConnectionFilterMode(Qv2ray::base::view_state::ConnectionFilterMode mode);
+    void SortConnectionList(qxray::base::view_state::ConnectionSortField field, bool ascending);
+    void SetConnectionFilterMode(qxray::base::view_state::ConnectionFilterMode mode);
     void OnFilterTextChanged(const QString &text);
     void UpdateConnectionViewActionIcons();
     void UpdateCollapseGroupsButton();
-    Qv2ray::base::view_state::ConnectionViewState CaptureViewState() const;
+    qxray::base::view_state::ConnectionViewState CaptureViewState() const;
     void RestoreViewState(const QJsonObject &object);
     void ScheduleUiStateSave();
     void FlushUiStateSave();
+    void FlushFilterText();
+    void FlushPendingLogs();
+    void FlushPendingStatsPoint();
+    void ResetPendingStats();
     //
     void ReloadRecentConnectionList();
     void OnRecentConnectionsMenuReadyToShow();
@@ -111,6 +133,11 @@ class MainWindow
     void UpdateActionTranslations();
     static QIcon TrayStatusDotIcon();
     void UpdateTrayStatusIcons();
+    void UpdateTrayPresentation();
+    void RefreshSystemProxyStateFromSystem();
+    SystemProxyEndpoint ResolveSystemProxyEndpoint() const;
+    void ApplySystemProxyEndpoint(const SystemProxyEndpoint &endpoint, bool interactive, bool announce);
+    void SyncSystemProxyState(bool initial);
     void ToggleBypassCN();
     void ToggleSystemProxy();
     QString FormatRecentConnectionLatency(const ConnectionId &id) const;
@@ -175,7 +202,7 @@ class MainWindow
     DECL_ACTION(filterMenu, filterAction_ShowDisconnected);
     DECL_ACTION(graphWidgetMenu, action_RCM_CopyGraph);
     DECL_ACTION(logRCM_Menu, action_RCM_SwitchCoreLog);
-    DECL_ACTION(logRCM_Menu, action_RCM_SwitchQv2rayLog);
+    DECL_ACTION(logRCM_Menu, action_RCM_SwitchqxrayLog);
     DECL_ACTION(logRCM_Menu, action_RCM_CopyRecentLogs);
     DECL_ACTION(logRCM_Menu, action_RCM_CopySelected);
 #undef DECL_ACTION
@@ -185,13 +212,31 @@ class MainWindow
     //
     int qvLogTimerId = -1;
     bool qvLogAutoScoll = true;
+    // Last known real system proxy state reported by the OS backend.
     bool tray_SystemProxyEnabled = false;
+    bool tray_NodeConnected = false;
+    bool systemProxyInitialSyncPending = true;
+    QString systemProxyAppliedEndpointKey;
+    QString systemProxyLastAttemptKey;
+    QElapsedTimer systemProxyLastAttempt;
     QSet<QString> tray_TestingConnectionIds;
-    Qv2ray::base::view_state::ConnectionSortField currentSortField = Qv2ray::base::view_state::ConnectionSortField::Name;
+    qxray::base::view_state::ConnectionSortField currentSortField = qxray::base::view_state::ConnectionSortField::Name;
     bool currentSortAscending = true;
-    Qv2ray::base::view_state::ConnectionFilterMode currentFilterMode = Qv2ray::base::view_state::ConnectionFilterMode::All;
+    qxray::base::view_state::ConnectionFilterMode currentFilterMode = qxray::base::view_state::ConnectionFilterMode::All;
     bool restoringUiState = false;
     QTimer *uiStateSaveTimer = nullptr;
+    QTimer *filterDebounceTimer = nullptr;
+    QTimer *logFlushTimer = nullptr;
+    QTimer *statsUpdateTimer = nullptr;
+    QTimer *systemProxySyncTimer = nullptr;
+    QElapsedTimer statsLastChartUpdate;
+    QMap<SpeedWidget::GraphType, long> pendingStatsPoint;
+    bool hasPendingStatsPoint = false;
+    QString pendingNetSpeedText;
+    QString pendingDataAmountText;
+    QString pendingTrayTooltip;
+    QString pendingVCoreLog;
+    QString pendingQvLog;
     //
     ConnectionGroupPair lastConnected;
     void MWSetSystemProxy();
@@ -203,5 +248,5 @@ class MainWindow
     //
     void updateColorScheme();
     //
-    Qv2ray::ui::widgets::models::ConnectionListHelper *modelHelper;
+    qxray::ui::widgets::models::ConnectionListHelper *modelHelper;
 };

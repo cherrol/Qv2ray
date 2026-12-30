@@ -1,6 +1,6 @@
 #include "core/connection/Generation.hpp"
 
-namespace Qv2ray::core::connection::generation::misc
+namespace qxray::core::connection::generation::misc
 {
     QJsonObject GenerateAPIEntry(const QString &tag, bool withHandler, bool withLogger, bool withStats)
     {
@@ -8,7 +8,7 @@ namespace Qv2ray::core::connection::generation::misc
         QJsonArray services;
 
         // Reflection is only needed for tooling that enumerates the API, which
-        // Qv2ray does not use. Keep the default surface minimal: statistics only.
+        // qxray does not use. Keep the default surface minimal: statistics only.
         services << "ReflectionService";
 
         if (withHandler)
@@ -23,4 +23,4 @@ namespace Qv2ray::core::connection::generation::misc
         JADD(services, tag)
         return root;
     }
-} // namespace Qv2ray::core::connection::generation::misc
+} // namespace qxray::core::connection::generation::misc

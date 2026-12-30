@@ -1,10 +1,10 @@
 #pragma once
-#include "base/Qv2rayBase.hpp"
+#include "base/qxrayBase.hpp"
 
-namespace Qv2ray::components::geosite
+namespace qxray::components::geosite
 {
     QStringList ReadGeoSiteFromFile(const QString &filepath);
-} // namespace Qv2ray::components::geosite
+} // namespace qxray::components::geosite
 
-using namespace Qv2ray::components;
-using namespace Qv2ray::components::geosite;
+using namespace qxray::components;
+using namespace qxray::components::geosite;

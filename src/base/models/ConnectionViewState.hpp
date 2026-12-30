@@ -10,7 +10,7 @@
 
 #include <limits>
 
-namespace Qv2ray::base::view_state
+namespace qxray::base::view_state
 {
     enum class ConnectionFilterMode
     {
@@ -179,4 +179,4 @@ namespace Qv2ray::base::view_state
             state.logVisible = object.value(QStringLiteral("logVisible")).toBool();
         return state;
     }
-} // namespace Qv2ray::base::view_state
+} // namespace qxray::base::view_state

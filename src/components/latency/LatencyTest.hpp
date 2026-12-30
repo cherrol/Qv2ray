@@ -1,11 +1,12 @@
 #pragma once
-#include "base/Qv2rayBase.hpp"
+#include "base/qxrayBase.hpp"
+#include "LatencyReport.hpp"
 namespace uvw
 {
     class Loop;
 }
 struct sockaddr_storage;
-namespace Qv2ray::components::latency
+namespace qxray::components::latency
 {
     class LatencyTestThread;
     struct LatencyTestResult
@@ -16,7 +17,8 @@ namespace Qv2ray::components::latency
         long worst = LATENCY_TEST_VALUE_ERROR;
         long best = LATENCY_TEST_VALUE_ERROR;
         long avg = LATENCY_TEST_VALUE_ERROR;
-        Qv2rayLatencyTestingMethod method;
+        qxrayLatencyTestingMethod method;
+        LatencyReport report;
     };
     struct LatencyTestRequest
     {
@@ -24,8 +26,19 @@ namespace Qv2ray::components::latency
         QString host;
         int port;
         int totalCount;
-        Qv2rayLatencyTestingMethod method;
+        qxrayLatencyTestingMethod method;
     };
+
+    inline QString LatencyMethodName(qxrayLatencyTestingMethod method)
+    {
+        switch (method)
+        {
+            case TCPING: return QStringLiteral("tcping");
+            case ICMPING: return QStringLiteral("icmping");
+            case REALPING: return QStringLiteral("realping");
+            default: return QStringLiteral("unknown");
+        }
+    }
 
     // Whether a direct (non-proxied) latency probe can reach this outbound.
     // Hysteria and Hysteria2 use QUIC over UDP, so a TCP connect or ICMP echo
@@ -37,9 +50,10 @@ namespace Qv2ray::components::latency
         Q_OBJECT
       public:
         explicit LatencyTestHost(const int defaultCount = 3, QObject *parent = nullptr);
-        void TestLatency(const ConnectionId &connectionId, Qv2rayLatencyTestingMethod);
-        void TestLatency(const QList<ConnectionId> &connectionIds, Qv2rayLatencyTestingMethod);
+        void TestLatency(const ConnectionId &connectionId, qxrayLatencyTestingMethod);
+        void TestLatency(const QList<ConnectionId> &connectionIds, qxrayLatencyTestingMethod);
         void StopAllLatencyTest();
+        void SetTestCount(int count);
 
         ~LatencyTestHost() override;
 
@@ -53,7 +67,7 @@ namespace Qv2ray::components::latency
         // and libuv event loop is fast.
         LatencyTestThread *latencyThread;
     };
-} // namespace Qv2ray::components::latency
+} // namespace qxray::components::latency
 
-using namespace Qv2ray::components::latency;
+using namespace qxray::components::latency;
 Q_DECLARE_METATYPE(LatencyTestResult)

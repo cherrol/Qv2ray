@@ -17,11 +17,16 @@
 
 #include "QvNTPClient.hpp"
 
-#if QV2RAY_FEATURE(util_has_ntp)
+#if qxray_FEATURE(util_has_ntp)
 #include <cmath>
+#include <QDebug>
 
-namespace Qv2ray::components::ntp
+namespace qxray::components::ntp
 {
+    namespace
+    {
+        constexpr int NTP_REQUEST_TIMEOUT_MS = 5000;
+    }
 
     NtpTimestamp NtpTimestamp::fromDateTime(const QDateTime &dateTime)
     {
@@ -159,9 +164,21 @@ namespace Qv2ray::components::ntp
     void NtpClient::init(const QHostAddress &bindAddress, quint16 bindPort)
     {
         mSocket = new QUdpSocket(this);
-        mSocket->bind(bindAddress, bindPort);
+        mTimeoutTimer = new QTimer(this);
+        mTimeoutTimer->setSingleShot(true);
+        mTimeoutTimer->setInterval(NTP_REQUEST_TIMEOUT_MS);
+        mHasPendingRequest = false;
+        mExpectedPort = 0;
+        memset(&mExpectedOriginateTimestamp, 0, sizeof(mExpectedOriginateTimestamp));
+
+        if (!mSocket->bind(bindAddress, bindPort))
+        {
+            mLastError = QStringLiteral("Failed to bind NTP client socket: %1").arg(mSocket->errorString());
+            qWarning() << "NtpClient:" << mLastError;
+        }
 
         connect(mSocket, SIGNAL(readyRead()), this, SLOT(readPendingDatagrams()));
+        connect(mTimeoutTimer, &QTimer::timeout, this, &NtpClient::handleTimeout);
     }
 
     NtpClient::~NtpClient()
@@ -169,10 +186,29 @@ namespace Qv2ray::components::ntp
         return;
     }
 
+    void NtpClient::clearPendingRequest()
+    {
+        mHasPendingRequest = false;
+        mTimeoutTimer->stop();
+        memset(&mExpectedOriginateTimestamp, 0, sizeof(mExpectedOriginateTimestamp));
+        mExpectedAddress = QHostAddress();
+        mExpectedPort = 0;
+    }
+
     bool NtpClient::sendRequest(const QHostAddress &address, quint16 port)
     {
-        if (mSocket->state() != QAbstractSocket::BoundState)
+        mLastError.clear();
+        if (address.isNull() || port == 0)
+        {
+            mLastError = QStringLiteral("Invalid NTP server address or port");
             return false;
+        }
+        if (mSocket->state() != QAbstractSocket::BoundState)
+        {
+            if (mLastError.isEmpty())
+                mLastError = QStringLiteral("NTP client socket is not bound");
+            return false;
+        }
 
         /* Initialize the NTP packet. */
         NtpPacket packet;
@@ -182,10 +218,33 @@ namespace Qv2ray::components::ntp
         packet.transmitTimestamp = NtpTimestamp::fromDateTime(QDateTime::currentDateTimeUtc());
 
         /* Send it. */
-        if (mSocket->writeDatagram(reinterpret_cast<const char *>(&packet), sizeof(packet), address, port) < 0)
+        const qint64 written = mSocket->writeDatagram(reinterpret_cast<const char *>(&packet), sizeof(packet), address, port);
+        if (written != static_cast<qint64>(sizeof(packet)))
+        {
+            mLastError = QStringLiteral("Failed to send NTP request: %1").arg(mSocket->errorString());
             return false;
+        }
+
+        // Only accept a reply from the server and port we just queried that
+        // echoes our transmit timestamp (RFC 5905 originate check).
+        clearPendingRequest();
+        mHasPendingRequest = true;
+        mExpectedAddress = address;
+        mExpectedPort = port;
+        mExpectedOriginateTimestamp = packet.transmitTimestamp;
+        mTimeoutTimer->start();
 
         return true;
+    }
+
+    void NtpClient::handleTimeout()
+    {
+        if (!mHasPendingRequest)
+            return;
+        clearPendingRequest();
+        mLastError = QStringLiteral("NTP request timed out");
+        qWarning() << "NtpClient:" << mLastError;
+        Q_EMIT requestFailed(mLastError);
     }
 
     void NtpClient::readPendingDatagrams()
@@ -201,6 +260,40 @@ namespace Qv2ray::components::ntp
             if (mSocket->readDatagram(reinterpret_cast<char *>(&packet), sizeof(packet), &address, &port) < (qint64) sizeof(NtpPacket))
                 continue;
 
+            if (!mHasPendingRequest)
+                continue;
+            if (address != mExpectedAddress || port != mExpectedPort)
+            {
+                qWarning() << "NtpClient: ignoring reply from unexpected source" << address.toString() << port;
+                continue;
+            }
+            if (packet.basic.flags.mode != ServerMode)
+            {
+                qWarning() << "NtpClient: ignoring reply with invalid mode" << packet.basic.flags.mode;
+                continue;
+            }
+            if (packet.basic.stratum < PrimaryStratum || packet.basic.stratum > SecondaryStratumLast)
+            {
+                qWarning() << "NtpClient: ignoring reply with invalid stratum" << packet.basic.stratum;
+                continue;
+            }
+            if (packet.basic.flags.leapIndicator == UnsynchronizedWarning)
+            {
+                qWarning() << "NtpClient: ignoring reply from unsynchronized server";
+                continue;
+            }
+            if (packet.basic.originateTimestamp.seconds != mExpectedOriginateTimestamp.seconds ||
+                packet.basic.originateTimestamp.fraction != mExpectedOriginateTimestamp.fraction)
+            {
+                qWarning() << "NtpClient: ignoring reply with mismatched originate timestamp";
+                continue;
+            }
+            if (packet.basic.transmitTimestamp.seconds == 0)
+            {
+                qWarning() << "NtpClient: ignoring reply with missing transmit timestamp";
+                continue;
+            }
+
             QDateTime now = QDateTime::currentDateTime();
 
             /* Prepare reply. */
@@ -209,10 +302,12 @@ namespace Qv2ray::components::ntp
             replyPrivate->destinationTime = now;
             NtpReply reply(replyPrivate);
 
+            clearPendingRequest();
+
             /* Notify. */
             Q_EMIT replyReceived(address, port, reply);
         }
     }
 
-} // namespace Qv2ray::components::ntp
+} // namespace qxray::components::ntp
 #endif

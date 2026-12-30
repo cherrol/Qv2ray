@@ -7,7 +7,7 @@ namespace uvw
     class Loop;
 }
 
-namespace Qv2rayPlugin::Latency
+namespace qxrayPlugin::Latency
 {
     struct LatencyTestRequest
     {
@@ -61,4 +61,4 @@ namespace Qv2rayPlugin::Latency
         virtual QList<LatencyTestEngineInfo> PluginLatencyTestEngines() const = 0;
     };
 
-} // namespace Qv2rayPlugin::Latency
+} // namespace qxrayPlugin::Latency

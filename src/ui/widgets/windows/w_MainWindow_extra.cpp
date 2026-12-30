@@ -1,5 +1,5 @@
 #include "components/proxy/QvProxyConfigurator.hpp"
-#include "ui/widgets/Qv2rayWidgetApplication.hpp"
+#include "ui/widgets/qxrayWidgetApplication.hpp"
 #include "ui/widgets/common/WidgetUIBase.hpp"
 #include "ui/widgets/styles/PineJadeTheme.hpp"
 #include "utils/QvHelpers.hpp"
@@ -48,9 +48,30 @@ void MainWindow::UpdateTrayStatusIcons()
     tray_action_SystemProxy->setIcon(tray_SystemProxyEnabled ? activeDot : QIcon());
 }
 
+void MainWindow::UpdateTrayPresentation()
+{
+    if (tray_SystemProxyEnabled)
+        qvAppTrayIcon->setIcon(Q_TRAYICON("tray-systemproxy"));
+    else if (tray_NodeConnected)
+        qvAppTrayIcon->setIcon(Q_TRAYICON("tray-connected"));
+    else
+        qvAppTrayIcon->setIcon(Q_TRAYICON("tray"));
+    tray_action_SystemProxy->setEnabled(tray_NodeConnected || tray_SystemProxyEnabled);
+    UpdateTrayStatusIcons();
+}
+
+void MainWindow::RefreshSystemProxyStateFromSystem()
+{
+    const auto state = QuerySystemProxyState();
+    if (!state.known)
+        return;
+    tray_SystemProxyEnabled = state.enabled();
+    UpdateTrayPresentation();
+}
+
 void MainWindow::OnTrayRootMenuReadyToShow()
 {
-    UpdateTrayStatusIcons();
+    SyncSystemProxyState(false);
 }
 
 void MainWindow::ToggleBypassCN()
@@ -67,6 +88,7 @@ void MainWindow::ToggleBypassCN()
 
 void MainWindow::ToggleSystemProxy()
 {
+    RefreshSystemProxyStateFromSystem();
     if (tray_SystemProxyEnabled)
         MWClearSystemProxy();
     else
@@ -122,7 +144,7 @@ void MainWindow::MWToggleVisibility()
 
 void MainWindow::MWShowWindow()
 {
-#if QV2RAY_FEATURE(ui_has_store_state)
+#if qxray_FEATURE(ui_has_store_state)
     const bool wasRestoring = restoringUiState;
     restoringUiState = true;
     RestoreState();
@@ -148,7 +170,7 @@ void MainWindow::MWHideWindow()
     ProcessSerialNumber psn = { 0, kCurrentProcess };
     TransformProcessType(&psn, kProcessTransformToUIElementApplication);
 #endif
-#if QV2RAY_FEATURE(ui_has_store_state)
+#if qxray_FEATURE(ui_has_store_state)
     FlushUiStateSave();
 #endif
     this->hide();
@@ -157,69 +179,163 @@ void MainWindow::MWHideWindow()
 
 void MainWindow::MWSetSystemProxy()
 {
-    const auto inboundInfo = KernelInstance->GetCurrentConnectionInboundInfo();
-    bool httpEnabled = false;
-    bool socksEnabled = false;
-    int httpPort = 0;
-    int socksPort = 0;
-    QString httpAddress;
-    QString socksAddress;
+    ApplySystemProxyEndpoint(ResolveSystemProxyEndpoint(), true, true);
+}
 
-    for (const auto &info : inboundInfo)
+MainWindow::SystemProxyEndpoint MainWindow::ResolveSystemProxyEndpoint() const
+{
+    SystemProxyEndpoint endpoint;
+    if (tray_NodeConnected)
     {
-        if (info.protocol == "http")
+        QString httpAddress;
+        QString socksAddress;
+        for (const auto &info : KernelInstance->GetCurrentConnectionInboundInfo())
         {
-            httpEnabled = true;
-            httpPort = info.port;
-            httpAddress = info.address;
+            if (info.protocol == "http")
+            {
+                endpoint.httpPort = info.port;
+                httpAddress = info.address;
+            }
+            else if (info.protocol == "socks")
+            {
+                endpoint.socksPort = info.port;
+                socksAddress = info.address;
+            }
         }
-        else if (info.protocol == "socks")
-        {
-            socksEnabled = true;
-            socksPort = info.port;
-            socksAddress = info.address;
-        }
+        endpoint.address = endpoint.httpPort > 0 ? httpAddress : socksAddress;
     }
 
-    QString proxyAddress;
-    if (httpEnabled)
-        proxyAddress = httpAddress;
-    else if (socksEnabled)
-        proxyAddress = socksAddress;
+    if (endpoint.httpPort <= 0 && endpoint.socksPort <= 0)
+    {
+        endpoint.address = GlobalConfig.inboundConfig.listenip;
+        if (GlobalConfig.inboundConfig.useHTTP)
+            endpoint.httpPort = GlobalConfig.inboundConfig.httpSettings.port;
+        if (GlobalConfig.inboundConfig.useSocks)
+            endpoint.socksPort = GlobalConfig.inboundConfig.socksSettings.port;
+    }
 
-    const QHostAddress ha(proxyAddress);
+    const QHostAddress ha(endpoint.address);
     if (ha.isEqual(QHostAddress::AnyIPv4)) // "0.0.0.0"
-        proxyAddress = "127.0.0.1";
+        endpoint.address = "127.0.0.1";
     else if (ha.isEqual(QHostAddress::AnyIPv6)) // "::"
-        proxyAddress = "::1";
+        endpoint.address = "::1";
+    return endpoint;
+}
 
-    if (!proxyAddress.isEmpty())
-    {
-        LOG("ProxyAddress: " + proxyAddress);
-        LOG("HTTP Port: " + QSTRN(httpPort));
-        LOG("SOCKS Port: " + QSTRN(socksPort));
-        SetSystemProxy(proxyAddress, httpPort, socksPort);
-        tray_SystemProxyEnabled = true;
-        UpdateTrayStatusIcons();
-        qvAppTrayIcon->setIcon(Q_TRAYICON("tray-systemproxy"));
-        if (!GlobalConfig.uiConfig.quietMode)
-        {
-            QvWidgetApplication->ShowTrayMessage(tr("System proxy configured."));
-        }
-    }
-    else
+void MainWindow::ApplySystemProxyEndpoint(const SystemProxyEndpoint &endpoint, bool interactive, bool announce)
+{
+    if (!endpoint.isValid())
     {
         LOG("Neither of HTTP nor SOCKS is enabled, cannot set system proxy.");
-        QvMessageBoxWarn(this, tr("Cannot set system proxy"), tr("Both HTTP and SOCKS inbounds are not enabled"));
+        RefreshSystemProxyStateFromSystem();
+        if (interactive)
+            QvMessageBoxWarn(this, tr("Cannot set system proxy"), tr("Both HTTP and SOCKS inbounds are not enabled"));
+        return;
     }
+
+    LOG("ProxyAddress: " + endpoint.address);
+    LOG("HTTP Port: " + QSTRN(endpoint.httpPort));
+    LOG("SOCKS Port: " + QSTRN(endpoint.socksPort));
+    systemProxyLastAttempt.restart();
+    systemProxyLastAttemptKey = endpoint.key();
+    const auto result = SetSystemProxy(endpoint.address, endpoint.httpPort, endpoint.socksPort);
+    if (!result.success)
+    {
+        LOG("Failed to set system proxy: " + result.errorMessage);
+        RefreshSystemProxyStateFromSystem();
+        if (interactive)
+        {
+            QvMessageBoxWarn(this, tr("Cannot set system proxy"),
+                             result.errorMessage.isEmpty() ? tr("Failed to apply system proxy settings.") : result.errorMessage);
+        }
+        return;
+    }
+    systemProxyAppliedEndpointKey = endpoint.key();
+    systemProxyLastAttempt.invalidate();
+    systemProxyLastAttemptKey.clear();
+    RefreshSystemProxyStateFromSystem();
+    if (announce && !GlobalConfig.uiConfig.quietMode)
+    {
+        QvWidgetApplication->ShowTrayMessage(tr("System proxy configured."));
+    }
+}
+
+void MainWindow::SyncSystemProxyState(bool initial)
+{
+    if (initial)
+        systemProxyInitialSyncPending = true;
+    const auto state = QuerySystemProxyState();
+    if (!state.known)
+        return;
+
+    const bool wasEnabled = tray_SystemProxyEnabled;
+    tray_SystemProxyEnabled = state.enabled();
+    if (!tray_SystemProxyEnabled)
+    {
+        systemProxyInitialSyncPending = false;
+        systemProxyAppliedEndpointKey.clear();
+        UpdateTrayPresentation();
+        return;
+    }
+
+    const auto endpoint = ResolveSystemProxyEndpoint();
+    bool shouldApply = false;
+    if (systemProxyInitialSyncPending || !wasEnabled)
+    {
+        shouldApply = true;
+    }
+    else if (endpoint.isValid())
+    {
+        if (endpoint.key() != systemProxyAppliedEndpointKey)
+        {
+            shouldApply = true;
+        }
+        else if (state.autoConfigEnabled)
+        {
+            // qxray manages the system proxy as an explicit manual proxy.
+            // A PAC configuration left in place means it was changed elsewhere.
+            shouldApply = true;
+        }
+        else if (state.manualEnabled && !state.proxyServer.isEmpty())
+        {
+            const int port = endpoint.httpPort > 0 ? endpoint.httpPort : endpoint.socksPort;
+            const auto expected = FormatWindowsProxyServer(endpoint.address, port);
+            if (state.proxyServer.compare(expected, Qt::CaseInsensitive) != 0)
+                shouldApply = true;
+        }
+    }
+    systemProxyInitialSyncPending = false;
+
+    if (!shouldApply)
+    {
+        UpdateTrayPresentation();
+        return;
+    }
+
+    // Retry the same endpoint at most once every 10 seconds, but do not delay
+    // applying a new endpoint (for example after connecting to another node).
+    const bool sameFailedTarget = systemProxyLastAttempt.isValid() && systemProxyLastAttemptKey == endpoint.key() &&
+                                  systemProxyLastAttempt.elapsed() < 10000;
+    if (sameFailedTarget)
+        UpdateTrayPresentation();
+    else
+        ApplySystemProxyEndpoint(endpoint, false, false);
 }
 
 void MainWindow::MWClearSystemProxy()
 {
-    ClearSystemProxy();
+    const auto result = ClearSystemProxy();
+    if (!result.success)
+    {
+        LOG("Failed to clear system proxy: " + result.errorMessage);
+        RefreshSystemProxyStateFromSystem();
+        QvMessageBoxWarn(this, tr("Cannot clear system proxy"),
+                         result.errorMessage.isEmpty() ? tr("Failed to remove system proxy settings.") : result.errorMessage);
+        return;
+    }
+    systemProxyAppliedEndpointKey.clear();
     tray_SystemProxyEnabled = false;
-    UpdateTrayStatusIcons();
-    qvAppTrayIcon->setIcon(KernelInstance->CurrentConnection().isEmpty() ? Q_TRAYICON("tray") : Q_TRAYICON("tray-connected"));
+    RefreshSystemProxyStateFromSystem();
     if (!GlobalConfig.uiConfig.quietMode)
     {
         QvWidgetApplication->ShowTrayMessage(tr("System proxy removed."));
@@ -302,7 +418,7 @@ void MainWindow::CheckSubscriptionsUpdate()
 void MainWindow::updateColorScheme()
 {
     EnsurePineJadeLayout();
-    qvAppTrayIcon->setIcon(KernelInstance->CurrentConnection().isEmpty() ? Q_TRAYICON("tray") : Q_TRAYICON("tray-connected"));
+    UpdateTrayPresentation();
     //
     if (PineJade::isActive())
     {
@@ -315,32 +431,32 @@ void MainWindow::updateColorScheme()
     }
     else
     {
-        importConfigButton->setIcon(QIcon(QV2RAY_COLORSCHEME_FILE("add")));
+        importConfigButton->setIcon(QIcon(qxray_COLORSCHEME_FILE("add")));
         newConnectionBtn->setIcon(QIcon());
         if (filterSearchAction)
-            filterSearchAction->setIcon(QIcon(QV2RAY_COLORSCHEME_FILE("search")));
+            filterSearchAction->setIcon(QIcon(qxray_COLORSCHEME_FILE("search")));
     }
-    updownImageBox->setStyleSheet("image: url(" + QV2RAY_COLORSCHEME_FILE("netspeed_arrow") + ")");
-    updownImageBox_2->setStyleSheet("image: url(" + QV2RAY_COLORSCHEME_FILE("netspeed_arrow") + ")");
+    updownImageBox->setStyleSheet("image: url(" + qxray_COLORSCHEME_FILE("netspeed_arrow") + ")");
+    updownImageBox_2->setStyleSheet("image: url(" + qxray_COLORSCHEME_FILE("netspeed_arrow") + ")");
     //
     tray_action_ToggleVisibility->setIcon(this->windowIcon());
 
-    action_RCM_Start->setIcon(QIcon(QV2RAY_COLORSCHEME_FILE("start")));
-    action_RCM_Edit->setIcon(QIcon(QV2RAY_COLORSCHEME_FILE("edit")));
-    action_RCM_EditJson->setIcon(QIcon(QV2RAY_COLORSCHEME_FILE("code")));
-    action_RCM_EditComplex->setIcon(QIcon(QV2RAY_COLORSCHEME_FILE("edit")));
-    action_RCM_DuplicateConnection->setIcon(QIcon(QV2RAY_COLORSCHEME_FILE("copy")));
-    action_RCM_DeleteConnection->setIcon(QIcon(QV2RAY_COLORSCHEME_FILE("ashbin")));
-    action_RCM_ResetStats->setIcon(QIcon(QV2RAY_COLORSCHEME_FILE("ashbin")));
-    action_RCM_TestLatency->setIcon(QIcon(QV2RAY_COLORSCHEME_FILE("ping_gauge")));
-    action_RCM_RealLatencyTest->setIcon(QIcon(QV2RAY_COLORSCHEME_FILE("ping_gauge")));
+    action_RCM_Start->setIcon(QIcon(qxray_COLORSCHEME_FILE("start")));
+    action_RCM_Edit->setIcon(QIcon(qxray_COLORSCHEME_FILE("edit")));
+    action_RCM_EditJson->setIcon(QIcon(qxray_COLORSCHEME_FILE("code")));
+    action_RCM_EditComplex->setIcon(QIcon(qxray_COLORSCHEME_FILE("edit")));
+    action_RCM_DuplicateConnection->setIcon(QIcon(qxray_COLORSCHEME_FILE("copy")));
+    action_RCM_DeleteConnection->setIcon(QIcon(qxray_COLORSCHEME_FILE("ashbin")));
+    action_RCM_ResetStats->setIcon(QIcon(qxray_COLORSCHEME_FILE("ashbin")));
+    action_RCM_TestLatency->setIcon(QIcon(qxray_COLORSCHEME_FILE("ping_gauge")));
+    action_RCM_RealLatencyTest->setIcon(QIcon(qxray_COLORSCHEME_FILE("ping_gauge")));
     //
-    clearChartBtn->setIcon(QIcon(QV2RAY_COLORSCHEME_FILE("ashbin")));
-    clearlogButton->setIcon(QIcon(QV2RAY_COLORSCHEME_FILE("ashbin")));
+    clearChartBtn->setIcon(QIcon(qxray_COLORSCHEME_FILE("ashbin")));
+    clearlogButton->setIcon(QIcon(qxray_COLORSCHEME_FILE("ashbin")));
     //
-    locateBtn->setIcon(QIcon(QV2RAY_COLORSCHEME_FILE("map")));
-    sortBtn->setIcon(QIcon(QV2RAY_COLORSCHEME_FILE("arrow-down-filling")));
-    filterBtn->setIcon(QIcon(QV2RAY_COLORSCHEME_FILE("filter")));
+    locateBtn->setIcon(QIcon(qxray_COLORSCHEME_FILE("map")));
+    sortBtn->setIcon(QIcon(qxray_COLORSCHEME_FILE("arrow-down-filling")));
+    filterBtn->setIcon(QIcon(qxray_COLORSCHEME_FILE("filter")));
     UpdateConnectionViewActionIcons();
     UpdateCollapseGroupsButton();
     if (speedChartWidget)
@@ -397,7 +513,7 @@ void MainWindow::UpdateActionTranslations()
     UpdateCollapseGroupsButton();
     //
     action_RCM_SwitchCoreLog->setText(tr("Switch to Core log"));
-    action_RCM_SwitchQv2rayLog->setText(tr("Switch to Qv2ray log"));
+    action_RCM_SwitchqxrayLog->setText(tr("Switch to qxray log"));
     //
     action_RCM_CopyGraph->setText(tr("Copy graph as image."));
     action_RCM_CopyRecentLogs->setText(tr("Copy latest logs."));

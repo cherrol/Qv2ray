@@ -11,7 +11,7 @@
 
 #define QV_MODULE_NAME "VLESSImporter"
 
-namespace Qv2ray::core::connection
+namespace qxray::core::connection
 {
     namespace
     {
@@ -650,4 +650,4 @@ namespace Qv2ray::core::connection
             return Serialize(transfer, server, alias);
         }
     } // namespace serialization::vless
-} // namespace Qv2ray::core::connection
+} // namespace qxray::core::connection

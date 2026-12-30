@@ -4,7 +4,7 @@
 #include "src/core/connection/Serialization.hpp"
 #define CATCH_CONFIG_MAIN
 #include "catch.hpp"
-using namespace Qv2ray::core::connection::serialization;
+using namespace qxray::core::connection::serialization;
 
 SCENARIO("Test Parse Shadowsocks url", "[ParseSSUrl]")
 {
@@ -94,7 +94,7 @@ SCENARIO("Test Parse Shadowsocks url", "[ParseSSUrl]")
 
 TEST_CASE("Shadowsocks 2022 presets, PSK generation and validation")
 {
-    using namespace Qv2ray::base::shadowsocks;
+    using namespace qxray::base::shadowsocks;
     QvTestApplication app;
     REQUIRE(Supported2022Methods().size() == 3);
     REQUIRE(IsSS2022Method("2022-blake3-aes-128-gcm"));

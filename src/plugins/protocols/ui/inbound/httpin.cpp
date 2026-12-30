@@ -2,10 +2,10 @@
 
 #include "BuiltinProtocolPlugin.hpp"
 
-HTTPInboundEditor::HTTPInboundEditor(QWidget *parent) : Qv2rayPlugin::QvPluginEditor(parent)
+HTTPInboundEditor::HTTPInboundEditor(QWidget *parent) : qxrayPlugin::QvPluginEditor(parent)
 {
     setupUi(this);
-    setProperty("QV2RAY_INTERNAL_HAS_STREAMSETTINGS", true);
+    setProperty("qxray_INTERNAL_HAS_STREAMSETTINGS", true);
 }
 
 void HTTPInboundEditor::changeEvent(QEvent *e)
@@ -36,7 +36,7 @@ void HTTPInboundEditor::SetContent(const QJsonObject &content)
 void HTTPInboundEditor::on_httpTimeoutSpinBox_valueChanged(int arg1)
 {
     PLUGIN_EDITOR_LOADING_GUARD
-    content["timtout"] = arg1;
+    content["timeout"] = arg1;
 }
 
 void HTTPInboundEditor::on_httpTransparentCB_stateChanged(int arg1)

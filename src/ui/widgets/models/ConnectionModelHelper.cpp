@@ -105,17 +105,44 @@ void ConnectionListHelper::Filter(const QString &key)
     ApplyFilters();
 }
 
-void ConnectionListHelper::SetFilterMode(Qv2ray::base::view_state::ConnectionFilterMode mode)
+void ConnectionListHelper::SetFilterMode(qxray::base::view_state::ConnectionFilterMode mode)
 {
     filterMode = mode;
     ApplyFilters();
 }
 
-void ConnectionListHelper::ApplyFilters()
+void ConnectionListHelper::ApplyViewState(qxray::base::view_state::ConnectionFilterMode mode, const QStringList &groupIds,
+                                          ConnectionInfoRole role, Qt::SortOrder order, const QString &text)
 {
     if (!parentView || !model)
         return;
+    filterMode = mode;
+    filterText = text;
+    collapsedGroups.clear();
+    for (const auto &groupId : groupIds)
+    {
+        const GroupId id(groupId);
+        if (groups.contains(id))
+            collapsedGroups.insert(id);
+    }
     adjustingExpansion = true;
+    model->setSortRole(role);
+    model->sort(0, order);
+    adjustingExpansion = false;
+    ApplyFilters();
+    emit GroupStateChanged();
+}
+
+void ConnectionListHelper::ApplyFilters()
+{
+    if (!parentView || !model || applyingFilters)
+        return;
+    applyingFilters = true;
+    const bool previousExpansion = adjustingExpansion;
+    adjustingExpansion = true;
+    const bool updatesWereEnabled = parentView->updatesEnabled();
+    parentView->setUpdatesEnabled(false);
+    const QString searchString = filterText.toLower();
     for (const auto &groupId : ConnectionManager->AllGroups())
     {
         if (!groups.contains(groupId))
@@ -132,29 +159,35 @@ void ConnectionListHelper::ApplyFilters()
                 continue;
             const auto connectionItem = model->indexFromItem(pairs[pair]);
             auto *connectionWidget = qobject_cast<ConnectionItemWidget *>(parentView->indexWidget(connectionItem));
-            const bool searchMatched = connectionWidget ? connectionWidget->NameMatched(filterText) : true;
-            const bool stateMatched = Qv2ray::base::view_state::MatchesConnectionFilter(filterMode, ConnectionManager->IsConnected(pair));
+            const bool searchMatched = connectionWidget ? connectionWidget->NameMatchedLower(searchString) : true;
+            const bool stateMatched = qxray::base::view_state::MatchesConnectionFilter(filterMode, ConnectionManager->IsConnected(pair));
             const bool visible = searchMatched && stateMatched;
-            parentView->setRowHidden(connectionItem.row(), connectionItem.parent(), !visible);
+            if (parentView->isRowHidden(connectionItem.row(), connectionItem.parent()) != !visible)
+                parentView->setRowHidden(connectionItem.row(), connectionItem.parent(), !visible);
             isTotallyHide &= !visible;
         }
         if (connectionIds.isEmpty())
         {
             // Keep empty groups discoverable unless a state filter or search
             // specifically excludes them.
-            const bool searchMatched = groupWidget ? groupWidget->NameMatched(filterText) : filterText.isEmpty();
-            isTotallyHide = !(searchMatched && filterMode != Qv2ray::base::view_state::ConnectionFilterMode::Connected);
+            const bool searchMatched = groupWidget ? groupWidget->NameMatchedLower(searchString) : searchString.isEmpty();
+            isTotallyHide = !(searchMatched && filterMode != qxray::base::view_state::ConnectionFilterMode::Connected);
         }
         if (groupWidget)
-            groupWidget->setHidden(isTotallyHide);
+        {
+            if (groupWidget->isHidden() != isTotallyHide)
+                groupWidget->setHidden(isTotallyHide);
+        }
         const bool shouldExpand = !isTotallyHide && !collapsedGroups.contains(groupId);
         if (parentView->isExpanded(groupIndex) != shouldExpand)
             parentView->setExpanded(groupIndex, shouldExpand);
     }
-    adjustingExpansion = false;
+    adjustingExpansion = previousExpansion;
     for (const auto &groupId : groups.keys())
         SyncGroupAppearance(groupId);
     SyncSelection();
+    applyingFilters = false;
+    parentView->setUpdatesEnabled(updatesWereEnabled);
 }
 
 void ConnectionListHelper::SyncSelection()

@@ -1,5 +1,5 @@
 #include "Common.hpp"
-#include "base/Qv2rayBaseApplication.hpp"
+#include "base/qxrayBaseApplication.hpp"
 
 #include <QFile>
 #include <QFileInfo>
@@ -8,7 +8,7 @@
 #define CATCH_CONFIG_MAIN
 #include "catch.hpp"
 
-using namespace Qv2ray;
+using namespace qxray;
 
 SCENARIO("New-version launch paths are validated", "[StartupArguments]")
 {

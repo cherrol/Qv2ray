@@ -8,7 +8,7 @@
 #include <QString>
 #include <cstddef>
 
-namespace Qv2ray::components::latency::icmping
+namespace qxray::components::latency::icmping
 {
     // Returns true when replySequence identifies a sample we actually sent and can
     // safely index startTimevals with. Sequence 0 is never sent, and sequences at or
@@ -35,6 +35,7 @@ namespace Qv2ray::components::latency::icmping
         std::shared_ptr<uvw::timer_handle> timeoutTimer;
         std::shared_ptr<uvw::poll_handle> pollHandle;
         std::vector<timeval> startTimevals;
+        std::vector<bool> answered;
     };
-} // namespace Qv2ray::components::latency::icmping
+} // namespace qxray::components::latency::icmping
 #endif

@@ -9,13 +9,65 @@
 
 #include <QFrame>
 #include <QHBoxLayout>
+#include <QJsonArray>
+#include <QJsonObject>
+#include <QJsonValue>
 #include <QLabel>
+#include <QPushButton>
 #include <QStyle>
+#include <QTimer>
 #include <QToolButton>
 #include <QVBoxLayout>
 
+#include <functional>
+
 constexpr auto INDEX_CONNECTION = 0;
 constexpr auto INDEX_GROUP = 1;
+constexpr int GROUP_DETAILS_REFRESH_DELAY_MS = 120;
+
+namespace
+{
+    quint64 HashCombine(quint64 seed, quint64 value)
+    {
+        return seed ^ (value + 0x9e3779b97f4a7c15ULL + (seed << 6) + (seed >> 2));
+    }
+
+    quint64 HashJsonValue(const QJsonValue &value, quint64 seed = 0);
+
+    quint64 HashJsonObject(const QJsonObject &object, quint64 seed)
+    {
+        seed = HashCombine(seed, 6);
+        for (auto it = object.constBegin(); it != object.constEnd(); ++it)
+        {
+            seed = HashCombine(seed, static_cast<quint64>(qHash(it.key())));
+            seed = HashJsonValue(it.value(), seed);
+        }
+        return HashCombine(seed, 7);
+    }
+
+    quint64 HashJsonValue(const QJsonValue &value, quint64 seed)
+    {
+        switch (value.type())
+        {
+            case QJsonValue::Null: return HashCombine(seed, 1);
+            case QJsonValue::Bool: return HashCombine(seed, value.toBool() ? 3 : 2);
+            case QJsonValue::Double: return HashCombine(seed, static_cast<quint64>(std::hash<double>{}(value.toDouble())));
+            case QJsonValue::String: return HashCombine(seed, static_cast<quint64>(qHash(value.toString())));
+            case QJsonValue::Array:
+            {
+                seed = HashCombine(seed, 4);
+                for (const QJsonValue item : value.toArray())
+                    seed = HashJsonValue(item, seed);
+                return HashCombine(seed, 5);
+            }
+            case QJsonValue::Object:
+            {
+                return HashJsonObject(value.toObject(), seed);
+            }
+            default: return HashCombine(seed, 0);
+        }
+    }
+}
 
 QvMessageBusSlotImpl(ConnectionInfoWidget)
 {
@@ -30,16 +82,14 @@ QvMessageBusSlotImpl(ConnectionInfoWidget)
 
 void ConnectionInfoWidget::updateColorScheme()
 {
-    latencyBtn->setIcon(QIcon(QV2RAY_COLORSCHEME_FILE("ping_gauge")));
-    deleteBtn->setIcon(QIcon(QV2RAY_COLORSCHEME_FILE("ashbin")));
-    editBtn->setIcon(QIcon(QV2RAY_COLORSCHEME_FILE("edit")));
-    editJsonBtn->setIcon(QIcon(QV2RAY_COLORSCHEME_FILE("code")));
+    latencyBtn->setIcon(QIcon(qxray_COLORSCHEME_FILE("ping_gauge")));
+    deleteBtn->setIcon(QIcon(qxray_COLORSCHEME_FILE("ashbin")));
+    editBtn->setIcon(QIcon(qxray_COLORSCHEME_FILE("edit")));
+    editJsonBtn->setIcon(QIcon(qxray_COLORSCHEME_FILE("code")));
     if (heroIcon)
-        heroIcon->setPixmap(QIcon(QV2RAY_COLORSCHEME_FILE("globe")).pixmap(26, 26));
-    //
-    auto isDarkTheme = GlobalConfig.uiConfig.useDarkTheme;
-    qrPixmapBlured = BlurImage(ColorizeImage(qrPixmap, isDarkTheme ? QColor(Qt::black) : QColor(Qt::white), 0.7), 35);
-    qrLabel->setPixmap(IsComplexConfig(connectionId) ? QPixmap(":/assets/icons/qv2ray.png") : (isRealPixmapShown ? qrPixmap : qrPixmapBlured));
+        heroIcon->setPixmap(QIcon(qxray_COLORSCHEME_FILE("globe")).pixmap(26, 26));
+    RefreshQrBlur();
+    qrLabel->setPixmap(IsComplexConfig(connectionId) ? QPixmap(":/assets/icons/qxray.png") : (isRealPixmapShown ? qrPixmap : qrPixmapBlured));
     UpdateHeroState();
 }
 
@@ -175,6 +225,47 @@ ConnectionInfoWidget::ConnectionInfoWidget(QWidget *parent) : QWidget(parent)
     detailsPanel->setObjectName("detailsPanel");
     auto *detailsLayout = new QVBoxLayout(detailsPanel);
     detailsLayout->setContentsMargins(16, 14, 16, 14);
+
+    auto *diagnosticsPanel = new QFrame(detailsPanel);
+    diagnosticsPanel->setObjectName("latencyDiagnosticsPanel");
+    auto *diagnosticsLayout = new QVBoxLayout(diagnosticsPanel);
+    diagnosticsLayout->setContentsMargins(12, 10, 12, 10);
+    diagnosticsLayout->setSpacing(6);
+    auto *diagnosticsTitle = new QLabel(tr("Latency diagnostics & history"), diagnosticsPanel);
+    diagnosticsTitle->setObjectName("metricCaption");
+    diagnosticsLayout->addWidget(diagnosticsTitle);
+    latencyDetailsLabel = new QLabel(tr("No latency report yet."), diagnosticsPanel);
+    latencyDetailsLabel->setObjectName("latencyDetailsLabel");
+    latencyDetailsLabel->setWordWrap(true);
+    latencyDetailsLabel->setTextFormat(Qt::PlainText);
+    latencyDetailsLabel->setTextInteractionFlags(Qt::TextSelectableByMouse);
+    diagnosticsLayout->addWidget(latencyDetailsLabel);
+    latencyTrendLabel = new QLabel(tr("Trend: insufficient history"), diagnosticsPanel);
+    latencyTrendLabel->setObjectName("latencyTrendLabel");
+    latencyTrendLabel->setWordWrap(true);
+    latencyTrendLabel->setTextFormat(Qt::PlainText);
+    latencyTrendLabel->setTextInteractionFlags(Qt::TextSelectableByMouse);
+    diagnosticsLayout->addWidget(latencyTrendLabel);
+    auto *bandwidthRow = new QHBoxLayout();
+    bandwidthRow->setSpacing(8);
+    bandwidthDownloadBtn = new QPushButton(tr("Test download"), diagnosticsPanel);
+    bandwidthDownloadBtn->setObjectName("bandwidthDownloadBtn");
+    bandwidthDownloadBtn->setCursor(Qt::PointingHandCursor);
+    bandwidthUploadBtn = new QPushButton(tr("Test upload"), diagnosticsPanel);
+    bandwidthUploadBtn->setObjectName("bandwidthUploadBtn");
+    bandwidthUploadBtn->setCursor(Qt::PointingHandCursor);
+    bandwidthRow->addWidget(bandwidthDownloadBtn);
+    bandwidthRow->addWidget(bandwidthUploadBtn);
+    bandwidthRow->addStretch(1);
+    diagnosticsLayout->addLayout(bandwidthRow);
+    bandwidthSummaryLabel = new QLabel(tr("Speed test not run"), diagnosticsPanel);
+    bandwidthSummaryLabel->setObjectName("bandwidthSummaryLabel");
+    bandwidthSummaryLabel->setWordWrap(true);
+    bandwidthSummaryLabel->setTextFormat(Qt::PlainText);
+    bandwidthSummaryLabel->setTextInteractionFlags(Qt::TextSelectableByMouse);
+    diagnosticsLayout->addWidget(bandwidthSummaryLabel);
+    detailsLayout->addWidget(diagnosticsPanel);
+    detailsLayout->addSpacing(8);
     detailsLayout->addWidget(stackedWidget);
     root->addSpacing(10);
     root->addWidget(detailsPanel);
@@ -182,6 +273,10 @@ ConnectionInfoWidget::ConnectionInfoWidget(QWidget *parent) : QWidget(parent)
     UpdateLocalProxy();
     //
     QvMessageBusConnect(ConnectionInfoWidget);
+    groupDetailsRefreshTimer = new QTimer(this);
+    groupDetailsRefreshTimer->setSingleShot(true);
+    groupDetailsRefreshTimer->setInterval(GROUP_DETAILS_REFRESH_DELAY_MS);
+    connect(groupDetailsRefreshTimer, &QTimer::timeout, this, &ConnectionInfoWidget::RefreshSelectedGroupDetails);
     updateColorScheme();
     //
     shareLinkTxt->setAutoFillBackground(true);
@@ -193,20 +288,84 @@ ConnectionInfoWidget::ConnectionInfoWidget(QWidget *parent) : QWidget(parent)
     connect(ConnectionManager, &QvConfigHandler::OnConnected, this, &ConnectionInfoWidget::OnConnected);
     connect(ConnectionManager, &QvConfigHandler::OnDisconnected, this, &ConnectionInfoWidget::OnDisConnected);
     connect(ConnectionManager, &QvConfigHandler::OnGroupRenamed, this, &ConnectionInfoWidget::OnGroupRenamed);
+    connect(ConnectionManager, &QvConfigHandler::OnConnectionRenamed, this, [this](const ConnectionId &id, const QString &, const QString &) {
+        // ConfigHandler emits OnConnectionRenamed before committing the new
+        // display name, so refresh from the next event-loop turn.
+        if (connectionId == id && connectionId != NullConnectionId)
+        {
+            QTimer::singleShot(0, this, [this, id]() {
+                if (connectionId == id && ConnectionManager->IsValidId(id))
+                    ShowDetails({ id, groupId });
+            });
+        }
+        else if (connectionId == NullConnectionId && groupId != NullGroupId && ConnectionManager->IsValidId(groupId) &&
+                 ConnectionManager->GetConnections(groupId).contains(id))
+        {
+            ScheduleGroupDetailsRefresh();
+        }
+    });
     connect(ConnectionManager, &QvConfigHandler::OnConnectionModified, this, &ConnectionInfoWidget::OnConnectionModified);
     connect(ConnectionManager, &QvConfigHandler::OnConnectionLinkedWithGroup, this, &ConnectionInfoWidget::OnConnectionModified_Pair);
     connect(ConnectionManager, &QvConfigHandler::OnConnectionRemovedFromGroup, this, &ConnectionInfoWidget::OnConnectionModified_Pair);
+    connect(ConnectionManager, &QvConfigHandler::OnSubscriptionAsyncUpdateFinished, this, [this](const GroupId &gid) {
+        if (connectionId == NullConnectionId && groupId == gid)
+            ScheduleGroupDetailsRefresh();
+    });
     connect(ConnectionManager, &QvConfigHandler::OnLatencyTestStarted, this, [this](const ConnectionId &id) {
         if (id != connectionId || connectionId == NullConnectionId)
             return;
         latencyValueLabel->setText(tr("Testing..."));
         latencyValueLabel->setProperty("quality", "muted");
+        latencyValueLabel->setToolTip({});
         latencyValueLabel->style()->unpolish(latencyValueLabel);
         latencyValueLabel->style()->polish(latencyValueLabel);
     });
     connect(ConnectionManager, &QvConfigHandler::OnLatencyTestFinished, this, [this](const ConnectionId &id, const int average) {
         if (id == connectionId && connectionId != NullConnectionId)
+        {
             UpdateLatencyDisplay(average);
+            UpdateLatencyDetails();
+        }
+    });
+    connect(ConnectionManager, &QvConfigHandler::OnLatencyReportAvailable, this,
+            [this](const ConnectionId &id, const qxray::components::latency::LatencyReport &) {
+                if (id == connectionId && connectionId != NullConnectionId)
+                {
+                    UpdateLatencyDetails();
+                    UpdateLatencyDisplay(GetConnectionLatency(connectionId));
+                }
+            });
+    connect(ConnectionManager, &QvConfigHandler::OnBandwidthTestStarted, this, [this](const ConnectionId &id, const QString &direction) {
+        if (id != connectionId || connectionId == NullConnectionId)
+            return;
+        bandwidthInProgressDirection = direction;
+        bandwidthInProgressPercent = 0;
+        bandwidthInProgressMbps = 0.0;
+        UpdateBandwidthDisplay();
+    });
+    connect(ConnectionManager, &QvConfigHandler::OnBandwidthTestProgress, this,
+            [this](const ConnectionId &id, const QString &direction, int percent, double mbps) {
+                if (id != connectionId || connectionId == NullConnectionId || direction != bandwidthInProgressDirection)
+                    return;
+                bandwidthInProgressPercent = percent;
+                bandwidthInProgressMbps = mbps;
+                UpdateBandwidthDisplay();
+            });
+    connect(ConnectionManager, &QvConfigHandler::OnBandwidthTestFinished, this,
+            [this](const ConnectionId &id, const qxray::components::latency::BandwidthReport &report) {
+                if (id != connectionId || connectionId == NullConnectionId)
+                    return;
+                if (report.direction == bandwidthInProgressDirection)
+                    bandwidthInProgressDirection.clear();
+                UpdateBandwidthDisplay();
+            });
+    connect(bandwidthDownloadBtn, &QPushButton::clicked, this, [this]() {
+        if (connectionId != NullConnectionId)
+            ConnectionManager->StartBandwidthTest(connectionId, QStringLiteral("download"));
+    });
+    connect(bandwidthUploadBtn, &QPushButton::clicked, this, [this]() {
+        if (connectionId != NullConnectionId)
+            ConnectionManager->StartBandwidthTest(connectionId, QStringLiteral("upload"));
     });
 }
 
@@ -226,9 +385,35 @@ void ConnectionInfoWidget::ShowDetails(const ConnectionGroupPair &_identifier)
         const auto fullName = GetDisplayName(connectionId);
         connNameLabel->setText(titleMetrics.elidedText(fullName, Qt::ElideRight, 245));
         connNameLabel->setToolTip(fullName);
-        auto shareLink = ConvertConfigToString(_identifier);
+        const auto connectionRoot = ConnectionManager->GetConnectionRoot(connectionId);
+        const bool isComplex = IsComplexConfig(connectionRoot);
+        quint64 detailHash = 0;
+        detailHash = HashCombine(detailHash, static_cast<quint64>(qHash(connectionId.toString())));
+        detailHash = HashCombine(detailHash, static_cast<quint64>(qHash(groupId.toString())));
+        detailHash = HashCombine(detailHash, static_cast<quint64>(qHash(fullName)));
+        detailHash = HashCombine(detailHash, static_cast<quint64>(qHash(GetDisplayName(groupId))));
+        detailHash = HashCombine(detailHash, GlobalConfig.uiConfig.useOldShareLinkFormat ? 1 : 0);
+        detailHash = HashJsonObject(connectionRoot, detailHash);
+        const bool detailCacheHit = hasConnectionDetailCache && cachedDetailConnectionId == connectionId && cachedDetailGroupId == groupId &&
+                                    cachedDetailContentHash == detailHash;
+        QString shareLink;
+        if (detailCacheHit)
+            shareLink = cachedShareLink;
+        else
+        {
+            shareLink = isComplex ? QString(qxray_SERIALIZATION_COMPLEX_CONFIG_PLACEHOLDER) : ConvertConfigToString(_identifier);
+            cachedShareLink = shareLink;
+            cachedDetailConnectionId = connectionId;
+            cachedDetailGroupId = groupId;
+            cachedDetailContentHash = detailHash;
+            hasConnectionDetailCache = true;
+        }
         //
-        shareLinkTxt->setText(shareLink);
+        if (shareLinkTxt->text() != shareLink)
+        {
+            shareLinkTxt->setText(shareLink);
+            shareLinkTxt->setCursorPosition(0);
+        }
         protocolLabel->setText(GetConnectionProtocolString(connectionId));
         heroProtocolLabel->setText(protocolLabel->text().toUpper());
         //
@@ -244,15 +429,24 @@ void ConnectionInfoWidget::ShowDetails(const ConnectionGroupPair &_identifier)
         endpointValueLabel->setToolTip(endpoint);
         UpdateLocalProxy();
         UpdateLatencyDisplay(GetConnectionLatency(connectionId));
+        UpdateLatencyDetails();
+        UpdateBandwidthDisplay();
         //
-        shareLinkTxt->setCursorPosition(0);
-        auto isDarkTheme = GlobalConfig.uiConfig.useDarkTheme;
-        qrPixmap = QPixmap::fromImage(EncodeQRCode(shareLink, qrLabel->width() * devicePixelRatio()));
-        //
-        qrPixmapBlured = BlurImage(ColorizeImage(qrPixmap, isDarkTheme ? QColor(Qt::black) : QColor(Qt::white), 0.7), 35);
+        if (!isComplex)
+        {
+            const int qrSize = qrLabel->width() * devicePixelRatio();
+            if (!hasQrCache || cachedQrShareLink != shareLink || cachedQrSize != qrSize)
+            {
+                qrPixmap = QPixmap::fromImage(EncodeQRCode(shareLink, qrSize));
+                cachedQrShareLink = shareLink;
+                cachedQrSize = qrSize;
+                hasQrCache = true;
+            }
+            RefreshQrBlur();
+        }
         //
         isRealPixmapShown = false;
-        qrLabel->setPixmap(IsComplexConfig(connectionId) ? QPixmap(":/assets/icons/qv2ray.png") : qrPixmapBlured);
+        qrLabel->setPixmap(isComplex ? QPixmap(":/assets/icons/qxray.png") : qrPixmapBlured);
         qrLabel->setScaledContents(true);
     }
     else
@@ -270,22 +464,44 @@ void ConnectionInfoWidget::ShowDetails(const ConnectionGroupPair &_identifier)
         latencyValueLabel->setProperty("quality", "good");
         latencyValueLabel->style()->unpolish(latencyValueLabel);
         latencyValueLabel->style()->polish(latencyValueLabel);
-        groupNameLabel->setText(GetDisplayName(groupId));
-        QStringList shareLinks;
-        for (const auto &connection : ConnectionManager->GetConnections(groupId))
+        bandwidthInProgressDirection.clear();
+        UpdateLatencyDetails();
+        UpdateBandwidthDisplay();
+        groupNameLabel->setText(fullName);
+        quint64 groupHash = 0;
+        groupHash = HashCombine(groupHash, static_cast<quint64>(qHash(groupId.toString())));
+        groupHash = HashCombine(groupHash, static_cast<quint64>(qHash(fullName)));
+        groupHash = HashCombine(groupHash, GlobalConfig.uiConfig.useOldShareLinkFormat ? 1 : 0);
+        for (const auto &connection : connections)
         {
-            shareLinks << ConvertConfigToString({ connection, groupId }, !GlobalConfig.uiConfig.useOldShareLinkFormat);
+            groupHash = HashCombine(groupHash, static_cast<quint64>(qHash(connection.toString())));
+            groupHash = HashCombine(groupHash, static_cast<quint64>(qHash(GetDisplayName(connection))));
+            groupHash = HashJsonObject(ConnectionManager->GetConnectionRoot(connection), groupHash);
+        }
+        QString groupShareText;
+        if (hasGroupShareCache && cachedGroupShareId == groupId && cachedGroupShareHash == groupHash)
+            groupShareText = cachedGroupShareText;
+        else
+        {
+            QStringList shareLinks;
+            for (const auto &connection : connections)
+                shareLinks << ConvertConfigToString({ connection, groupId }, !GlobalConfig.uiConfig.useOldShareLinkFormat);
+            auto complexCount = shareLinks.removeAll(qxray_SERIALIZATION_COMPLEX_CONFIG_PLACEHOLDER);
+            complexCount += shareLinks.removeAll("");
+            if (complexCount > 0)
+                shareLinks << "# " + tr("(Ignored %n complex config(s))", "", complexCount);
+            groupShareText = shareLinks.join(NEWLINE);
+            cachedGroupShareText = groupShareText;
+            cachedGroupShareId = groupId;
+            cachedGroupShareHash = groupHash;
+            hasGroupShareCache = true;
         }
         //
-        auto complexCount = shareLinks.removeAll(QV2RAY_SERIALIZATION_COMPLEX_CONFIG_PLACEHOLDER);
-        complexCount += shareLinks.removeAll("");
-        if (complexCount > 0)
-        {
-            shareLinks << "# " + tr("(Ignored %n complex config(s))", "", complexCount);
-        }
-        //
-        groupShareTxt->setPlainText(shareLinks.join(NEWLINE));
-        groupSubsLinkTxt->setText(groupMetaData.isSubscription ? groupMetaData.subscriptionOption.address : tr("Not a subscription"));
+        if (groupShareTxt->toPlainText() != groupShareText)
+            groupShareTxt->setPlainText(groupShareText);
+        const auto subscriptionText = groupMetaData.isSubscription ? groupMetaData.subscriptionOption.address : tr("Not a subscription");
+        if (groupSubsLinkTxt->text() != subscriptionText)
+            groupSubsLinkTxt->setText(subscriptionText);
     }
     UpdateHeroState();
 }
@@ -311,7 +527,7 @@ void ConnectionInfoWidget::UpdateHeroState()
     }
     else
     {
-        connectBtn->setIcon(QIcon(QV2RAY_COLORSCHEME_FILE(iconName)));
+        connectBtn->setIcon(QIcon(qxray_COLORSCHEME_FILE(iconName)));
     }
     connectBtn->setEnabled(isConnection);
     if (heroProtocolLabel)
@@ -331,7 +547,7 @@ void ConnectionInfoWidget::UpdateLatencyDisplay(int latency)
         return;
     QString text;
     QString quality = "muted";
-    if (latency == LATENCY_TEST_VALUE_NODATA)
+        if (latency == LATENCY_TEST_VALUE_NODATA)
         text = tr("Not tested");
     else if (latency == LATENCY_TEST_VALUE_ERROR)
         text = tr("Error");
@@ -342,7 +558,23 @@ void ConnectionInfoWidget::UpdateLatencyDisplay(int latency)
         text = QSTRN(latency) + " ms";
         quality = latency <= 200 ? "good" : "fair";
     }
+    if (latencyValueLabel->text() == text && latencyValueLabel->property("quality").toString() == quality)
+        return;
     latencyValueLabel->setText(text);
+    if (latency == LATENCY_TEST_VALUE_ERROR && connectionId != NullConnectionId)
+    {
+        const auto report = ConnectionManager->GetLatencyReport(connectionId);
+        latencyValueLabel->setToolTip(report.total > 0 ? report.tooltipText() : QString());
+    }
+    else if (connectionId != NullConnectionId && latency != LATENCY_TEST_VALUE_UNSUPPORTED && latency != LATENCY_TEST_VALUE_ERROR)
+    {
+        const auto report = ConnectionManager->GetLatencyReport(connectionId);
+        latencyValueLabel->setToolTip(report.total > 0 ? report.tooltipText() : QString());
+    }
+    else
+    {
+        latencyValueLabel->setToolTip({});
+    }
     latencyValueLabel->setProperty("quality", quality);
     latencyValueLabel->style()->unpolish(latencyValueLabel);
     latencyValueLabel->style()->polish(latencyValueLabel);
@@ -364,34 +596,159 @@ void ConnectionInfoWidget::UpdateLocalProxy()
     localProxyValueLabel->setText(proxy);
 }
 
+void ConnectionInfoWidget::UpdateLatencyDetails()
+{
+    if (!latencyDetailsLabel || !latencyTrendLabel)
+        return;
+    if (connectionId == NullConnectionId || !ConnectionManager->IsValidId(connectionId))
+    {
+        latencyDetailsLabel->setText(tr("Select a connection to inspect latency diagnostics."));
+        latencyTrendLabel->setText(tr("Trend: no connection history"));
+        latencyValueLabel->setToolTip({});
+        return;
+    }
+    const auto report = ConnectionManager->GetLatencyReport(connectionId);
+    if (report.total <= 0)
+    {
+        latencyDetailsLabel->setText(report.errorMessage.isEmpty() ? tr("No latency report yet.")
+                                                                   : tr("Last probe produced no valid samples: %1").arg(report.errorMessage));
+    }
+    else
+    {
+        QStringList lines;
+        lines << tr("Method %1 · transport %2 · health %3 (%4/100)")
+                     .arg(report.method.isEmpty() ? tr("unknown") : report.method,
+                          report.transport.isEmpty() ? tr("unknown") : report.transport,
+                          report.healthStatus())
+                     .arg(report.healthScore);
+        lines << tr("avg %1 ms · median %2 ms · p95 %3 ms · jitter %4 ms · loss %5%")
+                     .arg(report.avg)
+                     .arg(report.median)
+                     .arg(report.p95)
+                     .arg(report.jitter)
+                     .arg(QString::number(report.lossPercent, 'f', 1));
+        if (report.coldMs >= 0 || report.warmAvgMs >= 0)
+            lines << tr("cold %1 ms · warm avg %2 ms").arg(report.coldMs).arg(report.warmAvgMs);
+        if (report.localMtu > 0)
+            lines << tr("Local MTU %1 · recommended UDP payload %2 bytes")
+                         .arg(report.localMtu)
+                         .arg(qxray::components::latency::LatencyReport::recommendedUdpPayload(report.localMtu, report.transport));
+        const auto diagnosis = report.diagnosisText();
+        if (!diagnosis.isEmpty())
+            lines << diagnosis;
+        latencyDetailsLabel->setText(lines.join(QLatin1Char('\n')));
+        latencyValueLabel->setToolTip(report.tooltipText());
+    }
+    const auto trend = ConnectionManager->GetLatencyTrend(connectionId);
+    latencyTrendLabel->setText(trend.text());
+    latencyTrendLabel->setToolTip(tr("Latency history is kept per connection (last 20 reports)."));
+}
+
+void ConnectionInfoWidget::UpdateBandwidthDisplay()
+{
+    if (!bandwidthSummaryLabel || !bandwidthDownloadBtn || !bandwidthUploadBtn)
+        return;
+    const bool isConnection = connectionId != NullConnectionId && ConnectionManager->IsValidId(connectionId);
+    const bool busy = !bandwidthInProgressDirection.isEmpty();
+    bandwidthDownloadBtn->setEnabled(isConnection && !busy);
+    bandwidthUploadBtn->setEnabled(isConnection && !busy);
+    if (!isConnection)
+    {
+        bandwidthSummaryLabel->setText(tr("Speed test not available for groups."));
+        return;
+    }
+    if (busy)
+    {
+        bandwidthSummaryLabel->setText(tr("Testing %1… %2% (%3 Mbps) · latency results are kept separate")
+                                           .arg(bandwidthInProgressDirection)
+                                           .arg(bandwidthInProgressPercent)
+                                           .arg(QString::number(bandwidthInProgressMbps, 'f', 1)));
+        return;
+    }
+    const auto report = ConnectionManager->GetBandwidthReport(connectionId);
+    if (report.direction.isEmpty() && report.timestampMs == 0 && report.errorMessage.isEmpty())
+    {
+        bandwidthSummaryLabel->setText(tr("Speed test not run (uses an isolated forced-route Xray probe core; does not change latency history)."));
+        return;
+    }
+    bandwidthSummaryLabel->setText(report.summaryText() +
+                                   (report.routeVerified ? tr(" · route verified") : QString()));
+}
+
+void ConnectionInfoWidget::RefreshQrBlur()
+{
+    const bool isDarkTheme = GlobalConfig.uiConfig.useDarkTheme;
+    const QString blurKey = cachedQrShareLink + QLatin1Char('|') + QString::number(cachedQrSize) + QLatin1Char('|') +
+                            (isDarkTheme ? QStringLiteral("dark") : QStringLiteral("light"));
+    if (cachedQrBlurKey == blurKey)
+        return;
+    qrPixmapBlured = BlurImage(ColorizeImage(qrPixmap, isDarkTheme ? QColor(Qt::black) : QColor(Qt::white), 0.7), 35);
+    cachedQrBlurKey = blurKey;
+}
+
+void ConnectionInfoWidget::ScheduleGroupDetailsRefresh()
+{
+    if (!groupDetailsRefreshTimer)
+    {
+        RefreshSelectedGroupDetails();
+        return;
+    }
+    groupDetailsRefreshTimer->start();
+}
+
+void ConnectionInfoWidget::RefreshSelectedGroupDetails()
+{
+    if (connectionId == NullConnectionId && groupId != NullGroupId && ConnectionManager->IsValidId(groupId))
+        ShowDetails({ NullConnectionId, groupId });
+}
+
 ConnectionInfoWidget::~ConnectionInfoWidget()
 {
 }
 
 void ConnectionInfoWidget::OnConnectionModified(const ConnectionId &id)
 {
-    if (id == this->connectionId)
-        ShowDetails({ id, groupId });
+    if (connectionId != NullConnectionId)
+    {
+        if (id == connectionId)
+            ShowDetails({ id, groupId });
+        return;
+    }
+    if (groupId != NullGroupId && ConnectionManager->IsValidId(groupId) && ConnectionManager->GetConnections(groupId).contains(id))
+        ScheduleGroupDetailsRefresh();
 }
 
 void ConnectionInfoWidget::OnConnectionModified_Pair(const ConnectionGroupPair &id)
 {
     if (id.connectionId == this->connectionId && id.groupId == this->groupId)
         ShowDetails(id);
+    else if (connectionId == NullConnectionId && groupId != NullGroupId && id.groupId == groupId)
+        ScheduleGroupDetailsRefresh();
 }
 void ConnectionInfoWidget::OnGroupRenamed(const GroupId &id, const QString &oldName, const QString &newName)
 {
     Q_UNUSED(oldName)
-    if (this->groupId == id)
+    if (this->groupId != id)
+        return;
+    // ConfigHandler emits OnGroupRenamed before committing the new display
+    // name. Show the new name right away, then refresh once the handler has
+    // updated the group so cached share links use the committed metadata.
+    if (connectionId == NullConnectionId)
     {
-        if (connectionId == NullConnectionId)
-            ShowDetails({ NullConnectionId, id });
-        else
-        {
-            groupNameLabel->setText(newName);
-            groupLabel->setText(newName);
-        }
+        const auto titleMetrics = connNameLabel->fontMetrics();
+        connNameLabel->setText(titleMetrics.elidedText(newName, Qt::ElideRight, 245));
+        connNameLabel->setToolTip(newName);
+        groupNameLabel->setText(newName);
     }
+    else
+    {
+        groupNameLabel->setText(newName);
+        groupLabel->setText(newName);
+    }
+    QTimer::singleShot(0, this, [this, id]() {
+        if (this->groupId == id)
+            ShowDetails({ this->connectionId, id });
+    });
 }
 
 void ConnectionInfoWidget::on_connectBtn_clicked()
@@ -445,7 +802,7 @@ bool ConnectionInfoWidget::eventFilter(QObject *object, QEvent *event)
     }
     else if (qrLabel->underMouse() && event->type() == QEvent::MouseButtonRelease)
     {
-        qrLabel->setPixmap(IsComplexConfig(connectionId) ? QPixmap(":/assets/icons/qv2ray.png") : (isRealPixmapShown ? qrPixmapBlured : qrPixmap));
+        qrLabel->setPixmap(IsComplexConfig(connectionId) ? QPixmap(":/assets/icons/qxray.png") : (isRealPixmapShown ? qrPixmapBlured : qrPixmap));
         isRealPixmapShown = !isRealPixmapShown;
     }
 

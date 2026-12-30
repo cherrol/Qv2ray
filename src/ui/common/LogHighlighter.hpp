@@ -54,7 +54,7 @@
 #include <QTextCharFormat>
 #include <QTextDocument>
 
-namespace Qv2ray::ui
+namespace qxray::ui
 {
     class SyntaxHighlighter : public QSyntaxHighlighter
     {
@@ -90,6 +90,6 @@ namespace Qv2ray::ui
         QTextCharFormat qvAppLogFormat;
         QTextCharFormat qvAppDebugLogFormat;
     };
-} // namespace Qv2ray::ui
+} // namespace qxray::ui
 
-using namespace Qv2ray::ui;
+using namespace qxray::ui;

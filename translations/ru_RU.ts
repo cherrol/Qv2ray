@@ -812,8 +812,8 @@
 <context>
     <name>MainWindowForm.ui</name>
     <message>
-        <source>Qv2ray</source>
-        <translation>Qv2Ray</translation>
+        <source>qxray</source>
+        <translation>qxray</translation>
     </message>
 </context>
 <context>
@@ -879,8 +879,8 @@
 <context>
     <name>MainWindowWidget</name>
     <message>
-        <source>Qv2ray Utilities</source>
-        <translation>QV2Ray Утилиты</translation>
+        <source>qxray Utilities</source>
+        <translation>qxray Утилиты</translation>
     </message>
 </context>
 <context>
@@ -1872,7 +1872,7 @@ This entry is ignored by V2Ray core when using DoH servers.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Hide Qv2ray</source>
+        <source>Hide qxray</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -1979,8 +1979,8 @@ This entry is ignored by V2Ray core when using DoH servers.</source>
 <context>
     <name>MainWindow</name>
     <message>
-        <source>Qv2ray</source>
-        <translation type="unfinished">Qv2Ray</translation>
+        <source>qxray</source>
+        <translation type="unfinished">qxray</translation>
     </message>
     <message>
         <source>Groups</source>
@@ -2097,11 +2097,11 @@ This entry is ignored by V2Ray core when using DoH servers.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Quit Qv2ray</source>
+        <source>Quit qxray</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Are you sure to exit Qv2ray?</source>
+        <source>Are you sure to exit qxray?</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -2345,7 +2345,7 @@ This entry is ignored by V2Ray core when using DoH servers.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Switch to Qv2ray log</source>
+        <source>Switch to qxray log</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -2473,7 +2473,7 @@ This option may be useful for some desktop environments without tray support.</s
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>These settings are used by Qv2ray itself.
+        <source>These settings are used by qxray itself.
 For example, for updating subscriptions.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -2498,7 +2498,7 @@ For example, for updating subscriptions.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Qv2ray Proxy</source>
+        <source>qxray Proxy</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -2536,7 +2536,7 @@ But could damage your server if improperly used.</source>
     </message>
     <message>
         <source>Run TCPing or ICMPing periodically after connecting to a server.
-Qv2ray will give a more accurate latency value if Enabled, but makes it easy to fingerprint the connection.</source>
+qxray will give a more accurate latency value if Enabled, but makes it easy to fingerprint the connection.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -2644,7 +2644,7 @@ Custom DNS Settings</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Qv2ray will allocate ports, for HTTP and SOCKS respectively, if enabled, for each kernel plugin.</source>
+        <source>qxray will allocate ports, for HTTP and SOCKS respectively, if enabled, for each kernel plugin.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -2882,8 +2882,8 @@ Custom DNS Settings</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Qv2ray</source>
-        <translation type="unfinished">Qv2Ray</translation>
+        <source>qxray</source>
+        <translation type="unfinished">qxray</translation>
     </message>
     <message>
         <source>Version:</source>
@@ -2990,9 +2990,9 @@ Custom DNS Settings</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>You may be about to set V2Ray core incorrectly to Qv2ray itself, which is absolutely not correct.<byte value="xd"/>
-This won&apos;t trigger a fork bomb, however, since Qv2ray works in singleton mode.<byte value="xd"/>
-If your V2Ray core filename happened to be &apos;qv2ray&apos;-something, you are totally free to ignore this warning.</source>
+        <source>You may be about to set V2Ray core incorrectly to qxray itself, which is absolutely not correct.<byte value="xd"/>
+This won&apos;t trigger a fork bomb, however, since qxray works in singleton mode.<byte value="xd"/>
+If your V2Ray core filename happened to be &apos;qxray&apos;-something, you are totally free to ignore this warning.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -3090,7 +3090,7 @@ If you insist to proceed, we&apos;re not providing with any support.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Qv2ray was not built with NTP support.</source>
+        <source>qxray was not built with NTP support.</source>
         <translation type="unfinished"></translation>
     </message>
 </context>
@@ -3337,7 +3337,7 @@ If you insist to proceed, we&apos;re not providing with any support.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Cannot Start Qv2ray</source>
+        <source>Cannot Start qxray</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -3345,7 +3345,7 @@ If you insist to proceed, we&apos;re not providing with any support.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Qv2ray has searched these paths below:</source>
+        <source>qxray has searched these paths below:</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -3353,11 +3353,11 @@ If you insist to proceed, we&apos;re not providing with any support.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Qv2ray will now exit.</source>
+        <source>qxray will now exit.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Failed to initialise Qv2ray</source>
+        <source>Failed to initialise qxray</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -3365,11 +3365,11 @@ If you insist to proceed, we&apos;re not providing with any support.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Qv2ray has found a config file, but it failed to be loaded due to some errors.</source>
+        <source>qxray has found a config file, but it failed to be loaded due to some errors.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>A workaround is to remove the this file and restart Qv2ray:</source>
+        <source>A workaround is to remove the this file and restart qxray:</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -3377,11 +3377,11 @@ If you insist to proceed, we&apos;re not providing with any support.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Qv2ray Cannot Continue</source>
+        <source>qxray Cannot Continue</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>You are running a lower version of Qv2ray compared to the current config file.</source>
+        <source>You are running a lower version of qxray compared to the current config file.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -3421,11 +3421,11 @@ If you insist to proceed, we&apos;re not providing with any support.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Please upgrade firstly up to Qv2ray v2.0/v2.1 and try again.</source>
+        <source>Please upgrade firstly up to qxray v2.0/v2.1 and try again.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Qv2ray has encountered an uncaught exception: </source>
+        <source>qxray has encountered an uncaught exception: </source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -3457,11 +3457,11 @@ If you insist to proceed, we&apos;re not providing with any support.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Exit Qv2ray</source>
+        <source>Exit qxray</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Qv2ray - A cross-platform Qt frontend for V2Ray.</source>
+        <source>qxray - A cross-platform Qt frontend for V2Ray.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -3482,7 +3482,7 @@ If you insist to proceed, we&apos;re not providing with any support.</source>
     </message>
 </context>
 <context>
-    <name>Qv2ray::components::plugins::QvPluginHost</name>
+    <name>qxray::components::plugins::QvPluginHost</name>
     <message>
         <source>Failed to load plugin</source>
         <translation type="unfinished"></translation>
@@ -3500,7 +3500,7 @@ If you insist to proceed, we&apos;re not providing with any support.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Please contact the plugin provider or report the issue to Qv2ray Workgroup.</source>
+        <source>Please contact the plugin provider or report the issue to qxray Workgroup.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -3508,19 +3508,19 @@ If you insist to proceed, we&apos;re not providing with any support.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>The plugin will become fully functional after restarting Qv2ray.</source>
+        <source>The plugin will become fully functional after restarting qxray.</source>
         <translation type="unfinished"></translation>
     </message>
 </context>
 <context>
-    <name>Qv2ray::components::QvUpdateChecker</name>
+    <name>qxray::components::QvUpdateChecker</name>
     <message>
-        <source>Qv2ray Update</source>
+        <source>qxray Update</source>
         <translation type="unfinished"></translation>
     </message>
 </context>
 <context>
-    <name>Qv2ray::core::handler::QvConfigHandler</name>
+    <name>qxray::core::handler::QvConfigHandler</name>
     <message>
         <source>Group: %1</source>
         <translation type="unfinished"></translation>
@@ -3583,7 +3583,7 @@ If you insist to proceed, we&apos;re not providing with any support.</source>
     </message>
 </context>
 <context>
-    <name>Qv2ray::core::handler::KernelInstanceHandler</name>
+    <name>qxray::core::handler::KernelInstanceHandler</name>
     <message>
         <source>There are other processes occupying the ports necessary to start the connection:</source>
         <translation type="unfinished"></translation>
@@ -3602,20 +3602,20 @@ If you insist to proceed, we&apos;re not providing with any support.</source>
     </message>
 </context>
 <context>
-    <name>Qv2ray::core::kernel::APIWorker</name>
+    <name>qxray::core::kernel::APIWorker</name>
     <message>
         <source>Failed to get statistics data, please check if V2Ray is running properly</source>
         <translation type="unfinished"></translation>
     </message>
 </context>
 <context>
-    <name>Qv2ray::core::kernel::V2RayKernelInstance</name>
+    <name>qxray::core::kernel::V2RayKernelInstance</name>
     <message>
         <source>Core file is lacking executable permission for the current user.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Qv2ray tried to set, but failed because permission denied.</source>
+        <source>qxray tried to set, but failed because permission denied.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -3674,9 +3674,9 @@ Maybe you have downloaded the wrong core?</source>
     </message>
 </context>
 <context>
-    <name>Qv2ray::Qv2rayWidgetApplication</name>
+    <name>qxray::qxrayWidgetApplication</name>
     <message>
-        <source>A new version of Qv2ray is starting:</source>
+        <source>A new version of qxray is starting:</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -3692,8 +3692,8 @@ Maybe you have downloaded the wrong core?</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Warning: the new version is not located in the current Qv2ray directory. Only launch it if you trust where it came from.</source>
-        <translation>Предупреждение: новая версия находится не в текущем каталоге Qv2ray. Запускайте её, только если доверяете источнику.</translation>
+        <source>Warning: the new version is not located in the current qxray directory. Only launch it if you trust where it came from.</source>
+        <translation>Предупреждение: новая версия находится не в текущем каталоге qxray. Запускайте её, только если доверяете источнику.</translation>
     </message>
     <message>
         <source>Do you want to exit and launch that new version?</source>
@@ -3752,7 +3752,7 @@ Maybe you have downloaded the wrong core?</source>
     </message>
 </context>
 <context>
-    <name>Qv2ray::ui::widgets::AutoCompleteTextEdit</name>
+    <name>qxray::ui::widgets::AutoCompleteTextEdit</name>
     <message>
         <source>You can not input space characters here.</source>
         <translation type="unfinished"></translation>

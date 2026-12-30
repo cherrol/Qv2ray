@@ -8,7 +8,7 @@
 class QPushButton;
 
 class VlessOutboundEditor
-    : public Qv2rayPlugin::QvPluginEditor
+    : public qxrayPlugin::QvPluginEditor
     , private Ui::vlessOutEditor
 {
     Q_OBJECT
@@ -38,8 +38,8 @@ class VlessOutboundEditor
             auto &user = vless.users.front();
             vLessIDTxt->setText(user.id);
             vLessSecurityCombo->setCurrentText(user.encryption.isEmpty() ? QStringLiteral("none") : user.encryption);
-            const auto normalizedFlow = Qv2ray::base::vless_encryption::NormalizeFlow(user.flow.trimmed());
-            user.flow = Qv2ray::base::vless_encryption::IsSupportedFlow(normalizedFlow) ? normalizedFlow : QString();
+            const auto normalizedFlow = qxray::base::vless_encryption::NormalizeFlow(user.flow.trimmed());
+            user.flow = qxray::base::vless_encryption::IsSupportedFlow(normalizedFlow) ? normalizedFlow : QString();
             flowCombo->setCurrentText(user.flow);
             updateEncryptionState();
         })

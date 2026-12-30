@@ -7,6 +7,8 @@
 #include <QWidget>
 
 class QLabel;
+class QPushButton;
+class QTimer;
 
 class ConnectionInfoWidget
     : public QWidget
@@ -43,20 +45,47 @@ class ConnectionInfoWidget
     void updateColorScheme();
     void UpdateHeroState();
     void UpdateLatencyDisplay(int latency);
+    void UpdateLatencyDetails();
+    void UpdateBandwidthDisplay();
     void UpdateLocalProxy();
+    void RefreshQrBlur();
+    void ScheduleGroupDetailsRefresh();
+    void RefreshSelectedGroupDetails();
     QvMessageBusSlotDecl;
     ConnectionId connectionId = NullConnectionId;
     GroupId groupId = NullGroupId;
     //
-    bool isRealPixmapShown;
+    bool isRealPixmapShown = false;
     QPixmap qrPixmap;
     QPixmap qrPixmapBlured;
+    bool hasConnectionDetailCache = false;
+    ConnectionId cachedDetailConnectionId = NullConnectionId;
+    GroupId cachedDetailGroupId = NullGroupId;
+    quint64 cachedDetailContentHash = 0;
+    QString cachedShareLink;
+    bool hasQrCache = false;
+    QString cachedQrShareLink;
+    int cachedQrSize = 0;
+    QString cachedQrBlurKey;
+    bool hasGroupShareCache = false;
+    GroupId cachedGroupShareId = NullGroupId;
+    quint64 cachedGroupShareHash = 0;
+    QString cachedGroupShareText;
+    QTimer *groupDetailsRefreshTimer = nullptr;
     QLabel *heroIcon = nullptr;
     QLabel *heroProtocolLabel = nullptr;
     QLabel *statusPill = nullptr;
     QLabel *endpointValueLabel = nullptr;
     QLabel *localProxyValueLabel = nullptr;
     QLabel *latencyValueLabel = nullptr;
+    QLabel *latencyDetailsLabel = nullptr;
+    QLabel *latencyTrendLabel = nullptr;
+    QLabel *bandwidthSummaryLabel = nullptr;
+    QPushButton *bandwidthDownloadBtn = nullptr;
+    QPushButton *bandwidthUploadBtn = nullptr;
+    QString bandwidthInProgressDirection;
+    int bandwidthInProgressPercent = 0;
+    double bandwidthInProgressMbps = 0.0;
     QFrame *heroDivider = nullptr;
     QFrame *detailsPanel = nullptr;
     QToolButton *detailsToggleBtn = nullptr;

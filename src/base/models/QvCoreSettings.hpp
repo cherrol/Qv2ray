@@ -2,10 +2,10 @@
 #include "QJsonStruct.hpp"
 #include "base/models/CoreObjectModels.hpp"
 
-namespace Qv2ray::base::config
+namespace qxray::base::config
 {
     // The core implementation whose command-line interface and configuration
-    // dialect Qv2ray should use. Xray-core is the default core. Persisted
+    // dialect qxray should use. Xray-core is the default core. Persisted
     // integer values are historical: never reuse 2 (the removed legacy core).
     enum CoreType : int
     {
@@ -82,7 +82,7 @@ namespace Qv2ray::base::config
         JSONSTRUCT_REGISTER(QvConfig_SystemProxy, F(setSystemProxy))
     };
 
-    struct Qv2rayConfig_ProtocolInboundBase
+    struct qxrayConfig_ProtocolInboundBase
     {
         int port = 0;
         bool useAuth = false;
@@ -90,46 +90,46 @@ namespace Qv2ray::base::config
         QList<QString> destOverride = { "http", "tls" };
         objects::AccountObject account;
         bool metadataOnly = true;
-        Qv2rayConfig_ProtocolInboundBase(){};
-        JSONSTRUCT_REGISTER(Qv2rayConfig_ProtocolInboundBase, F(port, useAuth, sniffing, destOverride, account, metadataOnly))
+        qxrayConfig_ProtocolInboundBase(){};
+        JSONSTRUCT_REGISTER(qxrayConfig_ProtocolInboundBase, F(port, useAuth, sniffing, destOverride, account, metadataOnly))
     };
 
-    struct QvConfig_SocksInbound : Qv2rayConfig_ProtocolInboundBase
+    struct QvConfig_SocksInbound : qxrayConfig_ProtocolInboundBase
     {
         bool enableUDP = true;
         QString localIP = "127.0.0.1";
-        QvConfig_SocksInbound() : Qv2rayConfig_ProtocolInboundBase()
+        QvConfig_SocksInbound() : qxrayConfig_ProtocolInboundBase()
         {
             port = 1089;
         }
         JSONSTRUCT_COMPARE(QvConfig_SocksInbound, enableUDP, localIP, port, useAuth, sniffing, destOverride, metadataOnly)
-        JSONSTRUCT_REGISTER(QvConfig_SocksInbound, B(Qv2rayConfig_ProtocolInboundBase), F(enableUDP, localIP))
+        JSONSTRUCT_REGISTER(QvConfig_SocksInbound, B(qxrayConfig_ProtocolInboundBase), F(enableUDP, localIP))
     };
 
-    struct QvConfig_HttpInbound : Qv2rayConfig_ProtocolInboundBase
+    struct QvConfig_HttpInbound : qxrayConfig_ProtocolInboundBase
     {
-        QvConfig_HttpInbound() : Qv2rayConfig_ProtocolInboundBase()
+        QvConfig_HttpInbound() : qxrayConfig_ProtocolInboundBase()
         {
             port = 8889;
         }
         JSONSTRUCT_COMPARE(QvConfig_HttpInbound, port, useAuth, sniffing, destOverride, metadataOnly)
-        JSONSTRUCT_REGISTER(QvConfig_HttpInbound, B(Qv2rayConfig_ProtocolInboundBase))
+        JSONSTRUCT_REGISTER(QvConfig_HttpInbound, B(qxrayConfig_ProtocolInboundBase))
     };
 
-    struct QvConfig_TProxy : Qv2rayConfig_ProtocolInboundBase
+    struct QvConfig_TProxy : qxrayConfig_ProtocolInboundBase
     {
         QString tProxyIP = "127.0.0.1";
         QString tProxyV6IP = "::1";
         bool hasTCP = true;
         bool hasUDP = true;
         QString mode = "tproxy";
-        QvConfig_TProxy() : Qv2rayConfig_ProtocolInboundBase()
+        QvConfig_TProxy() : qxrayConfig_ProtocolInboundBase()
         {
             port = 12345;
             sniffing = true;
         }
         JSONSTRUCT_COMPARE(QvConfig_TProxy, tProxyIP, tProxyV6IP, hasTCP, hasUDP, mode, port, useAuth, sniffing, destOverride, metadataOnly)
-        JSONSTRUCT_REGISTER(QvConfig_TProxy, B(Qv2rayConfig_ProtocolInboundBase), F(tProxyIP, tProxyV6IP, hasTCP, hasUDP, mode))
+        JSONSTRUCT_REGISTER(QvConfig_TProxy, B(qxrayConfig_ProtocolInboundBase), F(tProxyIP, tProxyV6IP, hasTCP, hasUDP, mode))
     };
 
     struct QvConfig_BrowserForwarder
@@ -163,4 +163,4 @@ namespace Qv2ray::base::config
                             F(listenip, useSocks, useHTTP, useTPROXY), //
                             F(tProxySettings, httpSettings, systemProxySettings, browserForwarderSettings));
     };
-} // namespace Qv2ray::base::config
+} // namespace qxray::base::config

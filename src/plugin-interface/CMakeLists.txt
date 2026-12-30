@@ -30,7 +30,7 @@ set(FEATURE_HEADERS
 )
 
 add_library(QvPluginInterface INTERFACE ${INTERFACE_HEADERS} ${FEATURE_HEADERS})
-add_library(Qv2ray::QvPluginInterface ALIAS QvPluginInterface)
+add_library(qxray::QvPluginInterface ALIAS QvPluginInterface)
 
 set_target_properties(QvPluginInterface PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF VERSION ${PROJECT_VERSION} SOVERSION 0)
 target_link_libraries(QvPluginInterface INTERFACE Qt::Core)
@@ -62,7 +62,7 @@ install(TARGETS QvPluginInterface
 )
 
 install(EXPORT QvPluginInterfaceTargets
-    NAMESPACE Qv2ray::
+    NAMESPACE qxray::
     COMPONENT "development"
     EXCLUDE_FROM_ALL
     DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/QvPluginInterface
@@ -87,7 +87,7 @@ install(DIRECTORY ${CMAKE_CURRENT_LIST_DIR}/include/
 
 export(EXPORT QvPluginInterfaceTargets
     FILE "${CMAKE_CURRENT_BINARY_DIR}/cmake/QvPluginInterfaceTargets.cmake"
-    NAMESPACE Qv2ray::
+    NAMESPACE qxray::
 )
 
 include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/QvPluginInterfaceMacros.cmake)

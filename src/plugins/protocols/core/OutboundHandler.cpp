@@ -6,11 +6,11 @@
 #include <QUrl>
 #include <QUrlQuery>
 
-using namespace Qv2rayPlugin;
+using namespace qxrayPlugin;
 
-QMap<Qv2rayPlugin::INFO_KEY, QVariant> BuiltinSerializer::GetOutboundInfoLegacy(const QString &protocol, const QJsonObject &outbound) const
+QMap<qxrayPlugin::INFO_KEY, QVariant> BuiltinSerializer::GetOutboundInfoLegacy(const QString &protocol, const QJsonObject &outbound) const
 {
-    QMap<Qv2rayPlugin::INFO_KEY, QVariant> obj;
+    QMap<qxrayPlugin::INFO_KEY, QVariant> obj;
     obj[INFO_PROTOCOL] = protocol;
     if (protocol == "http")
     {
@@ -58,7 +58,7 @@ QMap<Qv2rayPlugin::INFO_KEY, QVariant> BuiltinSerializer::GetOutboundInfoLegacy(
     return obj;
 }
 
-static void SetLegacyOutboundInfo(const QString &protocol, const QMap<Qv2rayPlugin::INFO_KEY, QVariant> &info, QJsonObject &outbound)
+static void SetLegacyOutboundInfo(const QString &protocol, const QMap<qxrayPlugin::INFO_KEY, QVariant> &info, QJsonObject &outbound)
 {
     if ((QStringList{ "http", "socks", "shadowsocks" }).contains(protocol))
     {
@@ -240,7 +240,7 @@ QList<QString> BuiltinSerializer::SupportedLinkPrefixes() const
     return { "http", "socks" };
 }
 
-std::optional<QString> BuiltinSerializer::Serialize(const QString &name, const Qv2rayPlugin::IOConnectionSettings &outbound) const
+std::optional<QString> BuiltinSerializer::Serialize(const QString &name, const qxrayPlugin::IOConnectionSettings &outbound) const
 {
     const auto result = SerializeLegacy(outbound.protocol, name, outbound.protocolSettings.toJson(), outbound.streamSettings.toJson());
     if (result.isEmpty() || result == "(Unsupported)")
@@ -248,39 +248,39 @@ std::optional<QString> BuiltinSerializer::Serialize(const QString &name, const Q
     return result;
 }
 
-std::optional<std::pair<QString, Qv2rayPlugin::IOConnectionSettings>> BuiltinSerializer::Deserialize(const QString &link) const
+std::optional<std::pair<QString, qxrayPlugin::IOConnectionSettings>> BuiltinSerializer::Deserialize(const QString &link) const
 {
     const auto [protocol, root] = DeserializeLegacy(link);
     if (protocol.isEmpty())
         return std::nullopt;
-    Qv2rayPlugin::IOConnectionSettings settings;
+    qxrayPlugin::IOConnectionSettings settings;
     settings.protocol = protocol;
-    settings.protocolSettings = Qv2rayPlugin::IOProtocolSettings(root);
+    settings.protocolSettings = qxrayPlugin::IOProtocolSettings(root);
     settings.address = QJsonIO::GetValue(root, "servers", 0, "address").toString();
     settings.port = QJsonIO::GetValue(root, "servers", 0, "port").toInt();
     return std::pair{ protocol, settings };
 }
 
-std::optional<Qv2rayPlugin::PluginIOBoundData> BuiltinSerializer::GetOutboundInfo(const Qv2rayPlugin::IOConnectionSettings &outbound) const
+std::optional<qxrayPlugin::PluginIOBoundData> BuiltinSerializer::GetOutboundInfo(const qxrayPlugin::IOConnectionSettings &outbound) const
 {
-    Qv2rayPlugin::PluginIOBoundData info;
+    qxrayPlugin::PluginIOBoundData info;
     const auto stream = outbound.streamSettings.toJson();
     auto sni = QJsonIO::GetValue(stream, "tlsSettings", "serverName").toString();
     if (sni.isEmpty())
         sni = QJsonIO::GetValue(stream, "xtlsSettings", "serverName").toString();
     if (!sni.isEmpty())
-        info[Qv2rayPlugin::IO_SNI] = sni;
+        info[qxrayPlugin::IO_SNI] = sni;
     return info;
 }
 
-bool BuiltinSerializer::SetOutboundInfo(Qv2rayPlugin::IOConnectionSettings &outbound, const Qv2rayPlugin::PluginIOBoundData &info) const
+bool BuiltinSerializer::SetOutboundInfo(qxrayPlugin::IOConnectionSettings &outbound, const qxrayPlugin::PluginIOBoundData &info) const
 {
-    if (!info.contains(Qv2rayPlugin::IO_SNI))
+    if (!info.contains(qxrayPlugin::IO_SNI))
         return false;
     auto stream = outbound.streamSettings.toJson();
     const auto security = QJsonIO::GetValue(stream, "security").toString();
     const auto key = security == "xtls" ? "xtlsSettings" : "tlsSettings";
-    QJsonIO::SetValue(stream, info.value(Qv2rayPlugin::IO_SNI).toString(), key, "serverName");
-    outbound.streamSettings = Qv2rayPlugin::IOStreamSettings(stream);
+    QJsonIO::SetValue(stream, info.value(qxrayPlugin::IO_SNI).toString(), key, "serverName");
+    outbound.streamSettings = qxrayPlugin::IOStreamSettings(stream);
     return true;
 }

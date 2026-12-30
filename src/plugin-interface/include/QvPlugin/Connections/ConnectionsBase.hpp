@@ -2,7 +2,7 @@
 
 #include "QvPlugin/Common/CommonTypes.hpp"
 
-namespace Qv2rayPlugin::Connections
+namespace qxrayPlugin::Connections
 {
     class IProfileManager
     {
@@ -179,4 +179,4 @@ namespace Qv2rayPlugin::Connections
         virtual void UpdateRouting(const RoutingId &id, const RoutingObject &o) = 0;
     };
 
-} // namespace Qv2rayPlugin::Connections
+} // namespace qxrayPlugin::Connections

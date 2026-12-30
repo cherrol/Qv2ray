@@ -1,10 +1,10 @@
 #include "blackhole.hpp"
 
-BlackholeOutboundEditor::BlackholeOutboundEditor(QWidget *parent) : Qv2rayPlugin::QvPluginEditor(parent)
+BlackholeOutboundEditor::BlackholeOutboundEditor(QWidget *parent) : qxrayPlugin::QvPluginEditor(parent)
 {
     setupUi(this);
-    setProperty("QV2RAY_INTERNAL_HAS_STREAMSETTINGS", false);
-    setProperty("QV2RAY_INTERNAL_HAS_FORWARD_PROXY", false);
+    setProperty("qxray_INTERNAL_HAS_STREAMSETTINGS", false);
+    setProperty("qxray_INTERNAL_HAS_FORWARD_PROXY", false);
 }
 
 void BlackholeOutboundEditor::changeEvent(QEvent *e)
@@ -29,5 +29,7 @@ void BlackholeOutboundEditor::SetContent(const QJsonObject &_content)
 void BlackholeOutboundEditor::on_responseTypeCB_currentTextChanged(const QString &arg1)
 {
     PLUGIN_EDITOR_LOADING_GUARD
-    content = QJsonObject{ { "response", QJsonObject{ { "type", arg1 } } } };
+    auto response = content["response"].toObject();
+    response["type"] = arg1;
+    content["response"] = response;
 }

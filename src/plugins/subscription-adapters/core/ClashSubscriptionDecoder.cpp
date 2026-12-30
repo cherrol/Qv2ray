@@ -7,12 +7,193 @@
 #include <QJsonObject>
 #include <QRegularExpression>
 #include <QStringList>
+#include <QVector>
 
+#include <exception>
 #include <yaml-cpp/yaml.h>
 
 namespace
 {
     using YAML::Node;
+
+    // Safety limits for untrusted subscription documents. The HTTP layer caps
+    // a whole subscription response at 16 MiB; Clash documents are parsed
+    // entirely into a YAML node graph, so keep a tighter own budget here.
+    constexpr qsizetype MaxClashInputBytes = 8 * 1024 * 1024;
+    // Generous enough for large legitimate subscriptions (tens of thousands
+    // of proxy mappings) while bounding the iterative work queue in memory.
+    constexpr int MaxClashYamlNodes = 1000000;
+    constexpr int MaxClashYamlDepth = 64;
+    // yaml-cpp parses nested flow collections (`[`, `{`) recursively, so
+    // reject absurd nesting before handing the document to the parser.
+    constexpr int MaxClashFlowNesting = 128;
+
+    // Bounded, iterative pre-scan for flow-collection nesting. This is only a
+    // coarse guard against stack exhaustion inside yaml-cpp; quoted scalars and
+    // comments are skipped so ordinary values do not trip it.
+    bool CheckRawFlowNesting(const QByteArray &data, QString &error)
+    {
+        int depth = 0;
+        bool inSingleQuote = false;
+        bool inDoubleQuote = false;
+        bool inComment = false;
+        // A YAML quote only starts a quoted scalar at the beginning of a token;
+        // apostrophes/quotes inside plain scalars (e.g. `name: Bob's`) are
+        // ordinary characters and must not hide later flow brackets.
+        bool atTokenStart = true;
+        for (qsizetype i = 0; i < data.size(); ++i)
+        {
+            const char c = data.at(i);
+            if (inComment)
+            {
+                if (c == '\n' || c == '\r')
+                {
+                    inComment = false;
+                    atTokenStart = true;
+                }
+                continue;
+            }
+            if (inSingleQuote)
+            {
+                if (c == '\'')
+                {
+                    if (i + 1 < data.size() && data.at(i + 1) == '\'')
+                        ++i;
+                    else
+                        inSingleQuote = false;
+                }
+                continue;
+            }
+            if (inDoubleQuote)
+            {
+                if (c == '\\')
+                {
+                    ++i;
+                    continue;
+                }
+                if (c == '"')
+                    inDoubleQuote = false;
+                continue;
+            }
+            if (c == '#')
+            {
+                // YAML comments require separation from the preceding scalar.
+                if (i == 0 || data.at(i - 1) == ' ' || data.at(i - 1) == '\t' || data.at(i - 1) == '\n' || data.at(i - 1) == '\r')
+                    inComment = true;
+                continue;
+            }
+            if (c == '\'' && atTokenStart)
+            {
+                inSingleQuote = true;
+                atTokenStart = false;
+                continue;
+            }
+            if (c == '"' && atTokenStart)
+            {
+                inDoubleQuote = true;
+                atTokenStart = false;
+                continue;
+            }
+            if (c == '[' || c == '{')
+            {
+                if (++depth > MaxClashFlowNesting)
+                {
+                    error = QStringLiteral("YAML document exceeds the maximum flow nesting depth of %1.").arg(MaxClashFlowNesting);
+                    return false;
+                }
+                atTokenStart = true;
+            }
+            else if (c == ']' || c == '}')
+            {
+                if (depth > 0)
+                    --depth;
+                atTokenStart = false;
+            }
+            else if (c == '\n' || c == '\r')
+            {
+                atTokenStart = true;
+            }
+            else if (c == ':' || c == '-' || c == ',' || c == '?')
+            {
+                atTokenStart = true;
+            }
+            else if (c != ' ' && c != '\t')
+            {
+                atTokenStart = false;
+            }
+        }
+        return true;
+    }
+
+    // Iterative graph walk that bounds both the total number of visited nodes
+    // and traversal depth. Aliases are resolved to shared nodes by yaml-cpp;
+    // re-visiting them counts against the node budget, and recursive aliases
+    // hit the depth budget instead of overflowing the stack.
+    struct YamlTraversalItem
+    {
+        Node node;
+        int depth = 0;
+    };
+
+    bool ValidateYamlDocument(const Node &root, QString &error)
+    {
+        QVector<YamlTraversalItem> pending;
+        pending.reserve(64);
+        pending.append({ root, 1 });
+        int visited = 1; // The root node itself.
+        while (!pending.isEmpty())
+        {
+            const auto item = pending.takeLast();
+            if (!item.node || item.node.IsNull())
+                continue;
+            if (item.depth > MaxClashYamlDepth)
+            {
+                error = QStringLiteral("YAML document exceeds the maximum nesting depth of %1 (possible recursive alias).").arg(MaxClashYamlDepth);
+                return false;
+            }
+            try
+            {
+                if (item.node.IsSequence())
+                {
+                    for (const auto &child : item.node)
+                    {
+                        // Count when enqueuing so a wide sequence cannot grow
+                        // the work queue beyond the node budget.
+                        if (++visited > MaxClashYamlNodes)
+                        {
+                            error = QStringLiteral("YAML document exceeds the maximum of %1 nodes (possible alias expansion).").arg(MaxClashYamlNodes);
+                            return false;
+                        }
+                        pending.append({ child, item.depth + 1 });
+                    }
+                }
+                else if (item.node.IsMap())
+                {
+                    for (const auto &entry : item.node)
+                    {
+                        if (++visited > MaxClashYamlNodes)
+                        {
+                            error = QStringLiteral("YAML document exceeds the maximum of %1 nodes (possible alias expansion).").arg(MaxClashYamlNodes);
+                            return false;
+                        }
+                        pending.append({ entry.first, item.depth + 1 });
+                        if (++visited > MaxClashYamlNodes)
+                        {
+                            error = QStringLiteral("YAML document exceeds the maximum of %1 nodes (possible alias expansion).").arg(MaxClashYamlNodes);
+                            return false;
+                        }
+                        pending.append({ entry.second, item.depth + 1 });
+                    }
+                }
+            }
+            catch (const std::exception &e)
+            {
+                error = QStringLiteral("failed to traverse YAML document: %1").arg(QString::fromUtf8(e.what()));
+                return false;
+            }
+        }
+        return true;
+    }
 
     // Every helper returns true for an absent/null value, and false when the
     // value is present but has a shape that cannot be mapped safely.
@@ -785,13 +966,13 @@ namespace
         };
         if (!legacyMethods.contains(method))
         {
-            if (!Qv2ray::base::shadowsocks::IsSS2022Method(method))
+            if (!qxray::base::shadowsocks::IsSS2022Method(method))
             {
                 error = QStringLiteral("unsupported Shadowsocks method: %1").arg(method);
                 return false;
             }
             QString pskError;
-            if (!Qv2ray::base::shadowsocks::ValidatePSK(method, password, &pskError))
+            if (!qxray::base::shadowsocks::ValidatePSK(method, password, &pskError))
             {
                 error = QStringLiteral("invalid Shadowsocks 2022 key: %1").arg(pskError);
                 return false;
@@ -828,7 +1009,7 @@ namespace
             return false;
         }
         // Custom CAs and client certificates cannot be represented by the
-        // portable Xray outbound JSON used by Qv2ray profiles.
+        // portable Xray outbound JSON used by qxray profiles.
         for (const auto *key : { "ca", "ca-str", "certificate", "private-key" })
         {
             bool present = false;
@@ -929,39 +1110,80 @@ SubscriptionDecoder::SubscriptionDecodeResult ClashSubscriptionDecoder::DecodeDa
     SubscriptionDecodeResult result;
     if (data.isEmpty())
         return result;
+    if (data.size() > MaxClashInputBytes)
+    {
+        result.truncated = true;
+        result.error = QStringLiteral("Clash subscription input is %1 bytes, exceeding the %2 byte safety limit.")
+                           .arg(static_cast<qint64>(data.size()))
+                           .arg(static_cast<qint64>(MaxClashInputBytes));
+        qWarning() << "Clash subscription:" << result.error;
+        return result;
+    }
+    QString validationError;
+    if (!CheckRawFlowNesting(data, validationError))
+    {
+        result.truncated = true;
+        result.error = validationError;
+        qWarning() << "Clash subscription:" << result.error;
+        return result;
+    }
 
     YAML::Node root;
     try
     {
         root = YAML::Load(data.toStdString());
     }
-    catch (const YAML::Exception &)
+    catch (const YAML::Exception &e)
     {
-        // A malformed or non-Clash document simply yields no connections.
+        // A malformed or non-Clash document yields no connections, but keep a
+        // diagnosable error instead of silently discarding the failure.
+        result.error = QStringLiteral("invalid YAML: %1").arg(QString::fromUtf8(e.what()));
+        qWarning() << "Clash subscription:" << result.error;
+        return result;
+    }
+    catch (const std::exception &e)
+    {
+        result.error = QStringLiteral("failed to parse YAML: %1").arg(QString::fromUtf8(e.what()));
+        qWarning() << "Clash subscription:" << result.error;
         return result;
     }
     if (!root || !root.IsMap())
+    {
+        result.error = QStringLiteral("document is not a YAML mapping; expected Clash 'proxies'.");
+        qWarning() << "Clash subscription:" << result.error;
         return result;
+    }
+    if (!ValidateYamlDocument(root, validationError))
+    {
+        result.truncated = true;
+        result.error = validationError;
+        qWarning() << "Clash subscription:" << result.error;
+        return result;
+    }
     const Node proxies = root["proxies"];
     if (!proxies || proxies.IsNull())
         return result;
     if (!proxies.IsSequence())
     {
-        qWarning() << "Clash subscription: 'proxies' is not a sequence; ignoring the document.";
+        result.error = QStringLiteral("'proxies' is not a sequence; ignoring the document.");
+        qWarning() << "Clash subscription:" << result.error;
         return result;
     }
 
     for (const auto &proxy : proxies)
     {
+        ++result.totalEntries;
         if (!proxy.IsMap())
         {
             qWarning() << "Clash subscription: ignoring a proxy entry that is not a mapping.";
+            ++result.skippedEntries;
             continue;
         }
         QString name, type;
         if (!StringField(proxy, "name", name) || !StringField(proxy, "type", type))
         {
             qWarning() << "Clash subscription: ignoring a proxy with an invalid name or type.";
+            ++result.skippedEntries;
             continue;
         }
         name = name.trimmed();
@@ -969,6 +1191,7 @@ SubscriptionDecoder::SubscriptionDecodeResult ClashSubscriptionDecoder::DecodeDa
         if (name.isEmpty() || type.isEmpty())
         {
             qWarning() << "Clash subscription: ignoring a proxy with an empty name or type.";
+            ++result.skippedEntries;
             continue;
         }
         if (type != QStringLiteral("vmess") && type != QStringLiteral("vless") && type != QStringLiteral("trojan") &&
@@ -976,6 +1199,7 @@ SubscriptionDecoder::SubscriptionDecodeResult ClashSubscriptionDecoder::DecodeDa
             type != QStringLiteral("hy2"))
         {
             qWarning() << "Clash subscription: unsupported proxy type," << type << "for" << name;
+            ++result.skippedEntries;
             continue;
         }
         if (type == QStringLiteral("shadowsocks"))
@@ -988,12 +1212,14 @@ SubscriptionDecoder::SubscriptionDecodeResult ClashSubscriptionDecoder::DecodeDa
         if (!StringField(proxy, "server", server) || !IntField(proxy, "port", port))
         {
             qWarning() << "Clash subscription: invalid server or port for" << name;
+            ++result.skippedEntries;
             continue;
         }
         server = server.trimmed();
         if (server.isEmpty() || port <= 0 || port > 65535)
         {
             qWarning() << "Clash subscription: invalid server or port for" << name;
+            ++result.skippedEntries;
             continue;
         }
 
@@ -1014,11 +1240,16 @@ SubscriptionDecoder::SubscriptionDecodeResult ClashSubscriptionDecoder::DecodeDa
         if (!converted)
         {
             qWarning() << "Clash subscription: skipping" << name << "-" << error;
+            ++result.skippedEntries;
             continue;
         }
         QJsonObject config;
         config.insert(QStringLiteral("outbounds"), QJsonArray{ outbound });
         result.connections.append(qMakePair(name, config));
+    }
+    if (result.skippedEntries > 0)
+    {
+        qWarning() << "Clash subscription: skipped" << result.skippedEntries << "of" << result.totalEntries << "proxy entries.";
     }
     return result;
 }

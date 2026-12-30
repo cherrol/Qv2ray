@@ -4,7 +4,7 @@
 #define CATCH_CONFIG_MAIN
 #include "catch.hpp"
 
-using namespace Qv2ray::core::connection::serialization;
+using namespace qxray::core::connection::serialization;
 
 TEST_CASE("Parse Hysteria2 share links", "[ParseHysteria2]")
 {

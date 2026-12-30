@@ -4,7 +4,7 @@
 #include "ui_blackhole.h"
 
 class BlackholeOutboundEditor
-    : public Qv2rayPlugin::QvPluginEditor
+    : public qxrayPlugin::QvPluginEditor
     , private Ui::blackholeOutEditor
 {
     Q_OBJECT

@@ -1,6 +1,6 @@
 #include "PluginInboundEditor.hpp"
 
-SimplePluginInboundEditor::SimplePluginInboundEditor(QWidget *parent) : Qv2rayPlugin::QvPluginEditor(parent)
+SimplePluginInboundEditor::SimplePluginInboundEditor(QWidget *parent) : qxrayPlugin::QvPluginEditor(parent)
 {
     setupUi(this);
 }

@@ -57,6 +57,8 @@ ConnectionItemWidget::ConnectionItemWidget(const ConnectionGroupPair &id, QWidge
     connectionId = id.connectionId;
     groupId = id.groupId;
     originalItemName = GetDisplayName(id.connectionId);
+    lowerConnectionName = originalItemName.toLower();
+    lowerGroupName = GetDisplayName(groupId).toLower();
     //
     indentSpacer->changeSize(8, 0, QSizePolicy::Fixed, QSizePolicy::Minimum);
     setObjectName("ConnectionWidget");
@@ -95,6 +97,10 @@ ConnectionItemWidget::ConnectionItemWidget(const ConnectionGroupPair &id, QWidge
     // Fake trigger
     OnConnectionItemRenamed(id.connectionId, "", originalItemName);
     connect(ConnectionManager, &QvConfigHandler::OnConnectionRenamed, this, &ConnectionItemWidget::OnConnectionItemRenamed);
+    connect(ConnectionManager, &QvConfigHandler::OnGroupRenamed, this, [this](const GroupId &id, const QString &, const QString &newName) {
+        if (id == groupId)
+            lowerGroupName = newName.toLower();
+    });
     //
     // Rename events
     connect(renameTxt, &QLineEdit::returnPressed, this, &ConnectionItemWidget::on_doRenameBtn_clicked);
@@ -125,7 +131,7 @@ ConnectionItemWidget::ConnectionItemWidget(const GroupId &id, QWidget *parent) :
     groupFolderLabel->setObjectName("groupFolderLabel");
     groupFolderLabel->setFixedSize(18, 18);
     groupFolderLabel->setAttribute(Qt::WA_TransparentForMouseEvents, true);
-    groupFolderLabel->setPixmap(QIcon(QV2RAY_COLORSCHEME_FILE("folder")).pixmap(18, 18));
+    groupFolderLabel->setPixmap(QIcon(qxray_COLORSCHEME_FILE("folder")).pixmap(18, 18));
     horizontalLayout_4->insertWidget(1, groupFolderLabel);
     setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
     setMinimumHeight(40);
@@ -133,6 +139,7 @@ ConnectionItemWidget::ConnectionItemWidget(const GroupId &id, QWidget *parent) :
     //
     groupId = id;
     originalItemName = GetDisplayName(id);
+    lowerGroupName = originalItemName.toLower();
     RecalculateConnectionsCount();
     //
     OnGroupItemRenamed(id, "", originalItemName);
@@ -165,24 +172,26 @@ void ConnectionItemWidget::BeginConnection()
 
 bool ConnectionItemWidget::NameMatched(const QString &arg) const
 {
-    auto searchString = arg.toLower();
-    auto isGroupNameMatched = GetDisplayName(groupId).toLower().contains(searchString);
+    return NameMatchedLower(arg.toLower());
+}
 
+bool ConnectionItemWidget::NameMatchedLower(const QString &searchString) const
+{
     if (IsConnection())
     {
-        return isGroupNameMatched || GetDisplayName(connectionId).toLower().contains(searchString);
+        return lowerGroupName.contains(searchString) || lowerConnectionName.contains(searchString);
     }
-    else
-    {
-        return isGroupNameMatched;
-    }
+    return lowerGroupName.contains(searchString);
 }
 
 void ConnectionItemWidget::SetGroupExpanded(bool expanded)
 {
     if (IsConnection())
         return;
+    if (groupExpanded == expanded && groupStateIconInitialized)
+        return;
     groupExpanded = expanded;
+    groupStateIconInitialized = true;
     RefreshGroupStateIcon();
 }
 
@@ -190,8 +199,9 @@ void ConnectionItemWidget::RefreshGroupStateIcon()
 {
     if (IsConnection())
         return;
+    groupStateIconInitialized = true;
     const auto iconName = groupExpanded ? QStringLiteral("arrow-down") : QStringLiteral("arrow-right");
-    groupStateLabel->setPixmap(QIcon(QV2RAY_COLORSCHEME_FILE(iconName)).pixmap(16, 16));
+    groupStateLabel->setPixmap(QIcon(qxray_COLORSCHEME_FILE(iconName)).pixmap(16, 16));
     groupStateLabel->setToolTip(groupExpanded ? tr("Collapse group") : tr("Expand group"));
     groupStateLabel->setVisible(true);
 }
@@ -223,7 +233,7 @@ void ConnectionItemWidget::RefreshStyle()
 void ConnectionItemWidget::RefreshTheme()
 {
     if (groupFolderLabel)
-        groupFolderLabel->setPixmap(QIcon(QV2RAY_COLORSCHEME_FILE("folder")).pixmap(18, 18));
+        groupFolderLabel->setPixmap(QIcon(qxray_COLORSCHEME_FILE("folder")).pixmap(18, 18));
     if (IsGroup())
         RefreshGroupStateIcon();
     RefreshStyle();
@@ -294,7 +304,9 @@ void ConnectionItemWidget::OnConnectionStatsArrived(const ConnectionGroupPair &i
 {
     if (id.connectionId == connectionId)
     {
-        dataLabel->setText(FormatBytes(data[CurrentStatAPIType].second.first) + " / " + FormatBytes(data[CurrentStatAPIType].second.second));
+        const auto text = FormatBytes(data[CurrentStatAPIType].second.first) + " / " + FormatBytes(data[CurrentStatAPIType].second.second);
+        if (dataLabel->text() != text)
+            dataLabel->setText(text);
     }
 }
 
@@ -324,7 +336,8 @@ void ConnectionItemWidget::OnLatencyTestFinished(const ConnectionId &id, const i
         else
         {
             latencyLabel->setText(average == LATENCY_TEST_VALUE_ERROR ? tr("Error") : QSTRN(average) + tr("ms"));
-            latencyLabel->setToolTip({});
+            const auto report = ConnectionManager->GetLatencyReport(id);
+            latencyLabel->setToolTip(report.total > 0 ? report.tooltipText() : QString());
         }
     }
 }
@@ -366,6 +379,7 @@ void ConnectionItemWidget::OnConnectionItemRenamed(const ConnectionId &id, const
     {
         connNameLabel->setText((ConnectionManager->IsConnected({ connectionId, groupId }) ? "● " : "") + newName);
         originalItemName = newName;
+        lowerConnectionName = newName.toLower();
         const auto conn = ConnectionManager->GetConnectionMetaObject(connectionId);
         this->setToolTip(newName +                                                             //
                          NEWLINE + tr("Last Connected: ") + timeToString(conn.lastConnected) + //
@@ -378,6 +392,7 @@ void ConnectionItemWidget::OnGroupItemRenamed(const GroupId &id, const QString &
     if (id == groupId)
     {
         originalItemName = newName;
+        lowerGroupName = newName.toLower();
         connNameLabel->setText(newName);
         const auto grp = ConnectionManager->GetGroupMetaObject(id);
         this->setToolTip(newName + NEWLINE +                                          //

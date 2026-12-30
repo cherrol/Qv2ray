@@ -5,7 +5,7 @@
 #include "ui_socksout.h"
 
 class SocksOutboundEditor
-    : public Qv2rayPlugin::QvPluginEditor
+    : public qxrayPlugin::QvPluginEditor
     , private Ui::socksOutEditor
 {
     Q_OBJECT

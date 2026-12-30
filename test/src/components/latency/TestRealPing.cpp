@@ -15,7 +15,7 @@ SCENARIO("Test RealPing get proxy address", "[RealPing]")
         auto loop = uvw::loop::create();
         LatencyTestHost *p;
         LatencyTestRequest req;
-        auto realping = std::make_shared<Qv2ray::components::latency::realping::RealPing>(loop, req, p);
+        auto realping = std::make_shared<qxray::components::latency::realping::RealPing>(loop, req, p);
         WHEN("test IPv4 any address")
         {
             GlobalConfig.inboundConfig.listenip = "0.0.0.0";
@@ -81,7 +81,7 @@ TEST_CASE("Latency probes use uvw event handles and shut down cleanly", "[RealPi
         auto loop = uvw::loop::create();
         LatencyTestRequest request{ ConnectionId(QStringLiteral("latency-test")), QStringLiteral("127.0.0.1"),
                                     static_cast<int>(listener.serverPort()), 2, TCPING };
-        auto probe = std::make_shared<Qv2ray::components::latency::tcping::TCPing>(loop, request, &host);
+        auto probe = std::make_shared<qxray::components::latency::tcping::TCPing>(loop, request, &host);
         probe->start();
         loop->run();
 
@@ -139,11 +139,11 @@ TEST_CASE("Latency probes use uvw event handles and shut down cleanly", "[RealPi
         GlobalConfig.inboundConfig.useHTTP = true;
         GlobalConfig.inboundConfig.httpSettings.useAuth = false;
         GlobalConfig.inboundConfig.httpSettings.port = static_cast<int>(proxyPort);
-        GlobalConfig.networkConfig.latencyRealPingTestURL = QStringLiteral("http://qv2ray.invalid/");
+        GlobalConfig.networkConfig.latencyRealPingTestURL = QStringLiteral("http://qxray.invalid/");
 
         QObject::connect(&host, &LatencyTestHost::OnLatencyTestCompleted, [proxy](ConnectionId, LatencyTestResult) { proxy->close(); });
-        LatencyTestRequest request{ ConnectionId(QStringLiteral("realping-test")), QStringLiteral("qv2ray.invalid"), 80, 1, REALPING };
-        auto probe = std::make_shared<Qv2ray::components::latency::realping::RealPing>(loop, request, &host);
+        LatencyTestRequest request{ ConnectionId(QStringLiteral("realping-test")), QStringLiteral("qxray.invalid"), 80, 1, REALPING };
+        auto probe = std::make_shared<qxray::components::latency::realping::RealPing>(loop, request, &host);
         probe->start();
         loop->run();
 
@@ -158,7 +158,7 @@ TEST_CASE("Latency probes use uvw event handles and shut down cleanly", "[RealPi
 
     SECTION("An idle latency thread exits when stopped")
     {
-        Qv2ray::components::latency::LatencyTestThread worker;
+        qxray::components::latency::LatencyTestThread worker;
         worker.start();
         QThread::msleep(700);
         worker.stopLatencyTest();

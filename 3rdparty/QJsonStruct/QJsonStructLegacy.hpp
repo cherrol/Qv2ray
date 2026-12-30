@@ -1,6 +1,6 @@
 #pragma once
 #include "QJsonStructLegacyMacros.hpp"
-// Plain-struct compatibility API for existing Qv2ray models after the Qt 6 migration.
+// Plain-struct compatibility API for existing qxray models after the Qt 6 migration.
 // New code may use QJS_PROP / QJS_FUNCTION; these macros retain the serialized schema and value semantics.
 #if QT_VERSION < QT_VERSION_CHECK(6, 0, 0)
 #error "QJsonStruct requires Qt 6.0 or newer."

@@ -1,6 +1,6 @@
 #include "PineJadeTheme.hpp"
 
-#include "base/Qv2rayBase.hpp"
+#include "base/qxrayBase.hpp"
 #include "ui/widgets/common/WidgetUIBase.hpp"
 
 #include <QApplication>
@@ -112,7 +112,7 @@ namespace PineJade
 
     QIcon tintedIcon(const QString &resourceName, const QColor &color)
     {
-        const QIcon source(QV2RAY_COLORSCHEME_FILE(resourceName));
+        const QIcon source(qxray_COLORSCHEME_FILE(resourceName));
         QPixmap pixmap = source.pixmap(20, 20);
         if (pixmap.isNull())
             return source;

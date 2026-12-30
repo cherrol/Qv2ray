@@ -9,7 +9,7 @@
 #include <QProcessEnvironment>
 #include <QTemporaryFile>
 
-#define QV2RAY_GENERATED_FILE_PATH (QV2RAY_GENERATED_DIR + "config.gen.json")
+#define qxray_GENERATED_FILE_PATH (qxray_GENERATED_DIR + "config.gen.json")
 #define QV_MODULE_NAME "V2RayInteraction"
 
 namespace
@@ -26,9 +26,9 @@ namespace
     }
 } // namespace
 
-namespace Qv2ray::core::kernel
+namespace qxray::core::kernel
 {
-#if QV2RAY_FEATURE(kernel_check_permission)
+#if qxray_FEATURE(kernel_check_permission)
     std::pair<bool, std::optional<QString>> V2RayKernelInstance::CheckAndSetCoreExecutableState(const QString &vCorePath)
     {
 #ifdef Q_OS_UNIX
@@ -37,14 +37,14 @@ namespace Qv2ray::core::kernel
         QFile coreFile(vCorePath);
         if (!coreFile.permissions().testFlag(QFileDevice::ExeUser))
         {
-#if QV2RAY_FEATURE(kernel_set_permission)
+#if qxray_FEATURE(kernel_set_permission)
             DEBUG("Core file not executable. Trying to enable.");
             const auto result = coreFile.setPermissions(coreFile.permissions().setFlag(QFileDevice::ExeUser));
             if (!result)
             {
                 DEBUG("Failed to enable executable permission.");
                 const auto message = tr("Core file is lacking executable permission for the current user.") +
-                                     tr("Qv2ray tried to set, but failed because permission denied.");
+                                     tr("qxray tried to set, but failed because permission denied.");
                 return { false, message };
             }
             else
@@ -89,7 +89,7 @@ namespace Qv2ray::core::kernel
 
         coreFile.close();
 
-#if QV2RAY_FEATURE(kernel_check_abi)
+#if qxray_FEATURE(kernel_check_abi)
         // Get Core ABI.
         const auto [abi, err] = kernel::abi::deduceKernelABI(corePath);
         if (err)
@@ -128,7 +128,7 @@ namespace Qv2ray::core::kernel
         }
 #endif
 
-#if QV2RAY_FEATURE(kernel_check_permission)
+#if qxray_FEATURE(kernel_check_permission)
         // Check executable permissions.
         const auto [isExecutableOk, strExecutableErr] = CheckAndSetCoreExecutableState(corePath);
         if (!isExecutableOk)
@@ -236,7 +236,7 @@ namespace Qv2ray::core::kernel
         if (lines.isEmpty())
             return { false, tr("%1 returns empty string.").arg(coreName) };
 
-#if QV2RAY_FEATURE(kernel_check_output)
+#if qxray_FEATURE(kernel_check_output)
         if (!CoreVersionOutputMatches(coreType, output))
         {
             return { false, tr("The configured executable does not look like %1.").arg(coreName) + NEWLINE + NEWLINE + tr("Output:") +
@@ -265,7 +265,7 @@ namespace Qv2ray::core::kernel
         QString validationPath = path;
         // Keep the .json suffix: Xray's -format=auto infers the config format
         // from the file extension.
-        QTemporaryFile normalizedConfig(QDir::tempPath() + QStringLiteral("/qv2ray-normalized-XXXXXX.json"));
+        QTemporaryFile normalizedConfig(QDir::tempPath() + QStringLiteral("/qxray-normalized-XXXXXX.json"));
         if (IsXrayCore(coreType))
         {
             auto configRoot = JsonFromString(StringFromFile(path));
@@ -370,9 +370,9 @@ namespace Qv2ray::core::kernel
         auto preparedRoot = QJsonObject(root);
         NormalizeConfigForCore(preparedRoot, currentCoreType);
         const auto json = JsonToString(preparedRoot);
-        StringToFileSensitive(json, QV2RAY_GENERATED_FILE_PATH);
+        StringToFileSensitive(json, qxray_GENERATED_FILE_PATH);
         //
-        auto filePath = QV2RAY_GENERATED_FILE_PATH;
+        auto filePath = qxray_GENERATED_FILE_PATH;
 
         if (const auto &result = ValidateConfig(filePath); result)
         {
@@ -485,4 +485,4 @@ namespace Qv2ray::core::kernel
         delete vProcess;
     }
 
-} // namespace Qv2ray::core::kernel
+} // namespace qxray::core::kernel

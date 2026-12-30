@@ -7,14 +7,16 @@
 #include <QHash>
 #include <QJsonObject>
 #include <QMap>
+#include <QMutex>
+#include <QMutexLocker>
 #include <QObject>
 #include <memory>
 
 class QPluginLoader;
 
-// Qv2ray's existing connection model and its public events predate interface v5.
+// qxray's existing connection model and its public events predate interface v5.
 // Keep those host-side contracts, and translate only at the plugin boundary.
-namespace Qv2rayPlugin
+namespace qxrayPlugin
 {
     namespace Events
     {
@@ -82,38 +84,39 @@ namespace Qv2rayPlugin
             };
         } // namespace ConnectionEntry
     }     // namespace Events
-} // namespace Qv2rayPlugin
+} // namespace qxrayPlugin
 
-namespace Qv2ray::components::plugins
+namespace qxray::components::plugins
 {
-    namespace Events = Qv2rayPlugin::Events;
-    using Qv2rayPlugin::COMPONENT_EVENT_HANDLER;
-    using Qv2rayPlugin::COMPONENT_GUI;
-    using Qv2rayPlugin::COMPONENT_KERNEL;
-    using Qv2rayPlugin::COMPONENT_OUTBOUND_HANDLER;
-    using Qv2rayPlugin::COMPONENT_PROFILE_PREPROCESSOR;
-    using Qv2rayPlugin::COMPONENT_SUBSCRIPTION_ADAPTER;
-    using Qv2rayPlugin::GUI_COMPONENT_INBOUND_EDITOR;
-    using Qv2rayPlugin::GUI_COMPONENT_MAIN_WINDOW_ACTIONS;
-    using Qv2rayPlugin::GUI_COMPONENT_OUTBOUND_EDITOR;
-    using Qv2rayPlugin::GUI_COMPONENT_SETTINGS;
-    using Qv2rayPlugin::GUI_COMPONENT_TRAY_MENUS;
-    using Qv2rayPlugin::INFO_KEY;
-    using Qv2rayPlugin::INFO_PORT;
-    using Qv2rayPlugin::INFO_PROTOCOL;
-    using Qv2rayPlugin::INFO_SERVER;
-    using Qv2rayPlugin::INFO_SNI;
-    using Qv2rayPlugin::OutboundInfoObject;
-    using Qv2rayPlugin::PLUGIN_COMPONENT_TYPE;
-    using Qv2rayPlugin::QvPluginMetadata;
-    using Qv2rayPlugin::Qv2rayInterfaceImpl;
+    struct QvPluginHostAdapters;
+    namespace Events = qxrayPlugin::Events;
+    using qxrayPlugin::COMPONENT_EVENT_HANDLER;
+    using qxrayPlugin::COMPONENT_GUI;
+    using qxrayPlugin::COMPONENT_KERNEL;
+    using qxrayPlugin::COMPONENT_OUTBOUND_HANDLER;
+    using qxrayPlugin::COMPONENT_PROFILE_PREPROCESSOR;
+    using qxrayPlugin::COMPONENT_SUBSCRIPTION_ADAPTER;
+    using qxrayPlugin::GUI_COMPONENT_INBOUND_EDITOR;
+    using qxrayPlugin::GUI_COMPONENT_MAIN_WINDOW_ACTIONS;
+    using qxrayPlugin::GUI_COMPONENT_OUTBOUND_EDITOR;
+    using qxrayPlugin::GUI_COMPONENT_SETTINGS;
+    using qxrayPlugin::GUI_COMPONENT_TRAY_MENUS;
+    using qxrayPlugin::INFO_KEY;
+    using qxrayPlugin::INFO_PORT;
+    using qxrayPlugin::INFO_PROTOCOL;
+    using qxrayPlugin::INFO_SERVER;
+    using qxrayPlugin::INFO_SNI;
+    using qxrayPlugin::OutboundInfoObject;
+    using qxrayPlugin::PLUGIN_COMPONENT_TYPE;
+    using qxrayPlugin::QvPluginMetadata;
+    using qxrayPlugin::qxrayInterfaceImpl;
     struct QvPluginInfo
     {
         bool isLoaded = false;
         QString libraryPath;
         QvPluginMetadata metadata;
         QPluginLoader *pluginLoader = nullptr;
-        Qv2rayInterfaceImpl *pluginInterface = nullptr;
+        qxrayInterfaceImpl *pluginInterface = nullptr;
         QObject *pluginObject = nullptr;
         bool hasComponent(PLUGIN_COMPONENT_TYPE t) const
         {
@@ -134,14 +137,18 @@ namespace Qv2ray::components::plugins
 
         QvPluginInfo *GetPlugin(const QString &internalName)
         {
-            return plugins.contains(internalName) ? &plugins[internalName] : nullptr;
+            QMutexLocker locker(&pluginsMutex);
+            auto it = plugins.find(internalName);
+            return it == plugins.end() ? nullptr : &it.value();
         }
         QStringList AllPlugins() const
         {
+            QMutexLocker locker(&pluginsMutex);
             return plugins.keys();
         }
         QStringList UsablePlugins() const
         {
+            QMutexLocker locker(&pluginsMutex);
             QStringList result;
             for (const auto &name : plugins.keys())
                 if (shouldUsePlugin(name))
@@ -159,11 +166,12 @@ namespace Qv2ray::components::plugins
         void SetOutboundInfo(const QString &protocol, const OutboundInfoObject &info, QJsonObject &o) const;
 
         // Legacy event notifications are retained for source compatibility.  The
-        // built-in v5 plugins do not expose an event handler.
-        void SendEvent(const Events::ConnectionStats::EventObject &) {}
-        void SendEvent(const Events::Connectivity::EventObject &) {}
-        void SendEvent(const Events::ConnectionEntry::EventObject &) {}
-        void SendEvent(const Events::SystemProxy::EventObject &) {}
+        // overloads translate to v5 event objects and dispatch to every loaded
+        // plugin event handler.
+        void SendEvent(const Events::ConnectionStats::EventObject &event);
+        void SendEvent(const Events::Connectivity::EventObject &event);
+        void SendEvent(const Events::ConnectionEntry::EventObject &event);
+        void SendEvent(const Events::SystemProxy::EventObject &event);
 
       private slots:
         void QvPluginLog(const QString &log);
@@ -172,17 +180,22 @@ namespace Qv2ray::components::plugins
       private:
         bool shouldUsePlugin(const QString &internalName) const
         {
-            return GetPluginEnabled(internalName) && plugins[internalName].isLoaded;
+            return GetPluginEnabled(internalName) && plugins.value(internalName).isLoaded;
         }
         void initializePluginHost();
         int refreshPluginList();
         bool initializePlugin(const QString &internalName);
         void clearPlugins();
+        bool dispatchPluginEventImpl(const qxrayPlugin::Event::Connectivity::EventObject &event);
+        bool dispatchPluginEventImpl(const qxrayPlugin::Event::ConnectionEntry::EventObject &event);
+        bool dispatchPluginEventImpl(const qxrayPlugin::Event::ConnectionStats::EventObject &event);
         QHash<QString, QvPluginInfo> plugins;
+        mutable QRecursiveMutex pluginsMutex;
+        std::unique_ptr<QvPluginHostAdapters> hostAdapters;
     };
 
-    QStringList GetPluginComponentsString(const QList<Qv2rayPlugin::PLUGIN_GUI_COMPONENT_TYPE> &types);
-    QStringList GetPluginComponentsString(const QList<Qv2rayPlugin::PLUGIN_COMPONENT_TYPE> &types);
-    inline ::Qv2ray::components::plugins::QvPluginHost *PluginHost = nullptr;
-} // namespace Qv2ray::components::plugins
-using namespace Qv2ray::components::plugins;
+    QStringList GetPluginComponentsString(const QList<qxrayPlugin::PLUGIN_GUI_COMPONENT_TYPE> &types);
+    QStringList GetPluginComponentsString(const QList<qxrayPlugin::PLUGIN_COMPONENT_TYPE> &types);
+    inline ::qxray::components::plugins::QvPluginHost *PluginHost = nullptr;
+} // namespace qxray::components::plugins
+using namespace qxray::components::plugins;

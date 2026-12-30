@@ -6,7 +6,7 @@
 #include <QObject>
 #include <optional>
 
-namespace Qv2ray::core::handler
+namespace qxray::core::handler
 {
     class KernelInstanceHandler : public QObject
     {
@@ -51,7 +51,7 @@ namespace Qv2ray::core::handler
         void OnPluginKernelLog_p(const QString &log);
         void OnV2RayKernelLog_p(const QString &log);
         void OnV2RayStatsDataRcvd_p(const QMap<StatisticsType, QvStatsSpeed> &data);
-        void OnPluginStatsDataRcvd_p(const Qv2rayPlugin::StatisticsObject &statistics);
+        void OnPluginStatsDataRcvd_p(const qxrayPlugin::StatisticsObject &statistics);
 
       private:
         void emitLogMessage(const QString &);
@@ -82,12 +82,12 @@ namespace Qv2ray::core::handler
             return result;
         }
 
-        QMap<QString, Qv2rayPlugin::Kernel::KernelFactory> kernelMap;
+        QMap<QString, qxrayPlugin::Kernel::KernelFactory> kernelMap;
         // Since QMap does not support std::unique_ptr, we use std::map<>
-        std::list<std::pair<QString, std::unique_ptr<Qv2rayPlugin::Kernel::PluginKernel>>> activeKernels;
+        std::list<std::pair<QString, std::unique_ptr<qxrayPlugin::Kernel::PluginKernel>>> activeKernels;
         QMap<QString, ProtocolSettingsInfoObject> inboundInfo;
         V2RayKernelInstance *vCoreInstance = nullptr;
         ConnectionGroupPair currentId = {};
     };
     inline const KernelInstanceHandler *KernelInstance;
-} // namespace Qv2ray::core::handler
+} // namespace qxray::core::handler

@@ -36,9 +36,9 @@ set(BUILTIN_PROTOCOL_PLUGIN_SOURCES
 list(APPEND PLUGIN_TRANSLATION_SOURCES ${BUILTIN_PROTOCOL_PLUGIN_SOURCES})
 
 # Static v5 plugins are imported by the generated Q_IMPORT_PLUGIN translation unit
-# exposed through Qv2ray::AllPlugins.  Keeping them in-process also means the
+# exposed through qxray::AllPlugins.  Keeping them in-process also means the
 # Windows install/package scripts do not need to discover a second plugin DLL.
-qv2ray_add_plugin(${PROTOCOL_PLUGIN_TARGET}
+qxray_add_plugin(${PROTOCOL_PLUGIN_TARGET}
     GUI Widgets STATIC NO_INSTALL
     CLASS_NAME InternalProtocolSupportPlugin
     )

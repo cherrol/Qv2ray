@@ -8,7 +8,7 @@
 
 #include <memory>
 
-namespace Qv2rayPlugin
+namespace qxrayPlugin
 {
     // Host-side bridge for subscription formats that produce complete legacy
     // outbound configurations rather than only share-link strings.
@@ -19,6 +19,15 @@ namespace Qv2rayPlugin
         {
             QList<QPair<QString, QJsonObject>> connections;
             QStringList links;
+            // Diagnostics for callers. These are appended after the original
+            // members so existing aggregate initialization stays source
+            // compatible. `error` is non-empty when the document could not be
+            // parsed at all or a safety limit was exceeded; per-entry skips are
+            // reported through `skippedEntries` / `totalEntries`.
+            int totalEntries = 0;
+            int skippedEntries = 0;
+            QString error;
+            bool truncated = false;
         };
         virtual ~LegacySubscriptionDecoder() = default;
         virtual SubscriptionDecodeResult DecodeData(const QByteArray &data) const = 0;
@@ -32,4 +41,4 @@ namespace Qv2rayPlugin
     };
 
     using SubscriptionDecoder = LegacySubscriptionDecoder;
-} // namespace Qv2rayPlugin
+} // namespace qxrayPlugin

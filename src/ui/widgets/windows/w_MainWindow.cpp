@@ -4,7 +4,7 @@
 #include "core/handler/ConfigHandler.hpp"
 #include "core/settings/SettingsBackend.hpp"
 #include "plugin-interface/QvGUIPluginInterface.hpp"
-#include "ui/widgets/Qv2rayWidgetApplication.hpp"
+#include "ui/widgets/qxrayWidgetApplication.hpp"
 #include "ui/widgets/common/WidgetUIBase.hpp"
 #include "ui/widgets/editors/w_JsonEditor.hpp"
 #include "ui/widgets/editors/w_OutboundEditor.hpp"
@@ -27,16 +27,21 @@
 #include <QResizeEvent>
 #include <QScrollBar>
 #include <QSignalBlocker>
+#include <QTextBlock>
+#include <QTextCursor>
 
 #define QV_MODULE_NAME "MainWindow"
-#define TRAY_TOOLTIP_PREFIX "Qv2ray " QV2RAY_VERSION_STRING
+#define TRAY_TOOLTIP_PREFIX "qxray " qxray_VERSION_STRING
 constexpr int TRAY_RECENT_NAME_MAX_WIDTH = 280;
 constexpr int UI_STATE_SAVE_DELAY_MS = 350;
+constexpr int FILTER_DEBOUNCE_MS = 150;
+constexpr int LOG_FLUSH_DELAY_MS = 100;
+constexpr int STATS_UI_MIN_INTERVAL_MS = 500;
 
 namespace
 {
-    using Qv2ray::base::view_state::ConnectionFilterMode;
-    using Qv2ray::base::view_state::ConnectionSortField;
+    using qxray::base::view_state::ConnectionFilterMode;
+    using qxray::base::view_state::ConnectionSortField;
 
     ConnectionInfoRole SortFieldToRole(ConnectionSortField field)
     {
@@ -58,6 +63,25 @@ namespace
             default: break;
         }
         return ConnectionSortField::Name;
+    }
+
+    void TrimLogDocument(QTextDocument *document)
+    {
+        if (!document)
+            return;
+        const int maxLines = qMax(1, GlobalConfig.uiConfig.maximumLogLines);
+        const int excess = document->blockCount() - maxLines;
+        if (excess <= 0)
+            return;
+        const QTextBlock firstKept = document->findBlockByNumber(excess);
+        if (!firstKept.isValid())
+            return;
+        QTextCursor cursor(document);
+        cursor.beginEditBlock();
+        cursor.setPosition(0);
+        cursor.setPosition(firstKept.position(), QTextCursor::KeepAnchor);
+        cursor.removeSelectedText();
+        cursor.endEditBlock();
     }
 } // namespace
 
@@ -115,7 +139,33 @@ void MainWindow::OnFilterTextChanged(const QString &text)
 {
     if (!modelHelper)
         return;
-    modelHelper->Filter(text);
+    if (restoringUiState)
+    {
+        if (filterDebounceTimer)
+            filterDebounceTimer->stop();
+        modelHelper->Filter(text);
+        return;
+    }
+    if (!filterDebounceTimer || text.isEmpty())
+    {
+        if (filterDebounceTimer)
+            filterDebounceTimer->stop();
+        modelHelper->Filter(text);
+    }
+    else
+    {
+        filterDebounceTimer->start();
+    }
+    ScheduleUiStateSave();
+}
+
+void MainWindow::FlushFilterText()
+{
+    if (filterDebounceTimer)
+        filterDebounceTimer->stop();
+    if (!modelHelper)
+        return;
+    modelHelper->Filter(connectionFilterTxt ? connectionFilterTxt->text() : QString());
     if (!restoringUiState)
         ScheduleUiStateSave();
 }
@@ -151,13 +201,13 @@ void MainWindow::UpdateCollapseGroupsButton()
 {
     const bool hasExpandedGroups = modelHelper && modelHelper->HasExpandedGroups();
     const QString iconName = hasExpandedGroups ? "arrow-up" : "arrow-down";
-    collapseGroupsBtn->setIcon(QIcon(QV2RAY_COLORSCHEME_FILE(iconName)));
+    collapseGroupsBtn->setIcon(QIcon(qxray_COLORSCHEME_FILE(iconName)));
     collapseGroupsBtn->setToolTip(hasExpandedGroups ? tr("Collapse all groups") : tr("Expand all groups"));
 }
 
-Qv2ray::base::view_state::ConnectionViewState MainWindow::CaptureViewState() const
+qxray::base::view_state::ConnectionViewState MainWindow::CaptureViewState() const
 {
-    Qv2ray::base::view_state::ConnectionViewState state;
+    qxray::base::view_state::ConnectionViewState state;
     state.searchText = connectionFilterTxt->text();
     state.sortField = currentSortField;
     state.sortAscending = currentSortAscending;
@@ -176,9 +226,13 @@ void MainWindow::RestoreViewState(const QJsonObject &object)
 {
     if (!modelHelper)
         return;
+    if (uiStateSaveTimer)
+        uiStateSaveTimer->stop();
+    if (filterDebounceTimer)
+        filterDebounceTimer->stop();
     const bool wasRestoring = restoringUiState;
     restoringUiState = true;
-    const auto state = Qv2ray::base::view_state::ConnectionViewStateFromJson(object);
+    const auto state = qxray::base::view_state::ConnectionViewStateFromJson(object);
     {
         const QSignalBlocker blocker(connectionFilterTxt);
         connectionFilterTxt->setText(state.searchText);
@@ -186,10 +240,8 @@ void MainWindow::RestoreViewState(const QJsonObject &object)
     currentSortField = state.sortField;
     currentSortAscending = state.sortAscending;
     currentFilterMode = state.filterMode;
-    modelHelper->SetFilterMode(state.filterMode);
-    modelHelper->SetCollapsedGroups(state.collapsedGroups);
-    modelHelper->Sort(SortFieldToRole(state.sortField), state.sortAscending ? Qt::AscendingOrder : Qt::DescendingOrder);
-    modelHelper->Filter(state.searchText);
+    modelHelper->ApplyViewState(state.filterMode, state.collapsedGroups, SortFieldToRole(state.sortField),
+                                state.sortAscending ? Qt::AscendingOrder : Qt::DescendingOrder, state.searchText);
     if (state.splitterSizes.size() == 2)
         splitter->setSizes(state.splitterSizes);
     speedChartHolderWidget->setVisible(state.chartVisible);
@@ -201,21 +253,22 @@ void MainWindow::RestoreViewState(const QJsonObject &object)
 
 void MainWindow::ScheduleUiStateSave()
 {
-#if QV2RAY_FEATURE(ui_has_store_state)
+#if qxray_FEATURE(ui_has_store_state)
     if (restoringUiState || !uiStateSaveTimer)
         return;
-    SaveState();
     uiStateSaveTimer->start();
 #endif
 }
 
 void MainWindow::FlushUiStateSave()
 {
-#if QV2RAY_FEATURE(ui_has_store_state)
+#if qxray_FEATURE(ui_has_store_state)
     if (uiStateSaveTimer)
         uiStateSaveTimer->stop();
+    if (restoringUiState)
+        return;
     SaveState();
-    if (auto *widgetApplication = qobject_cast<Qv2rayWidgetApplication *>(qApp))
+    if (auto *widgetApplication = qobject_cast<qxrayWidgetApplication *>(qApp))
         widgetApplication->PersistUIStates();
 #endif
 }
@@ -422,12 +475,24 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), QvStateObject("Ma
     uiStateSaveTimer->setSingleShot(true);
     uiStateSaveTimer->setInterval(UI_STATE_SAVE_DELAY_MS);
     connect(uiStateSaveTimer, &QTimer::timeout, this, &MainWindow::FlushUiStateSave);
+    filterDebounceTimer = new QTimer(this);
+    filterDebounceTimer->setSingleShot(true);
+    filterDebounceTimer->setInterval(FILTER_DEBOUNCE_MS);
+    connect(filterDebounceTimer, &QTimer::timeout, this, &MainWindow::FlushFilterText);
+    logFlushTimer = new QTimer(this);
+    logFlushTimer->setSingleShot(true);
+    logFlushTimer->setInterval(LOG_FLUSH_DELAY_MS);
+    connect(logFlushTimer, &QTimer::timeout, this, &MainWindow::FlushPendingLogs);
+    statsUpdateTimer = new QTimer(this);
+    statsUpdateTimer->setSingleShot(true);
+    statsUpdateTimer->setInterval(STATS_UI_MIN_INTERVAL_MS);
+    connect(statsUpdateTimer, &QTimer::timeout, this, &MainWindow::FlushPendingStatsPoint);
 
     addStateOptions("width", { [&] { return width(); }, [&](QJsonValue val) { resize(val.toInt(), size().height()); } });
     addStateOptions("height", { [&] { return height(); }, [&](QJsonValue val) { resize(size().width(), val.toInt()); } });
     addStateOptions("x", { [&] { return x(); }, [&](QJsonValue val) { move(val.toInt(), y()); } });
     addStateOptions("y", { [&] { return y(); }, [&](QJsonValue val) { move(x(), val.toInt()); } });
-    addStateOptions("viewState", { [this] { return Qv2ray::base::view_state::ConnectionViewStateToJson(CaptureViewState()); },
+    addStateOptions("viewState", { [this] { return qxray::base::view_state::ConnectionViewStateToJson(CaptureViewState()); },
                                    [this](QJsonValue val) { RestoreViewState(val.toObject()); } });
 
     constexpr auto sizeRatioA = 0.382;
@@ -452,12 +517,13 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), QvStateObject("Ma
             ScheduleUiStateSave();
     });
     connect(connectionFilterTxt, &QLineEdit::textChanged, this, &MainWindow::OnFilterTextChanged);
+    connect(connectionFilterTxt, &QLineEdit::returnPressed, this, &MainWindow::FlushFilterText);
     connect(splitter, &QSplitter::splitterMoved, this, [this](int, int) {
         if (!restoringUiState)
             ScheduleUiStateSave();
     });
     //
-    this->setWindowIcon(QIcon(":/assets/icons/qv2ray.png"));
+    this->setWindowIcon(QIcon(":/assets/icons/qxray.png"));
     updateColorScheme();
     UpdateActionTranslations();
     //
@@ -545,10 +611,10 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), QvStateObject("Ma
     logRCM_Menu->addAction(action_RCM_CopyRecentLogs);
     logRCM_Menu->addSeparator();
     logRCM_Menu->addAction(action_RCM_SwitchCoreLog);
-    logRCM_Menu->addAction(action_RCM_SwitchQv2rayLog);
+    logRCM_Menu->addAction(action_RCM_SwitchqxrayLog);
     connect(masterLogBrowser, &QTextBrowser::customContextMenuRequested, [this](const QPoint &) { logRCM_Menu->popup(QCursor::pos()); });
     connect(action_RCM_SwitchCoreLog, &QAction::triggered, [this] { masterLogBrowser->setDocument(vCoreLogDocument); });
-    connect(action_RCM_SwitchQv2rayLog, &QAction::triggered, [this] { masterLogBrowser->setDocument(qvLogDocument); });
+    connect(action_RCM_SwitchqxrayLog, &QAction::triggered, [this] { masterLogBrowser->setDocument(qvLogDocument); });
     connect(action_RCM_CopyRecentLogs, &QAction::triggered, this, &MainWindow::Action_CopyRecentLogs);
     connect(action_RCM_CopySelected, &QAction::triggered, masterLogBrowser, &QTextBrowser::copy);
     //
@@ -613,13 +679,13 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), QvStateObject("Ma
     filterMenu->addAction(filterAction_ShowConnected);
     filterMenu->addAction(filterAction_ShowDisconnected);
     connect(filterAction_ShowAll, &QAction::triggered, this, [this] {
-        SetConnectionFilterMode(Qv2ray::base::view_state::ConnectionFilterMode::All);
+        SetConnectionFilterMode(qxray::base::view_state::ConnectionFilterMode::All);
     });
     connect(filterAction_ShowConnected, &QAction::triggered, this, [this] {
-        SetConnectionFilterMode(Qv2ray::base::view_state::ConnectionFilterMode::Connected);
+        SetConnectionFilterMode(qxray::base::view_state::ConnectionFilterMode::Connected);
     });
     connect(filterAction_ShowDisconnected, &QAction::triggered, this, [this] {
-        SetConnectionFilterMode(Qv2ray::base::view_state::ConnectionFilterMode::Disconnected);
+        SetConnectionFilterMode(qxray::base::view_state::ConnectionFilterMode::Disconnected);
     });
     filterBtn->setMenu(filterMenu);
     //
@@ -648,6 +714,12 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), QvStateObject("Ma
     //
     graphWidgetMenu->addAction(action_RCM_CopyGraph);
     connect(action_RCM_CopyGraph, &QAction::triggered, this, &MainWindow::Action_CopyGraphAsImage);
+    //
+    systemProxySyncTimer = new QTimer(this);
+    systemProxySyncTimer->setInterval(2000);
+    connect(systemProxySyncTimer, &QTimer::timeout, this, [this]() { SyncSystemProxyState(false); });
+    SyncSystemProxyState(true);
+    systemProxySyncTimer->start();
     //
     // Find and start if there is an auto-connection
     const auto connectionStarted = StartAutoConnectionEntry();
@@ -678,6 +750,35 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), QvStateObject("Ma
     CheckSubscriptionsUpdate();
     qvLogTimerId = startTimer(1000);
     auto checker = new QvUpdateChecker(this);
+    connect(checker, &QvUpdateChecker::OnCheckUpdateCompleted, this, [this](bool hasUpdate, const QvUpdateInfo &updateInfo) {
+        if (!hasUpdate)
+            return;
+        const auto versionMessage = QString("A new version of qxray has been found:" NEWLINE "v%1" NEWLINE NEWLINE "%2" NEWLINE
+                                            "------------" NEWLINE "%3")
+                                        .arg(updateInfo.tag)
+                                        .arg(updateInfo.title)
+                                        .arg(updateInfo.releaseNotes);
+        const auto result = QvMessageBoxAsk(this, tr("qxray Update"), versionMessage, { Yes, No, Ignore });
+        if (result == Yes)
+        {
+            const auto url = QUrl(updateInfo.downloadLink);
+            if (url.isValid() && (url.scheme().compare("https", Qt::CaseInsensitive) == 0 ||
+                                  url.scheme().compare("http", Qt::CaseInsensitive) == 0))
+            {
+                QvCoreApplication->OpenURL(updateInfo.downloadLink);
+            }
+            else
+            {
+                LOG("Refusing to open an update URL with an unsupported scheme.");
+            }
+        }
+        else if (result == Ignore)
+        {
+            // Set and save ignored version.
+            GlobalConfig.updateConfig.ignoredVersion = updateInfo.tag;
+            SaveGlobalSettings();
+        }
+    });
     checker->CheckUpdate();
 }
 
@@ -712,7 +813,11 @@ void MainWindow::timerEvent(QTimerEvent *event)
         auto log = ReadLog().trimmed();
         if (!log.isEmpty())
         {
-            FastAppendTextDocument(NEWLINE + log, qvLogDocument);
+            pendingQvLog += NEWLINE + log;
+            if (!logFlushTimer)
+                FlushPendingLogs();
+            else if (!logFlushTimer->isActive())
+                logFlushTimer->start();
         }
     }
 }
@@ -761,7 +866,7 @@ void MainWindow::keyPressEvent(QKeyEvent *e)
     // Ctrl + Q = Exit
     else if (e->modifiers() & Qt::ControlModifier && e->key() == Qt::Key_Q)
     {
-        if (QvMessageBoxAsk(this, tr("Quit Qv2ray"), tr("Are you sure to exit Qv2ray?")) == Yes)
+        if (QvMessageBoxAsk(this, tr("Quit qxray"), tr("Are you sure to exit qxray?")) == Yes)
             Action_Exit();
     }
     // Control + W = Close Window
@@ -820,6 +925,9 @@ void MainWindow::Action_Start()
 
 MainWindow::~MainWindow()
 {
+    if (systemProxySyncTimer)
+        systemProxySyncTimer->stop();
+    FlushPendingLogs();
     FlushUiStateSave();
     delete modelHelper;
 }
@@ -861,7 +969,12 @@ void MainWindow::on_preferencesBtn_clicked()
 
 void MainWindow::on_clearlogButton_clicked()
 {
-    masterLogBrowser->document()->clear();
+    auto *document = masterLogBrowser->document();
+    if (document == vCoreLogDocument)
+        pendingVCoreLog.clear();
+    else if (document == qvLogDocument)
+        pendingQvLog.clear();
+    document->clear();
 }
 void MainWindow::on_connectionTreeView_customContextMenuRequested(const QPoint &pos)
 {
@@ -968,11 +1081,11 @@ void MainWindow::on_subsButton_clicked()
 void MainWindow::OnDisconnected(const ConnectionGroupPair &id)
 {
     Q_UNUSED(id)
-    qvAppTrayIcon->setIcon(Q_TRAYICON("tray"));
+    ResetPendingStats();
+    tray_NodeConnected = false;
     tray_action_Start->setEnabled(true);
     tray_action_Stop->setEnabled(false);
     tray_action_Restart->setEnabled(false);
-    tray_action_SystemProxy->setEnabled(false);
     lastConnected = id;
     locateBtn->setEnabled(false);
     if (!GlobalConfig.uiConfig.quietMode)
@@ -985,16 +1098,18 @@ void MainWindow::OnDisconnected(const ConnectionGroupPair &id)
     connetionStatusLabel->setText(tr("Not Connected"));
     if (tray_SystemProxyEnabled)
         MWClearSystemProxy();
+    UpdateTrayPresentation();
 }
 
 void MainWindow::OnConnected(const ConnectionGroupPair &id)
 {
     Q_UNUSED(id)
-    qvAppTrayIcon->setIcon(Q_TRAYICON("tray-connected"));
+    ResetPendingStats();
+    tray_NodeConnected = true;
+    RefreshSystemProxyStateFromSystem();
     tray_action_Start->setEnabled(false);
     tray_action_Stop->setEnabled(true);
     tray_action_Restart->setEnabled(true);
-    tray_action_SystemProxy->setEnabled(true);
     lastConnected = id;
     locateBtn->setEnabled(true);
     on_clearlogButton_clicked();
@@ -1020,6 +1135,10 @@ void MainWindow::OnConnected(const ConnectionGroupPair &id)
     if (GlobalConfig.inboundConfig.systemProxySettings.setSystemProxy)
     {
         MWSetSystemProxy();
+    }
+    else
+    {
+        SyncSystemProxyState(false);
     }
 }
 
@@ -1064,8 +1183,6 @@ void MainWindow::OnStatsAvailable(const ConnectionGroupPair &id, const QMap<Stat
         }
     }
 
-    speedChartWidget->AddPointData(pointData);
-    //
     const auto upSpeed = data[CurrentStatAPIType].first.first;
     const auto downSpeed = data[CurrentStatAPIType].first.second;
     auto totalSpeedUp = FormatBytes(upSpeed) + "/s";
@@ -1073,36 +1190,96 @@ void MainWindow::OnStatsAvailable(const ConnectionGroupPair &id, const QMap<Stat
     auto totalDataUp = FormatBytes(data[CurrentStatAPIType].second.first);
     auto totalDataDown = FormatBytes(data[CurrentStatAPIType].second.second);
     //
-    netspeedLabel->setText(totalSpeedUp + NEWLINE + totalSpeedDown);
-    dataamountLabel->setText(totalDataUp + NEWLINE + totalDataDown);
-    //
-    qvAppTrayIcon->setToolTip(TRAY_TOOLTIP_PREFIX NEWLINE + tr("Connected: ") + GetDisplayName(id.connectionId) + //
-                              NEWLINE "Up: " + totalSpeedUp + " Down: " + totalSpeedDown);
+    pendingStatsPoint = pointData;
+    pendingNetSpeedText = totalSpeedUp + NEWLINE + totalSpeedDown;
+    pendingDataAmountText = totalDataUp + NEWLINE + totalDataDown;
+    pendingTrayTooltip = TRAY_TOOLTIP_PREFIX NEWLINE + tr("Connected: ") + GetDisplayName(id.connectionId) + //
+                         NEWLINE "Up: " + totalSpeedUp + " Down: " + totalSpeedDown;
+    hasPendingStatsPoint = true;
+    if (!statsUpdateTimer || !statsLastChartUpdate.isValid() || statsLastChartUpdate.elapsed() >= STATS_UI_MIN_INTERVAL_MS)
+    {
+        FlushPendingStatsPoint();
+    }
+    else if (!statsUpdateTimer->isActive())
+    {
+        const qint64 remaining = STATS_UI_MIN_INTERVAL_MS - statsLastChartUpdate.elapsed();
+        statsUpdateTimer->start(static_cast<int>(qMax<qint64>(1, remaining)));
+    }
+}
+
+void MainWindow::FlushPendingStatsPoint()
+{
+    if (statsUpdateTimer)
+        statsUpdateTimer->stop();
+    if (!hasPendingStatsPoint)
+        return;
+    hasPendingStatsPoint = false;
+    if (speedChartWidget)
+        speedChartWidget->AddPointData(pendingStatsPoint);
+    pendingStatsPoint.clear();
+    netspeedLabel->setText(pendingNetSpeedText);
+    dataamountLabel->setText(pendingDataAmountText);
+    qvAppTrayIcon->setToolTip(pendingTrayTooltip);
+    pendingNetSpeedText.clear();
+    pendingDataAmountText.clear();
+    pendingTrayTooltip.clear();
+    statsLastChartUpdate.restart();
+}
+
+void MainWindow::ResetPendingStats()
+{
+    if (statsUpdateTimer)
+        statsUpdateTimer->stop();
+    hasPendingStatsPoint = false;
+    pendingStatsPoint.clear();
+    pendingNetSpeedText.clear();
+    pendingDataAmountText.clear();
+    pendingTrayTooltip.clear();
+    statsLastChartUpdate.invalidate();
 }
 
 void MainWindow::OnVCoreLogAvailable(const ConnectionGroupPair &id, const QString &log)
 {
     Q_UNUSED(id);
-    FastAppendTextDocument(log.trimmed(), vCoreLogDocument);
-    // vCoreLogDocument->setPlainText(vCoreLogDocument->toPlainText() + log);
-    // From https://gist.github.com/jemyzhang/7130092
-    auto maxLines = GlobalConfig.uiConfig.maximumLogLines;
-    auto block = vCoreLogDocument->begin();
-
-    while (block.isValid())
+    const QString line = log.trimmed();
+    if (line.isEmpty())
+        return;
+    if (!pendingVCoreLog.isEmpty())
+        pendingVCoreLog += NEWLINE;
+    pendingVCoreLog += line;
+    const int maxLines = qMax(1, GlobalConfig.uiConfig.maximumLogLines);
+    if (pendingVCoreLog.count(QLatin1Char('\n')) + 1 >= maxLines)
     {
-        if (vCoreLogDocument->blockCount() > maxLines)
-        {
-            QTextCursor cursor(block);
-            block = block.next();
-            cursor.select(QTextCursor::BlockUnderCursor);
-            cursor.movePosition(QTextCursor::NextCharacter, QTextCursor::KeepAnchor);
-            cursor.removeSelectedText();
-            continue;
-        }
-
-        break;
+        FlushPendingLogs();
+        return;
     }
+    if (!logFlushTimer)
+    {
+        FlushPendingLogs();
+        return;
+    }
+    if (!logFlushTimer->isActive())
+        logFlushTimer->start();
+}
+
+void MainWindow::FlushPendingLogs()
+{
+    if (logFlushTimer)
+        logFlushTimer->stop();
+    if (!pendingVCoreLog.isEmpty())
+    {
+        const QString chunk = pendingVCoreLog;
+        pendingVCoreLog.clear();
+        FastAppendTextDocument(chunk, vCoreLogDocument);
+    }
+    if (!pendingQvLog.isEmpty())
+    {
+        const QString chunk = pendingQvLog;
+        pendingQvLog.clear();
+        FastAppendTextDocument(chunk, qvLogDocument);
+    }
+    TrimLogDocument(vCoreLogDocument);
+    TrimLogDocument(qvLogDocument);
 }
 
 void MainWindow::OnEditRequested(const ConnectionId &id)
@@ -1227,6 +1404,7 @@ void MainWindow::on_logVisibilityBtn_clicked()
 
 void MainWindow::on_clearChartBtn_clicked()
 {
+    ResetPendingStats();
     speedChartWidget->Clear();
 }
 
