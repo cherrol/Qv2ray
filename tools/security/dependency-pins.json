@@ -62,18 +62,18 @@
       "name": "QJsonStruct",
       "version": "d9970466ae6b51f623f74c54e9480300754763a8",
       "commit": "d9970466ae6b51f623f74c54e9480300754763a8",
-      "url": "https://github.com/qxray/QJsonStruct",
+      "url": "https://github.com/Qv2ray/QJsonStruct",
       "path": "3rdparty/QJsonStruct",
-      "purl": "pkg:github/qxray/QJsonStruct@d9970466ae6b51f623f74c54e9480300754763a8",
+      "purl": "pkg:github/Qv2ray/QJsonStruct@d9970466ae6b51f623f74c54e9480300754763a8",
       "license": "MIT"
     },
     {
       "name": "QvPlugin-Interface",
       "version": "f576dcd75331da77142f4c56e73ddd9ef5e2e7f1",
       "commit": "f576dcd75331da77142f4c56e73ddd9ef5e2e7f1",
-      "url": "https://github.com/qxray/QvPlugin-Interface",
+      "url": "https://github.com/Qv2ray/QvPlugin-Interface",
       "path": "src/plugin-interface",
-      "purl": "pkg:github/qxray/QvPlugin-Interface@f576dcd75331da77142f4c56e73ddd9ef5e2e7f1",
+      "purl": "pkg:github/Qv2ray/QvPlugin-Interface@f576dcd75331da77142f4c56e73ddd9ef5e2e7f1",
       "license": "MIT"
     },
     {

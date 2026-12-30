@@ -1,14 +1,14 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.5",
-  "serialNumber": "urn:uuid:7fd60a4e-724f-57bd-8106-b61c2bfeaaa0",
+  "serialNumber": "urn:uuid:3121b2c4-2e34-5959-ae1b-81b69cca5b02",
   "version": 1,
   "metadata": {
     "component": {
       "type": "application",
       "name": "qxray",
       "version": "3.0.3",
-      "purl": "pkg:github/qxray/qxray@0762ce42ef413f1028e513511dd1ed94345d6830",
+      "purl": "pkg:github/qxray/qxray@e151b60ef9c823c301494e04ae32a1d98fea1c5a",
       "licenses": [
         {
           "license": {
@@ -27,7 +27,7 @@
     "properties": [
       {
         "name": "qxray:git-commit",
-        "value": "0762ce42ef413f1028e513511dd1ed94345d6830"
+        "value": "e151b60ef9c823c301494e04ae32a1d98fea1c5a"
       },
       {
         "name": "qxray:sbom-generated-by",
@@ -94,7 +94,7 @@
       "name": "QJsonStruct",
       "version": "d9970466ae6b51f623f74c54e9480300754763a8",
       "bom-ref": "vendored:3rdparty/QJsonStruct",
-      "purl": "pkg:github/qxray/QJsonStruct@d9970466ae6b51f623f74c54e9480300754763a8",
+      "purl": "pkg:github/Qv2ray/QJsonStruct@d9970466ae6b51f623f74c54e9480300754763a8",
       "licenses": [
         {
           "license": {
@@ -109,7 +109,7 @@
         },
         {
           "name": "qxray:source-url",
-          "value": "https://github.com/qxray/QJsonStruct"
+          "value": "https://github.com/Qv2ray/QJsonStruct"
         },
         {
           "name": "qxray:upstream-commit",
@@ -133,17 +133,17 @@
         },
         {
           "name": "qxray:submodule-url",
-          "value": "https://github.com/qxray/QNodeEditor"
+          "value": "https://github.com/Qv2ray/QNodeEditor"
         }
       ],
-      "purl": "pkg:github/qxray/QNodeEditor@808a7cf0359771a474db17a82cbf631746d8735d"
+      "purl": "pkg:github/Qv2ray/QNodeEditor@808a7cf0359771a474db17a82cbf631746d8735d"
     },
     {
       "type": "library",
       "name": "QvPlugin-Interface",
       "version": "f576dcd75331da77142f4c56e73ddd9ef5e2e7f1",
       "bom-ref": "vendored:src/plugin-interface",
-      "purl": "pkg:github/qxray/QvPlugin-Interface@f576dcd75331da77142f4c56e73ddd9ef5e2e7f1",
+      "purl": "pkg:github/Qv2ray/QvPlugin-Interface@f576dcd75331da77142f4c56e73ddd9ef5e2e7f1",
       "licenses": [
         {
           "license": {
@@ -158,7 +158,7 @@
         },
         {
           "name": "qxray:source-url",
-          "value": "https://github.com/qxray/QvPlugin-Interface"
+          "value": "https://github.com/Qv2ray/QvPlugin-Interface"
         },
         {
           "name": "qxray:upstream-commit",
@@ -703,10 +703,10 @@
         },
         {
           "name": "qxray:submodule-url",
-          "value": "https://github.com/qxray/PureSource"
+          "value": "https://github.com/Qv2ray/PureSource"
         }
       ],
-      "purl": "pkg:github/qxray/PureSource@a4872c1fb429ed70eb183c3846bcf791bda75459"
+      "purl": "pkg:github/Qv2ray/PureSource@a4872c1fb429ed70eb183c3846bcf791bda75459"
     },
     {
       "type": "library",
