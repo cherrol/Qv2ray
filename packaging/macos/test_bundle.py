@@ -61,12 +61,31 @@ class BundleTests(unittest.TestCase):
             commands = f"cmd LC_SEGMENT_64\n cmd LC_LOAD_DYLIB\n cmdsize 56\n name {name} (offset 24)"
             bundle.check_load_commands(self.app, binary, commands)
 
-        for valid in ("/usr/lib/libSystem.B.dylib", "@rpath/example.dylib",
+        for valid in ("/usr/lib/libSystem.B.dylib",
                       "@executable_path/../Frameworks/example.dylib", "@loader_path/../Frameworks/example.dylib"):
             check(valid)
-        for invalid in ("/usr/local/opt/curl/lib/libcurl.dylib", "@rpath/missing.dylib", "@loader_path/../../other"):
+        for invalid in ("/usr/local/opt/curl/lib/libcurl.dylib", "@rpath/example.dylib",
+                        "@rpath/missing.dylib", "@loader_path/../../other"):
             with self.assertRaisesRegex(ValueError, "Unbundled dependency"):
                 check(invalid)
+
+    def test_qt_plugins_are_relinked_and_rechecked_before_signing(self):
+        plugin = self.app / "Contents/PlugIns/platforms/libqcocoa.dylib"
+        framework = "QtGui.framework/Versions/A/QtGui"
+        target = self.app / "Contents/Frameworks" / framework
+        target.parent.mkdir(parents=True)
+        target.touch()
+        original = "@rpath/" + framework
+        fixed = "@executable_path/../Frameworks/" + framework
+        commands = f"cmd LC_SEGMENT_64\n cmd LC_LOAD_DYLIB\n cmdsize 80\n name {original} (offset 24)"
+        with mock.patch.object(bundle, "run", side_effect=["", commands.replace(original, fixed)]) as run:
+            bundle.check_load_commands(self.app, plugin, commands, prepare=True)
+        self.assertEqual(run.call_args_list, [
+            mock.call("install_name_tool", "-change", original, fixed, plugin),
+            mock.call("otool", "-arch", "x86_64", "-l", plugin),
+        ])
+        with mock.patch.object(bundle, "run", return_value=commands), self.assertRaisesRegex(ValueError, "Unbundled"):
+            bundle.check_load_commands(self.app, plugin, commands, prepare=True)
 
     def test_signed_app_is_last(self):
         binaries = {self.app / bundle.CLIENT, self.app / bundle.XRAY}
@@ -81,6 +100,7 @@ class BundleTests(unittest.TestCase):
             self.assertEqual(env["XRAY_LOCATION_ASSET"], str(self.app / bundle.ASSETS))
             if path == self.app / bundle.CLIENT:
                 self.assertEqual(args, ("--version",))
+                self.assertEqual(env["QT_QPA_PLATFORM"], "cocoa")
                 return "qxray 1.2.3\n"
             self.assertEqual(path, self.app / bundle.XRAY)
             if args == ("--version",):

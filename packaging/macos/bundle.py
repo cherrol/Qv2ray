@@ -51,27 +51,37 @@ def run(*command, timeout=60, **kwargs):
     return result.stdout
 
 
-def check_load_commands(app, binary, commands):
+def check_load_commands(app, binary, commands, *, prepare=False):
     # Inspect the Intel slice of all plugins and libraries, including those
     # the version probe never loads. LC_ID_DYLIB is not a dependency.
     if "cmd LC_SEGMENT_64" not in commands:
         raise ValueError(f"Missing x86_64 slice: {binary}")
     executable = (app / XRAY).parent if binary == app / XRAY else (app / CLIENT).parent
-    roots = {"@loader_path": binary.parent, "@executable_path": executable,
-             "@rpath": app / "Contents/Frameworks"}
+    roots = {"@loader_path": binary.parent, "@executable_path": executable}
+    changes = []
     for name in re.findall(r"cmd LC_(?:LOAD|LOAD_WEAK|REEXPORT|LOAD_UPWARD|LAZY_LOAD)_DYLIB\s+"
                            r"cmdsize \d+\s+name (.+?) \(offset \d+\)", commands):
         if name.startswith(("/usr/lib/", "/System/Library/")):
             continue
         prefix, _, relative = name.partition("/")
+        # BundleUtilities strips the client's LC_RPATH entries while fixing its
+        # linked dependencies. Qt's dynamically loaded plugins can still use
+        # @rpath. Bind those references to this app before signing it.
+        if prefix == "@rpath" and prepare and binary != app / XRAY:
+            prefix = "@executable_path"
+            relative = "../Frameworks/" + relative
+            changes.extend(["-change", name, prefix + "/" + relative])
         if prefix in roots:
             dependency = (roots[prefix] / relative).resolve()
             if dependency.is_relative_to(app) and dependency.is_file():
                 continue
         raise ValueError(f"Unbundled dependency of {binary}: {name}")
+    if changes:
+        run("install_name_tool", *changes, binary)
+        check_load_commands(app, binary, run("otool", "-arch", "x86_64", "-l", binary))
 
 
-def check_binaries(app):
+def check_binaries(app, *, prepare=False):
     binaries = set()
     for path in (app / "Contents").rglob("*"):
         if path.is_symlink() or not path.is_file():
@@ -79,7 +89,7 @@ def check_binaries(app):
         with path.open("rb") as stream:
             magic = stream.read(4).hex()
         if magic in ("cffaedfe", "cafebabe", "cafebabf"):  # Mach-O 64 or universal
-            check_load_commands(app, path, run("otool", "-arch", "x86_64", "-l", path))
+            check_load_commands(app, path, run("otool", "-arch", "x86_64", "-l", path), prepare=prepare)
             binaries.add(path)
     for name in (CLIENT, XRAY, Path("Contents/PlugIns/platforms/libqcocoa.dylib")):
         if app / name not in binaries:
@@ -104,11 +114,9 @@ def smoke_test(app, version):
     tmp.mkdir(exist_ok=True)
     with tempfile.TemporaryDirectory(dir=tmp) as home:
         # Avoid inherited Homebrew/Qt paths and the user's profile.
-        plugins = app / "Contents/PlugIns"
         env = {"HOME": home, "TMPDIR": home, "PATH": "/usr/bin:/bin:/usr/sbin:/sbin",
+               "QT_QPA_PLATFORM": "cocoa", "QT_DEBUG_PLUGINS": "1",
                "qxray_CONFIG_PATH": home, "XRAY_LOCATION_ASSET": str(app / ASSETS)}
-        if (plugins / "platforms/libqoffscreen.dylib").is_file():
-            env["QT_QPA_PLATFORM"] = "offscreen"
         for path, expected in [(CLIENT, f"qxray {version}"), (XRAY, f"Xray {CORE['version'][1:]}")]:
             output = run(app / path, "--version", cwd=home, env=env, timeout=15)
             if not re.search(rf"^{re.escape(expected)}(?:\s|$)", output, re.MULTILINE):
@@ -145,7 +153,7 @@ def main():
         path = app / ASSETS / name
         if not path.is_file() or not path.stat().st_size:
             raise ValueError(f"Missing or empty Xray resource: {name}")
-    binaries = check_binaries(app)
+    binaries = check_binaries(app, prepare=args.action == "prepare")
     if args.action == "prepare":
         sign(app, binaries)
     run("codesign", "--verify", "--strict", app / XRAY)
