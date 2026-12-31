@@ -2,6 +2,7 @@ find_package(Iconv REQUIRED)
 find_library(CARBON NAMES Carbon)
 find_library(COCOA NAMES Cocoa)
 find_library(SECURITY NAMES Security)
+target_link_libraries(qxray_baselib PRIVATE "-framework SystemConfiguration" "-framework CoreFoundation" ${SECURITY})
 
 target_link_libraries(qxray PUBLIC
     Iconv::Iconv

@@ -2,6 +2,7 @@
 #include "catch.hpp"
 
 #include "src/components/proxy/QvProxyConfigurator.hpp"
+#include "src/components/proxy/SystemProxySession.hpp"
 
 #include <QString>
 #include <utility>
@@ -89,4 +90,146 @@ TEST_CASE("FormatWindowsProxyServer formats IPv4, hosts and IPv6 literals", "[pr
     REQUIRE(FormatWindowsProxyServer(QStringLiteral("  localhost  "), 1080) == QStringLiteral("localhost:1080"));
     REQUIRE(FormatWindowsProxyServer(QStringLiteral("::1"), 8889) == QStringLiteral("[::1]:8889"));
     REQUIRE(FormatWindowsProxyServer(QStringLiteral("0:0:0:0:0:0:0:1"), 8889) == QStringLiteral("[::1]:8889"));
+}
+
+namespace
+{
+    using qxray::components::proxy::detail::Profile;
+    using qxray::components::proxy::detail::SystemProxySession;
+
+    struct ProxyFixture
+    {
+        QMap<QString, Profile> profiles;
+        int writes = 0;
+        bool failNextWrite = false;
+        bool allowReads = true;
+        SystemProxySession session{
+            { [this](const QString &id) { return allowReads ? profiles.value(id) : Profile{}; },
+              [this](const QString &id, QVariantMap &current, const QVariantMap &desired) {
+                  ++writes;
+                  if (std::exchange(failNextWrite, false))
+                  {
+                      current["server"] = desired.value("server");
+                      profiles[id].settings = current;
+                      return false;
+                  }
+                  profiles[id].settings = current = desired;
+                  return true;
+              } }
+        };
+
+        ProxyFixture()
+        {
+            auto &profile = profiles["wifi"];
+            profile.state.known = true;
+            profile.state.autoConfigEnabled = true;
+            profile.settings = { { "mode", "pac" }, { "url", "https://example.invalid/proxy.pac" }, { "server", "old:3128" } };
+        }
+
+        static QVariantMap manual(const Profile &profile)
+        {
+            auto result = profile.settings;
+            result["mode"] = QStringLiteral("manual");
+            result["server"] = QStringLiteral("127.0.0.1:8889");
+            return result;
+        }
+    };
+} // namespace
+
+TEST_CASE("Automatic proxy setup leaves other applications' settings alone", "[proxy]")
+{
+    ProxyFixture fixture;
+    auto &profile = fixture.profiles["wifi"];
+    SECTION("PAC") {}
+    SECTION("Manual")
+    {
+        profile.state.autoConfigEnabled = false;
+        profile.state.manualEnabled = true;
+    }
+    SECTION("Auto-discovery")
+    {
+        profile.state.autoConfigEnabled = false;
+        profile.autoDetect = true;
+    }
+    SECTION("Another application already uses the same endpoint")
+    {
+        profile.settings = ProxyFixture::manual(profile);
+        profile.state.autoConfigEnabled = false;
+        profile.state.manualEnabled = true;
+    }
+    const auto result = fixture.session.apply({ "wifi" }, false, ProxyFixture::manual);
+    REQUIRE(result.success);
+    REQUIRE_FALSE(result.changed);
+    REQUIRE_FALSE(fixture.session.managed());
+    REQUIRE(fixture.session.restore().success);
+    REQUIRE(fixture.writes == 0);
+}
+
+TEST_CASE("Explicit proxy takeover restores the exact previous settings only once", "[proxy]")
+{
+    ProxyFixture fixture;
+    auto &profile = fixture.profiles["wifi"];
+    const auto original = profile.settings;
+    REQUIRE(fixture.session.apply({ "wifi" }, true, ProxyFixture::manual).success);
+    REQUIRE(fixture.session.managed());
+    REQUIRE(profile.settings.value("mode").toString() == "manual");
+    REQUIRE(fixture.session.restore().changed);
+    REQUIRE(profile.settings == original);
+    REQUIRE_FALSE(fixture.session.restore().changed);
+    REQUIRE(fixture.writes == 2);
+}
+
+TEST_CASE("Proxy restore respects independent external changes on each service", "[proxy]")
+{
+    ProxyFixture fixture;
+    auto &wifi = fixture.profiles["wifi"];
+    const auto original = wifi.settings;
+    fixture.profiles["vpn"] = wifi;
+    REQUIRE(fixture.session.apply({ "wifi", "vpn" }, true, ProxyFixture::manual).success);
+    wifi.settings["server"] = QStringLiteral("other:8080");
+    REQUIRE(fixture.session.restore().success);
+    REQUIRE(wifi.settings.value("server").toString() == "other:8080");
+    REQUIRE(fixture.profiles["vpn"].settings == original);
+    REQUIRE_FALSE(fixture.session.managed());
+    REQUIRE(fixture.writes == 3);
+}
+
+TEST_CASE("Observing an external edit releases ownership permanently", "[proxy]")
+{
+    ProxyFixture fixture;
+    auto &wifi = fixture.profiles["wifi"];
+    REQUIRE(fixture.session.apply({ "wifi" }, true, ProxyFixture::manual).success);
+    const auto applied = wifi.settings;
+    wifi.settings["mode"] = QStringLiteral("none");
+    REQUIRE_FALSE(fixture.session.managed());
+    wifi.settings = applied;
+    REQUIRE_FALSE(fixture.session.restore().changed);
+    REQUIRE(fixture.writes == 1);
+}
+
+TEST_CASE("Proxy read failures and partial writes never trigger a blind clear", "[proxy]")
+{
+    ProxyFixture fixture;
+    const auto original = fixture.profiles.value("wifi").settings;
+    SECTION("Unknown profile prevents writes on all services")
+    {
+        REQUIRE_FALSE(fixture.session.apply({ "wifi", "unknown" }, true, ProxyFixture::manual).success);
+        REQUIRE(fixture.writes == 0);
+    }
+    SECTION("Partial application rolls back only its own writes")
+    {
+        fixture.failNextWrite = true;
+        REQUIRE_FALSE(fixture.session.apply({ "wifi" }, true, ProxyFixture::manual).success);
+        REQUIRE(fixture.writes == 2);
+    }
+    SECTION("Unconfirmed ownership defers restore until a successful read")
+    {
+        REQUIRE(fixture.session.apply({ "wifi" }, true, ProxyFixture::manual).success);
+        fixture.allowReads = false;
+        REQUIRE_FALSE(fixture.session.restore().success);
+        REQUIRE(fixture.writes == 1);
+        fixture.allowReads = true;
+        REQUIRE(fixture.session.restore().success);
+    }
+    REQUIRE(fixture.profiles.value("wifi").settings == original);
 }

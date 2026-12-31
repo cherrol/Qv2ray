@@ -1,5 +1,23 @@
 # 构建工具链与依赖供给
 
+## 发布前验证
+
+可手动运行 [Release preflight](../.github/workflows/release-preflight.yml)。它会校验版本、依赖清单、
+配置恢复工具，在 Debian trixie 的 Qt 6.8 环境构建并运行 CTest，也会在 Windows 上测试升级配置保护。
+预检不发布产物，也不会运行旧版卸载程序。
+
+启用 `BUILD_TESTING` 后可以显式构建 `benchmark_profiles`。在仓库根目录运行
+`<构建目录>/test/benchmark_profiles`，可选参数为 `1000` 或 `5000`。默认依次测量两种规模，
+每组输出一行 JSON。基准使用本地模拟数据，无需真实订阅。这项基准测量写入后重读的耗时和配置管理器
+切换指标的开销，不覆盖冷启动、窗口绘制或真实网络请求。
+
+节点列表另有离屏测试。构建启用 Qt Widgets 的 `connection_list` 目标后，设置环境变量
+`QT_QPA_PLATFORM=offscreen` 和 `QXRAY_TEST_ROWS=5000`，再运行
+`ctest --test-dir <构建目录> -V -R qxray_TEST_connection_list`。输出中的 `first_paint_ms`
+从创建列表模型开始，计入显示视图及首次处理事件，`protocol_search_ms` 计入筛选后的事件处理。
+该测试还会检查排序、滚动、就地改名和共享节点的分组关系。默认使用 100 行，最多 10,000 行。
+比较性能时应使用相同构建模式、Qt 版本和节点数量，并避开并行编译时段。
+
 本文记录 qxray 主线的可复现构建入口。发布产物中的依赖版本与许可证仍以
 [`sbom.cdx.json`](../sbom.cdx.json) 和 [`SECURITY.md`](../SECURITY.md) 为准。
 
@@ -41,7 +59,13 @@ cmake --preset release -DCMAKE_INSTALL_PREFIX="$PWD/build/stage"
 
 Qt 安装必须包含 Core、Gui、Network、Widgets、Svg 及 Linguist/Tools；
 缺少 Qt6Linguist 时配置会在 `cmake/translations.cmake` 的 `find_package` 失败。
-Windows x64 已使用 Qt 6.12.1、VS 2022、CMake 4.5.1、Ninja 1.13.2 完成全新配置、
+本轮 Windows x64 Release 验证使用 Qt 6.12.1、VS 2022 和本地 vcpkg 依赖。31 项 CTest
+全部通过，覆盖模拟系统代理、Qt 离屏节点列表、配置读写、订阅更新和本机 Xray 回环测试。
+实际系统代理切换、安装覆盖及 Linux、macOS 构建仍需在对应环境验证。
+
+### 历史验证记录
+
+Windows x64 曾使用 Qt 6.12.1、VS 2022、CMake 4.5.1、Ninja 1.13.2 完成全新配置、
 构建与安装；18 个 CTest 全部通过，并实际启动 GUI 验证两个内置 v5 插件已加载。
 移除 V2Ray-core v4 与旧 `libs/` 预构建依赖后，又在同一 Windows x64 环境完成增量构建、
 安装与测试，18 个 CTest 仍全部通过；便携包与 NSIS 安装包均已重新生成。便携包现有
@@ -56,9 +80,7 @@ CTest 全部通过（Linux 比 Windows 多
 `lintian --color never --fail-on error` 对 `.changes` 报告零个标签（pedantic 检查同样
 为零），`appstreamcli validate-tree --no-net` 与 `desktop-file-validate` 通过。解包后的
 无界面冒烟测试中，`qxray --version` 输出 `qxray 3.0.0-pre.4`；`QT_QPA_PLATFORM=offscreen`
-启动加载了两个内置 v5 插件、翻译，并完成配置创建和干净退出。Linux/macOS 构建矩阵
-（Qt 6.12.1）、Debian unstable、云上打包以及本轮修改后的 Windows 重新构建均未在本次
-本地验证中运行，不能把本文的实测结论外推到这些平台。
+启动加载了两个内置 v5 插件、翻译，并完成配置创建和干净退出。上述历史结果仅对应当时的版本和环境。
 
 Windows 原生运行时（OpenSSL、cURL、gRPC、Protobuf 及其传递依赖）由
 [`vcpkg.json`](../vcpkg.json) 与 [`vcpkg-configuration.json`](../vcpkg-configuration.json)

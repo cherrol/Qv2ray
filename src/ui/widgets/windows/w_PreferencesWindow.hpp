@@ -73,7 +73,7 @@ class PreferencesWindow
     void on_darkThemeCB_stateChanged(int arg1);
     void on_darkTrayCB_stateChanged(int arg1);
     void on_glyphTrayCB_stateChanged(int arg1);
-    void on_setSysProxyCB_stateChanged(int arg1);
+    void on_systemProxyMode_currentIndexChanged(int index);
     void on_autoStartSubsCombo_currentIndexChanged(int arg1);
     void on_autoStartConnCombo_currentIndexChanged(int arg1);
     void on_fpTypeCombo_currentIndexChanged(int arg1);
@@ -95,8 +95,8 @@ class PreferencesWindow
     void on_qvProxyAddressTxt_textEdited(const QString &arg1);
     void on_qvProxyTypeCombo_currentTextChanged(const QString &arg1);
     void on_qvProxyPortCB_valueChanged(int arg1);
-    void on_setTestlatencyCB_stateChanged(int arg1);
-    void on_setTestlatencyOnConnectedCB_stateChanged(int arg1);
+    void on_setTestLatencyCB_stateChanged(int arg1);
+    void on_setTestLatencyOnConnectedCB_stateChanged(int arg1);
     void on_quietModeCB_stateChanged(int arg1);
     void on_tproxyGroupBox_toggled(bool arg1);
     void on_tProxyPort_valueChanged(int arg1);
@@ -125,8 +125,6 @@ class PreferencesWindow
     void on_noAutoConnectRB_clicked();
     void on_lastConnectedRB_clicked();
     void on_fixedAutoConnectRB_clicked();
-    void on_latencyTCPingRB_clicked();
-    void on_latencyICMPingRB_clicked();
     void on_qvNetworkUATxt_editTextChanged(const QString &arg1);
     void on_V2RayOutboundStatsCB_stateChanged(int arg1);
     void on_hasDirectStatisticsCB_stateChanged(int arg1);

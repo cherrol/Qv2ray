@@ -1,10 +1,12 @@
 #include "w_MainWindow.hpp"
 
+#include "components/proxy/QvProxyConfigurator.hpp"
 #include "components/update/UpdateChecker.hpp"
 #include "core/handler/ConfigHandler.hpp"
 #include "core/settings/SettingsBackend.hpp"
 #include "plugin-interface/QvGUIPluginInterface.hpp"
 #include "ui/widgets/qxrayWidgetApplication.hpp"
+#include "ui/widgets/common/LatencyDisplay.hpp"
 #include "ui/widgets/common/WidgetUIBase.hpp"
 #include "ui/widgets/editors/w_JsonEditor.hpp"
 #include "ui/widgets/editors/w_OutboundEditor.hpp"
@@ -17,11 +19,13 @@
 #include "ui/widgets/windows/w_PreferencesWindow.hpp"
 #include "utils/QvHelpers.hpp"
 
+#include <QActionGroup>
 #include <QClipboard>
 #include <QFrame>
 #include <QHBoxLayout>
 #include <QInputDialog>
 #include <QLabel>
+#include <QKeySequence>
 #include <QMoveEvent>
 #include <QPixmap>
 #include <QResizeEvent>
@@ -48,6 +52,7 @@ namespace
         switch (field)
         {
             case ConnectionSortField::Latency: return ROLE_LATENCY;
+            case ConnectionSortField::Quality: return ROLE_QUALITY;
             case ConnectionSortField::Data: return ROLE_DATA_USAGE;
             case ConnectionSortField::Name: break;
         }
@@ -59,6 +64,7 @@ namespace
         switch (role)
         {
             case ROLE_LATENCY: return ConnectionSortField::Latency;
+            case ROLE_QUALITY: return ConnectionSortField::Quality;
             case ROLE_DATA_USAGE: return ConnectionSortField::Data;
             default: break;
         }
@@ -85,12 +91,6 @@ namespace
     }
 } // namespace
 
-#define CheckCurrentWidget                                                                                                                           \
-    auto widget = GetIndexWidget(connectionTreeView->currentIndex());                                                                                \
-    if (widget == nullptr)                                                                                                                           \
-        return;
-
-#define GetIndexWidget(item) (qobject_cast<ConnectionItemWidget *>(connectionTreeView->indexWidget(item)))
 #define NumericString(i) (QString("%1").arg(i, 30, 10, QLatin1Char('0')))
 
 
@@ -182,6 +182,8 @@ void MainWindow::UpdateConnectionViewActionIcons()
     updateSortIcon(sortAction_SortByData_Dsc, ConnectionSortField::Data, false);
     updateSortIcon(sortAction_SortByPing_Asc, ConnectionSortField::Latency, true);
     updateSortIcon(sortAction_SortByPing_Dsc, ConnectionSortField::Latency, false);
+    updateSortIcon(sortAction_SortByQuality_Dsc, ConnectionSortField::Quality, false);
+    updateSortIcon(sortAction_SortByQuality_Asc, ConnectionSortField::Quality, true);
 
     const auto updateFilterIcon = [this, &activeDot](QAction *action, ConnectionFilterMode mode) {
         action->setIcon(currentFilterMode == mode ? activeDot : QIcon());
@@ -189,10 +191,12 @@ void MainWindow::UpdateConnectionViewActionIcons()
     updateFilterIcon(filterAction_ShowAll, ConnectionFilterMode::All);
     updateFilterIcon(filterAction_ShowConnected, ConnectionFilterMode::Connected);
     updateFilterIcon(filterAction_ShowDisconnected, ConnectionFilterMode::Disconnected);
+    updateFilterIcon(filterAction_ShowAvailable, ConnectionFilterMode::Available);
     switch (currentFilterMode)
     {
         case ConnectionFilterMode::Connected: filterBtn->setToolTip(tr("Filter: Connected")); break;
         case ConnectionFilterMode::Disconnected: filterBtn->setToolTip(tr("Filter: Disconnected")); break;
+        case ConnectionFilterMode::Available: filterBtn->setToolTip(tr("Filter: Available")); break;
         case ConnectionFilterMode::All: filterBtn->setToolTip(tr("Filter: All")); break;
     }
 }
@@ -357,6 +361,12 @@ void MainWindow::EnsurePineJadeLayout()
     horizontalLayout_6->setSpacing(8);
     connectionFilterTxt->setClearButtonEnabled(true);
     filterSearchAction = connectionFilterTxt->addAction(QIcon(), QLineEdit::LeadingPosition);
+    filterSearchAction->setShortcut(QKeySequence::Find);
+    addAction(filterSearchAction);
+    connect(filterSearchAction, &QAction::triggered, this, [this] {
+        connectionFilterTxt->setFocus(Qt::ShortcutFocusReason);
+        connectionFilterTxt->selectAll();
+    });
     connectionFilterTxt->setMinimumWidth(80);
     // Start with the caret in search so no toolbar button looks pre-selected on launch.
     connectionFilterTxt->setFocus(Qt::OtherFocusReason);
@@ -539,17 +549,21 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), QvStateObject("Ma
     connect(ConnectionManager, &QvConfigHandler::OnDisconnected, this, &MainWindow::OnDisconnected);
     connect(ConnectionManager, &QvConfigHandler::OnStatsAvailable, this, &MainWindow::OnStatsAvailable);
     connect(ConnectionManager, &QvConfigHandler::OnKernelLogAvailable, this, &MainWindow::OnVCoreLogAvailable);
-    connect(ConnectionManager, &QvConfigHandler::OnLatencyTestStarted, this, [this](const ConnectionId &id) {
-        tray_TestingConnectionIds.insert(id.toString());
-        UpdateRecentConnectionLatency(id);
-    });
-    connect(ConnectionManager, &QvConfigHandler::OnLatencyTestFinished, this, [this](const ConnectionId &id, const int) {
-        tray_TestingConnectionIds.remove(id.toString());
-        UpdateRecentConnectionLatency(id);
-    });
+    connect(ConnectionManager, &QvConfigHandler::OnLatencyTestStarted, this, &MainWindow::UpdateRecentConnectionLatency);
+    connect(ConnectionManager, &QvConfigHandler::OnLatencyTestFinished, this, &MainWindow::UpdateRecentConnectionLatency);
     //
-    connect(ConnectionManager, &QvConfigHandler::OnSubscriptionAsyncUpdateFinished, [](const GroupId &gid) {
-        QvWidgetApplication->ShowTrayMessage(tr("Subscription \"%1\" has been updated").arg(GetDisplayName(gid))); //
+    connect(ConnectionManager, &QvConfigHandler::OnSubscriptionAsyncUpdateFinished, this,
+            [](const GroupId &gid, QvConfigHandler::SubscriptionOutcome outcome) {
+        using Outcome = QvConfigHandler::SubscriptionOutcome;
+        if (!ConnectionManager->IsValidId(gid) || outcome == Outcome::Cancelled)
+            return;
+        const auto name = GetDisplayName(gid);
+        if (outcome == Outcome::Updated)
+            QvWidgetApplication->ShowTrayMessage(tr("Subscription \"%1\" has been updated").arg(name));
+        else if (outcome == Outcome::Partial)
+            QvWidgetApplication->ShowTrayMessage(tr("Subscription \"%1\" updated partially. Unmatched profiles were kept.").arg(name));
+        else
+            QvWidgetApplication->ShowTrayMessage(tr("Subscription \"%1\" could not be updated. Existing profiles were kept.").arg(name));
     });
     //
     connect(infoWidget, &ConnectionInfoWidget::OnEditRequested, this, &MainWindow::OnEditRequested);
@@ -646,7 +660,56 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), QvStateObject("Ma
     connectionListRCM_Menu->addSeparator();
 
     connectionListRCM_Menu->addAction(action_RCM_TestLatency);
+    auto *methodMenu = connectionListRCM_Menu->addMenu(tr("Latency measurement and sorting"));
+    connect(connectionListRCM_Menu, &QMenu::aboutToShow, this, [this, methodMenu] {
+        const auto method = LatencyDisplay::method(GlobalConfig.networkConfig.latencyTestingMethod);
+        action_RCM_TestLatency->setText(tr("Test latency with %1").arg(method));
+        methodMenu->setTitle(tr("Latency measurement and sorting"));
+    });
+    auto *methods = new QActionGroup(methodMenu);
+    for (auto method : { REALPING, TCPING, ICMPING })
+    {
+        auto *action = methodMenu->addAction(LatencyDisplay::method(method));
+        action->setCheckable(true);
+        methods->addAction(action);
+        connect(methodMenu, &QMenu::aboutToShow, action, [action, method] {
+            action->setText(LatencyDisplay::method(method));
+            action->setChecked(GlobalConfig.networkConfig.latencyTestingMethod == method);
+        });
+        connect(action, &QAction::triggered, this, [method] {
+            if (GlobalConfig.networkConfig.latencyTestingMethod == method)
+                return;
+            GlobalConfig.networkConfig.latencyTestingMethod = method;
+            ConnectionManager->RefreshLatencyDisplay();
+            SaveGlobalSettings();
+        });
+    }
     connectionListRCM_Menu->addAction(action_RCM_RealLatencyTest);
+    auto *cancelTests = connectionListRCM_Menu->addAction(tr("Cancel latency tests"));
+    const auto pendingSelection = [this] {
+        QSet<ConnectionId> ids;
+        const auto include = [&ids](const ConnectionId &id) {
+            if (ConnectionManager->IsLatencyTestPending(id))
+                ids.insert(id);
+        };
+        for (const auto &index : connectionTreeView->selectionModel()->selectedIndexes())
+        {
+            const auto id = modelHelper->Identifier(index);
+            if (!id.isEmpty())
+                include(id.connectionId);
+            else
+                for (const auto &node : ConnectionManager->GetConnections(id.groupId))
+                    include(node);
+        }
+        return ids;
+    };
+    connect(connectionListRCM_Menu, &QMenu::aboutToShow, this, [this, cancelTests, pendingSelection] {
+        cancelTests->setText(tr("Cancel latency tests"));
+        cancelTests->setEnabled(!pendingSelection().isEmpty());
+    });
+    connect(cancelTests, &QAction::triggered, this, [pendingSelection] {
+        ConnectionManager->CancelLatencyTests(pendingSelection());
+    });
 
     connectionListRCM_Menu->addSeparator();
     connectionListRCM_Menu->addAction(action_RCM_SetAutoConnection);
@@ -678,6 +741,10 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), QvStateObject("Ma
     filterMenu->addAction(filterAction_ShowAll);
     filterMenu->addAction(filterAction_ShowConnected);
     filterMenu->addAction(filterAction_ShowDisconnected);
+    filterMenu->addAction(filterAction_ShowAvailable);
+    connect(filterAction_ShowAvailable, &QAction::triggered, this, [this] {
+        SetConnectionFilterMode(ConnectionFilterMode::Available);
+    });
     connect(filterAction_ShowAll, &QAction::triggered, this, [this] {
         SetConnectionFilterMode(qxray::base::view_state::ConnectionFilterMode::All);
     });
@@ -699,6 +766,16 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), QvStateObject("Ma
     sortMenu->addSeparator();
     sortMenu->addAction(sortAction_SortByPing_Asc);
     sortMenu->addAction(sortAction_SortByPing_Dsc);
+    sortMenu->addSeparator();
+    sortMenu->addAction(sortAction_SortByQuality_Dsc);
+    sortMenu->addAction(sortAction_SortByQuality_Asc);
+    connect(sortMenu, &QMenu::aboutToShow, this, [this] {
+        const auto method = LatencyDisplay::method(GlobalConfig.networkConfig.latencyTestingMethod);
+        sortAction_SortByPing_Asc->setText(tr("%1 median, ascending").arg(method));
+        sortAction_SortByPing_Dsc->setText(tr("%1 median, descending").arg(method));
+        sortAction_SortByQuality_Dsc->setText(tr("%1 quality, highest first").arg(method));
+        sortAction_SortByQuality_Asc->setText(tr("%1 quality, lowest first").arg(method));
+    });
     //
     connect(sortAction_SortByName_Asc, &QAction::triggered, [this] { SortConnectionList(ROLE_DISPLAYNAME, true); });
     connect(sortAction_SortByName_Dsc, &QAction::triggered, [this] { SortConnectionList(ROLE_DISPLAYNAME, false); });
@@ -706,6 +783,8 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), QvStateObject("Ma
     connect(sortAction_SortByData_Dsc, &QAction::triggered, [this] { SortConnectionList(ROLE_DATA_USAGE, false); });
     connect(sortAction_SortByPing_Asc, &QAction::triggered, [this] { SortConnectionList(ROLE_LATENCY, true); });
     connect(sortAction_SortByPing_Dsc, &QAction::triggered, [this] { SortConnectionList(ROLE_LATENCY, false); });
+    connect(sortAction_SortByQuality_Dsc, &QAction::triggered, [this] { SortConnectionList(ROLE_QUALITY, false); });
+    connect(sortAction_SortByQuality_Asc, &QAction::triggered, [this] { SortConnectionList(ROLE_QUALITY, true); });
     //
     sortBtn->setMenu(sortMenu);
     // Apply the default view state on a first run. Saved state is restored by
@@ -715,11 +794,7 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), QvStateObject("Ma
     graphWidgetMenu->addAction(action_RCM_CopyGraph);
     connect(action_RCM_CopyGraph, &QAction::triggered, this, &MainWindow::Action_CopyGraphAsImage);
     //
-    systemProxySyncTimer = new QTimer(this);
-    systemProxySyncTimer->setInterval(2000);
-    connect(systemProxySyncTimer, &QTimer::timeout, this, [this]() { SyncSystemProxyState(false); });
-    SyncSystemProxyState(true);
-    systemProxySyncTimer->start();
+    UpdateTrayPresentation();
     //
     // Find and start if there is an auto-connection
     const auto connectionStarted = StartAutoConnectionEntry();
@@ -826,23 +901,19 @@ void MainWindow::keyPressEvent(QKeyEvent *e)
 {
     if (focusWidget() == connectionTreeView)
     {
-        CheckCurrentWidget;
+        const auto index = connectionTreeView->currentIndex();
+        if (!index.isValid())
+            return;
         if (e->key() == Qt::Key_Enter || e->key() == Qt::Key_Return)
         {
-            // If pressed enter or return on connectionListWidget. Try to connect to the selected connection.
-            if (widget->IsConnection())
-            {
-                widget->BeginConnection();
-            }
+            const auto id = modelHelper->Identifier(index);
+            if (!id.isEmpty())
+                ConnectionManager->StartConnection(id);
             else
-            {
-                modelHelper->ToggleGroup(widget->Identifier().groupId);
-            }
+                modelHelper->ToggleGroup(id.groupId);
         }
         else if (e->key() == Qt::Key_F2)
-        {
-            widget->BeginRename();
-        }
+            modelHelper->BeginRename(index);
         else if (e->key() == Qt::Key_Delete)
         {
             Action_DeleteConnections();
@@ -851,13 +922,8 @@ void MainWindow::keyPressEvent(QKeyEvent *e)
 
     if (e->key() == Qt::Key_Escape)
     {
-        auto widget = GetIndexWidget(connectionTreeView->currentIndex());
-        // Check if this key was accpted by the ConnectionItemWidget
-        if (widget && widget->IsRenaming())
-        {
-            widget->CancelRename();
+        if (modelHelper->CancelRename())
             return;
-        }
         else if (this->isActiveWindow())
         {
             this->close();
@@ -884,7 +950,6 @@ void MainWindow::keyReleaseEvent(QKeyEvent *e)
     {
         if (focusWidget() == connectionTreeView)
         {
-            CheckCurrentWidget;
             on_connectionTreeView_clicked(connectionTreeView->currentIndex());
         }
     }
@@ -916,17 +981,18 @@ void MainWindow::resizeEvent(QResizeEvent *e)
 
 void MainWindow::Action_Start()
 {
-    CheckCurrentWidget;
-    if (widget->IsConnection())
-    {
-        widget->BeginConnection();
-    }
+    const auto id = modelHelper->Identifier(connectionTreeView->currentIndex());
+    if (!id.isEmpty())
+        ConnectionManager->StartConnection(id);
 }
 
 MainWindow::~MainWindow()
 {
-    if (systemProxySyncTimer)
-        systemProxySyncTimer->stop();
+    // Covers shutdown paths that did not emit OnDisconnected. No native
+    // settings are read or written if we have already released ownership.
+    const auto restored = ClearSystemProxy();
+    if (!restored.success)
+        LOG("Failed to restore system proxy on exit: " + restored.errorMessage);
     FlushPendingLogs();
     FlushUiStateSave();
     delete modelHelper;
@@ -978,12 +1044,17 @@ void MainWindow::on_clearlogButton_clicked()
 }
 void MainWindow::on_connectionTreeView_customContextMenuRequested(const QPoint &pos)
 {
-    Q_UNUSED(pos)
-    auto _pos = QCursor::pos();
-    auto item = connectionTreeView->indexAt(connectionTreeView->mapFromGlobal(_pos));
+    const auto item = connectionTreeView->indexAt(pos);
     if (item.isValid())
     {
-        bool isConnection = GetIndexWidget(item)->IsConnection();
+        // A context click on an existing multi-selection keeps all selected
+        // rows, even when most are outside the viewport.
+        if (!connectionTreeView->selectionModel()->isSelected(item))
+            connectionTreeView->setCurrentIndex(item);
+        else
+            connectionTreeView->selectionModel()->setCurrentIndex(item, QItemSelectionModel::NoUpdate);
+        const auto id = modelHelper->Identifier(item);
+        const bool isConnection = !id.isEmpty();
         // Disable connection-specific settings.
         action_RCM_Start->setEnabled(isConnection);
         action_RCM_SetAutoConnection->setEnabled(isConnection);
@@ -993,8 +1064,8 @@ void MainWindow::on_connectionTreeView_customContextMenuRequested(const QPoint &
         action_RCM_RenameConnection->setEnabled(isConnection);
         action_RCM_DuplicateConnection->setEnabled(isConnection);
         action_RCM_UpdateSubscription->setEnabled(!isConnection);
-        action_RCM_RealLatencyTest->setEnabled(isConnection && ConnectionManager->IsConnected(GetIndexWidget(item)->Identifier()));
-        connectionListRCM_Menu->popup(_pos);
+        action_RCM_RealLatencyTest->setEnabled(isConnection && ConnectionManager->IsConnected(id));
+        connectionListRCM_Menu->popup(connectionTreeView->viewport()->mapToGlobal(pos));
     }
 }
 
@@ -1005,12 +1076,8 @@ void MainWindow::Action_DeleteConnections()
 
     for (const auto &item : connectionTreeView->selectionModel()->selectedIndexes())
     {
-        const auto widget = GetIndexWidget(item);
-        if (!widget)
-            continue;
-
-        const auto identifier = widget->Identifier();
-        if (widget->IsConnection())
+        const auto identifier = modelHelper->Identifier(item);
+        if (!identifier.isEmpty())
         {
             // Simply add the connection id
             connlist.append(identifier);
@@ -1055,10 +1122,9 @@ void MainWindow::on_importConfigButton_clicked()
 
 void MainWindow::Action_EditComplex()
 {
-    CheckCurrentWidget;
-    if (widget->IsConnection())
+    const auto id = modelHelper->Identifier(connectionTreeView->currentIndex());
+    if (!id.isEmpty())
     {
-        auto id = widget->Identifier();
         CONFIGROOT root = ConnectionManager->GetConnectionRoot(id.connectionId);
         bool isChanged = false;
         //
@@ -1096,9 +1162,7 @@ void MainWindow::OnDisconnected(const ConnectionGroupPair &id)
     netspeedLabel->setText("0.00 B/s" NEWLINE "0.00 B/s");
     dataamountLabel->setText("0.00 B" NEWLINE "0.00 B");
     connetionStatusLabel->setText(tr("Not Connected"));
-    if (tray_SystemProxyEnabled)
-        MWClearSystemProxy();
-    UpdateTrayPresentation();
+    MWClearSystemProxy();
 }
 
 void MainWindow::OnConnected(const ConnectionGroupPair &id)
@@ -1134,11 +1198,7 @@ void MainWindow::OnConnected(const ConnectionGroupPair &id)
     });
     if (GlobalConfig.inboundConfig.systemProxySettings.setSystemProxy)
     {
-        MWSetSystemProxy();
-    }
-    else
-    {
-        SyncSystemProxyState(false);
+        MWSetSystemProxy(false);
     }
 }
 
@@ -1345,8 +1405,7 @@ void MainWindow::on_locateBtn_clicked()
 
 void MainWindow::Action_RenameConnection()
 {
-    CheckCurrentWidget;
-    widget->BeginRename();
+    modelHelper->BeginRename(connectionTreeView->currentIndex());
 }
 
 void MainWindow::Action_DuplicateConnection()
@@ -1355,11 +1414,9 @@ void MainWindow::Action_DuplicateConnection()
 
     for (const auto &item : connectionTreeView->selectionModel()->selectedIndexes())
     {
-        auto widget = GetIndexWidget(item);
-        if (widget->IsConnection())
-        {
-            connlist.append(widget->Identifier());
-        }
+        const auto id = modelHelper->Identifier(item);
+        if (!id.isEmpty())
+            connlist.append(id);
     }
 
     LOG("Selected ", connlist.count(), " items");
@@ -1380,14 +1437,16 @@ void MainWindow::Action_DuplicateConnection()
 
 void MainWindow::Action_Edit()
 {
-    CheckCurrentWidget;
-    OnEditRequested(widget->Identifier().connectionId);
+    const auto id = modelHelper->Identifier(connectionTreeView->currentIndex());
+    if (!id.isEmpty())
+        OnEditRequested(id.connectionId);
 }
 
 void MainWindow::Action_EditJson()
 {
-    CheckCurrentWidget;
-    OnEditJsonRequested(widget->Identifier().connectionId);
+    const auto id = modelHelper->Identifier(connectionTreeView->currentIndex());
+    if (!id.isEmpty())
+        OnEditJsonRequested(id.connectionId);
 }
 
 void MainWindow::on_chartVisibilityBtn_clicked()
@@ -1421,8 +1480,9 @@ void MainWindow::Action_SetAutoConnection()
     auto current = connectionTreeView->currentIndex();
     if (current.isValid())
     {
-        auto widget = GetIndexWidget(current);
-        const auto identifier = widget->Identifier();
+        const auto identifier = modelHelper->Identifier(current);
+        if (identifier.isEmpty())
+            return;
         GlobalConfig.autoStartId = identifier;
         GlobalConfig.autoStartBehavior = AUTO_CONNECTION_FIXED;
         if (!GlobalConfig.uiConfig.quietMode)
@@ -1435,74 +1495,51 @@ void MainWindow::Action_SetAutoConnection()
 
 void MainWindow::Action_ResetStats()
 {
-    auto current = connectionTreeView->currentIndex();
-    if (current.isValid())
-    {
-        auto widget = GetIndexWidget(current);
-        if (widget)
-        {
-            if (widget->IsConnection())
-                ConnectionManager->ClearConnectionUsage(widget->Identifier());
-            else
-                ConnectionManager->ClearGroupUsage(widget->Identifier().groupId);
-        }
-    }
+    const auto id = modelHelper->Identifier(connectionTreeView->currentIndex());
+    if (!id.isEmpty())
+        ConnectionManager->ClearConnectionUsage(id);
+    else if (id.groupId != NullGroupId)
+        ConnectionManager->ClearGroupUsage(id.groupId);
 }
 
 void MainWindow::Action_UpdateSubscription()
 {
-    auto current = connectionTreeView->currentIndex();
-    if (current.isValid())
+    const auto id = modelHelper->Identifier(connectionTreeView->currentIndex());
+    if (!id.isEmpty() || id.groupId == NullGroupId)
+        return;
+    const auto groupInfo = ConnectionManager->GetGroupMetaObject(id.groupId);
+    if (groupInfo.isSubscription)
     {
-        auto widget = GetIndexWidget(current);
-        if (widget)
-        {
-            if (widget->IsConnection())
-                return;
-            const auto gid = widget->Identifier().groupId;
-            const auto groupInfo = ConnectionManager->GetGroupMetaObject(gid);
-            if (groupInfo.isSubscription)
-            {
-                if (IsPlainHttpUrl(groupInfo.subscriptionOption.address) &&
-                    QvMessageBoxAsk(this, tr("Insecure Subscription"),
-                                    tr("This subscription uses plain HTTP, so its contents can be replaced by a network attacker. "
-                                       "Continue anyway? Prefer an HTTPS subscription link.")) != Yes)
-                    return;
-                ConnectionManager->UpdateSubscriptionAsync(gid);
-            }
-            else
-                QvMessageBoxInfo(this, tr("Update Subscription"), tr("Selected group is not a subscription"));
-        }
+        if (IsPlainHttpUrl(groupInfo.subscriptionOption.address) &&
+            QvMessageBoxAsk(this, tr("Insecure Subscription"),
+                            tr("This subscription uses plain HTTP, so its contents can be replaced by a network attacker. "
+                               "Continue anyway? Prefer an HTTPS subscription link.")) != Yes)
+            return;
+        ConnectionManager->UpdateSubscriptionAsync(id.groupId);
     }
+    else
+        QvMessageBoxInfo(this, tr("Update Subscription"), tr("Selected group is not a subscription"));
 }
 
 void MainWindow::Action_TestLatency()
 {
-    for (const auto &current : connectionTreeView->selectionModel()->selectedIndexes())
+    for (const auto &index : connectionTreeView->selectionModel()->selectedIndexes())
     {
-        if (!current.isValid())
-            continue;
-        const auto widget = GetIndexWidget(current);
-        if (!widget)
-            continue;
-        if (widget->IsConnection())
-            ConnectionManager->StartLatencyTest(widget->Identifier().connectionId);
-        else
-            ConnectionManager->StartLatencyTest(widget->Identifier().groupId);
+        const auto id = modelHelper->Identifier(index);
+        if (!id.isEmpty())
+            ConnectionManager->StartLatencyTest(id.connectionId);
+        else if (id.groupId != NullGroupId)
+            ConnectionManager->StartLatencyTest(id.groupId);
     }
 }
 
 void MainWindow::Action_TestRealLatency()
 {
-    for (const auto &current : connectionTreeView->selectionModel()->selectedIndexes())
+    for (const auto &index : connectionTreeView->selectionModel()->selectedIndexes())
     {
-        if (!current.isValid())
-            continue;
-        const auto widget = GetIndexWidget(current);
-        if (!widget)
-            continue;
-        if (widget->IsConnection() && ConnectionManager->IsConnected(widget->Identifier()))
-            ConnectionManager->StartLatencyTest(widget->Identifier().connectionId, REALPING);
+        const auto id = modelHelper->Identifier(index);
+        if (!id.isEmpty() && ConnectionManager->IsConnected(id))
+            ConnectionManager->StartActiveLatencyTest(id.connectionId);
     }
 }
 
@@ -1530,7 +1567,7 @@ void MainWindow::on_newConnectionBtn_clicked()
         CONFIGROOT root;
         root.insert("outbounds", outboundsList);
         const auto item = connectionTreeView->currentIndex();
-        const auto id = item.isValid() ? GetIndexWidget(item)->Identifier().groupId : DefaultGroupId;
+        const auto id = item.isValid() ? modelHelper->Identifier(item).groupId : DefaultGroupId;
         ConnectionManager->CreateConnection(root, alias, id);
     }
 }
@@ -1543,7 +1580,7 @@ void MainWindow::on_newComplexConnectionBtn_clicked()
     if (isChanged)
     {
         const auto item = connectionTreeView->currentIndex();
-        const auto id = item.isValid() ? GetIndexWidget(item)->Identifier().groupId : DefaultGroupId;
+        const auto id = item.isValid() ? modelHelper->Identifier(item).groupId : DefaultGroupId;
         ConnectionManager->CreateConnection(root, QJsonIO::GetValue(root, "outbounds", 0, "tag").toString(), id);
     }
 }
@@ -1576,17 +1613,13 @@ void MainWindow::Action_CopyRecentLogs()
 
 void MainWindow::on_connectionTreeView_doubleClicked(const QModelIndex &index)
 {
-    auto widget = GetIndexWidget(index);
-    if (widget == nullptr)
-        return;
-    if (widget->IsConnection())
-        widget->BeginConnection();
+    const auto id = modelHelper->Identifier(index);
+    if (!id.isEmpty())
+        ConnectionManager->StartConnection(id);
 }
 
 void MainWindow::on_connectionTreeView_clicked(const QModelIndex &index)
 {
-    auto widget = GetIndexWidget(index);
-    if (widget == nullptr)
-        return;
-    infoWidget->ShowDetails(widget->Identifier());
+    if (index.isValid())
+        infoWidget->ShowDetails(modelHelper->Identifier(index));
 }

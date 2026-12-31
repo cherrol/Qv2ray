@@ -25,17 +25,17 @@
 
 ```sh
 # AppImage（如果系统提供 FUSE）
-chmod +x qxray-3.0.1-linux-x64.AppImage
-./qxray-3.0.1-linux-x64.AppImage
+chmod +x qxray-3.0.6-linux-x64.AppImage
+./qxray-3.0.6-linux-x64.AppImage
 
 # AppImage 无法挂载时可提取后运行，或改用 tar.zst
-APPIMAGE_EXTRACT_AND_RUN=1 ./qxray-3.0.1-linux-x64.AppImage
+APPIMAGE_EXTRACT_AND_RUN=1 ./qxray-3.0.6-linux-x64.AppImage
 
-tar --zstd -xf qxray-3.0.1-linux-x64.tar.zst
-./qxray-3.0.1-linux-x64/AppRun
+tar --zstd -xf qxray-3.0.6-linux-x64.tar.zst
+./qxray-3.0.6-linux-x64/AppRun
 
 # 在同一目录校验两个下载物
-sha256sum -c qxray-3.0.1-linux-x64.sha256
+sha256sum -c qxray-3.0.6-linux-x64.sha256
 ```
 
 包内不包含宿主图形栈，无需安装 Qt 或编译工具，但需要在桌面会话或等价的环境中运行。在最小 Ubuntu 22.04 环境中，可用以下标准图形运行库与字体包补齐依赖（常规桌面安装通常已经具备；本次干净环境验证也使用了这一包集合）：
@@ -70,7 +70,7 @@ Linux workflow 使用 `-Dqxray_BUNDLED_CORES=ON` 编译。**新建的配置**因
 ```sh
 export QMAKE=/opt/Qt/6.12.1/gcc_64/bin/qmake   # 也可使用 PATH 中的 qmake6/qmake
 node packaging/linux/package-portable.mjs \
-  --version 3.0.0-pre.4 \
+  --version 3.0.6 \
   --appdir build/AppDir \
   --output build/artifacts \
   --cache build/linux-downloads \

@@ -4,8 +4,19 @@
 #include "components/latency/ProxyLatencyTester.hpp"
 #include "components/latency/BandwidthTester.hpp"
 #include "core/CoreUtils.hpp"
+#include "core/settings/ProfileStore.hpp"
+#include <QCache>
+#include <QNetworkReply>
+#include <QPointer>
+#include <functional>
+#include <QQueue>
 #include "core/connection/ConnectionIO.hpp"
 #include "core/handler/KernelInstanceHandler.hpp"
+
+namespace qxrayPlugin
+{
+    class LegacySubscriptionDecoder;
+}
 
 namespace qxray::common::network
 {
@@ -22,8 +33,12 @@ namespace qxray::core::handler
     {
         Q_OBJECT
       public:
-        explicit QvConfigHandler(QObject *parent = nullptr);
+        using DecoderFactory = std::function<std::shared_ptr<qxrayPlugin::LegacySubscriptionDecoder>(const QString &)>;
+        QvConfigHandler(const QJsonObject &connectionJson, const QJsonObject &groupJson, QObject *parent = nullptr,
+                        DecoderFactory factory = {});
         ~QvConfigHandler();
+        enum class SubscriptionOutcome { Updated, Partial, Cancelled, Failed };
+        Q_ENUM(SubscriptionOutcome)
 
       public slots:
         inline const QList<ConnectionId> GetConnections() const
@@ -79,7 +94,7 @@ namespace qxray::core::handler
                 groups[group].lastUpdatedDate = system_clock::to_time_t(system_clock::now());
         }
 
-        void SaveConnectionConfig();
+        bool SaveConnectionConfig();
         const QList<GroupId> Subscriptions() const;
         const QList<GroupId> GetConnectionContainedIn(const ConnectionId &connId) const;
         //
@@ -107,6 +122,12 @@ namespace qxray::core::handler
         //
         // Misc Connection Operations
         void StartLatencyTest();
+        void StartActiveLatencyTest(const ConnectionId &id);
+        void RefreshLatencyDisplay();
+        bool IsLatencyTestPending(const ConnectionId &id) const { return pendingLatency.contains(id); }
+        bool IsLatencyTestPending(const ConnectionId &id, qxrayLatencyTestingMethod method, bool active = false) const;
+        void CancelLatencyTests(const QSet<ConnectionId> &ids);
+        LatencyReport GetActiveLatencyReport(const ConnectionId &id) const;
         void StartLatencyTest(const GroupId &id);
         void StartLatencyTest(const ConnectionId &id, qxrayLatencyTestingMethod method = GlobalConfig.networkConfig.latencyTestingMethod);
         qxray::components::latency::LatencyReport GetLatencyReport(const ConnectionId &id) const;
@@ -124,7 +145,8 @@ namespace qxray::core::handler
         //
         // Subscriptions
         void UpdateSubscriptionAsync(const GroupId &id);
-        bool UpdateSubscription(const GroupId &id);
+        void CancelSubscriptionUpdate(const GroupId &id);
+        bool IsSubscriptionUpdating(const GroupId &id) const { return subscriptionRequests.contains(id); }
         bool SetSubscriptionData(const GroupId &id, std::optional<bool> isSubscription = std::nullopt,
                                  const std::optional<QString> &address = std::nullopt, std::optional<float> updateInterval = std::nullopt);
         bool SetSubscriptionType(const GroupId &id, const QString &type);
@@ -148,7 +170,7 @@ namespace qxray::core::handler
         void OnConnectionRemovedFromGroup(const ConnectionGroupPair &pairId);
         //
         void OnLatencyTestStarted(const ConnectionId &id);
-        void OnLatencyTestFinished(const ConnectionId &id, const int average);
+        void OnLatencyTestFinished(const ConnectionId &id, const int median);
         void OnLatencyReportAvailable(const ConnectionId &id, const qxray::components::latency::LatencyReport &report);
         void OnBandwidthTestStarted(const ConnectionId &id, const QString &direction);
         void OnBandwidthTestProgress(const ConnectionId &id, const QString &direction, int percent, double mbps);
@@ -158,7 +180,7 @@ namespace qxray::core::handler
         void OnGroupRenamed(const GroupId &id, const QString &oldName, const QString &newName);
         void OnGroupDeleted(const GroupId &id, const QList<ConnectionId> &connections);
         //
-        void OnSubscriptionAsyncUpdateFinished(const GroupId &id);
+        void OnSubscriptionAsyncUpdateFinished(const GroupId &id, SubscriptionOutcome outcome);
         void OnConnected(const ConnectionGroupPair &id);
         void OnDisconnected(const ConnectionGroupPair &id);
         void OnKernelCrashed(const ConnectionGroupPair &id, const QString &errMessage);
@@ -166,7 +188,6 @@ namespace qxray::core::handler
       private slots:
         void p_OnKernelCrashed(const ConnectionGroupPair &id, const QString &errMessage);
         void p_OnLatencyDataArrived(const ConnectionId &id, const LatencyTestResult &data);
-        void p_OnProxyLatencyReport(const QString &id, const qxray::components::latency::LatencyReport &report);
         void p_OnBandwidthReport(const QString &id, const qxray::components::latency::BandwidthReport &report);
         void p_OnStatsDataArrived(const ConnectionGroupPair &id, const QMap<StatisticsType, QvStatsSpeed> &data);
 
@@ -174,31 +195,63 @@ namespace qxray::core::handler
         void timerEvent(QTimerEvent *event) override;
 
       private:
-        bool p_IsDirectLatencyTestSupported(const ConnectionId &id) const;
-        bool p_IsLocalDirectOutbound(const ConnectionId &id) const;
-        bool p_CanUseDirectLatencyTest(const ConnectionId &id) const;
-        bool p_ShouldUseActiveRealPing(const ConnectionId &id, qxrayLatencyTestingMethod method) const;
-        bool p_TryQueueProxyLatencyTest(const ConnectionId &id, qxrayLatencyTestingMethod method);
-        void p_ReportUnsupportedLatency(const ConnectionId &id);
-        bool p_CHUpdateSubscription(const GroupId &id, const QByteArray &data, bool subscriptionEncrypted);
-        bool p_CHDecryptSubscription(const GroupId &id, const QByteArray &encryptedData, QByteArray &plaintext);
+        struct LatencyJob
+        {
+            LatencyTestRequest request;
+            bool active = false;
+            int samples = 1;
+            LatencyReport partial;
+            static QString key(qxrayLatencyTestingMethod method, bool active, const QString &url)
+            {
+                return (active ? QStringLiteral("active") : LatencyMethodName(method)) + QLatin1Char('/') + url;
+            }
+
+            QString key() const { return key(request.method, active, request.url); }
+        };
+        void p_QueueLatencyTest(const ConnectionId &id, qxrayLatencyTestingMethod method, bool active);
+        void p_ReleaseLatencyKey(const LatencyJob &job);
+        void p_CancelLatencyTests(const QSet<ConnectionId> &ids, bool activeOnly, bool notify);
+        void p_ScheduleLatencyDispatch();
+        void p_DispatchLatencyTests();
+        bool p_StartLatencyJob(LatencyJob &job, ProxyLatencyTester *&batch);
+        ProxyLatencyTester *p_AcquireLatencyTester();
+        void p_FinishLatencyTest(const ConnectionId &id, LatencyReport report);
+        void p_SelectLatencyReport(const ConnectionId &id);
+        SubscriptionOutcome p_CHUpdateSubscription(const GroupId &id, const QByteArray &data, bool subscriptionEncrypted, quint64 generation);
+        bool p_CHDecryptSubscription(const GroupId &id, const QByteArray &encryptedData, QByteArray &plaintext, QString &savedKey);
+        struct SubscriptionRequest
+        {
+            quint64 generation = 0;
+            QPointer<QNetworkReply> reply;
+        };
+        quint64 nextSubscription = 0;
+        DecoderFactory subscriptionDecoder;
+        QHash<GroupId, SubscriptionRequest> subscriptionRequests;
         void p_AppendLatencyHistory(const ConnectionId &id, const qxray::components::latency::LatencyReport &report);
 
       private:
         int saveTimerId;
-        int pingAllTimerId;
+        int pingAllTimerId = -1;
         int pingConnectionTimerId;
         QHash<GroupId, GroupObject> groups;
         QHash<ConnectionId, ConnectionObject> connections;
-        QHash<ConnectionId, CONFIGROOT> connectionRootCache;
+        mutable QCache<ConnectionId, CONFIGROOT> connectionRootCache{ 128 };
+        bool p_CommitProfiles(const QHash<ConnectionId, ConnectionObject> &nodes, const QHash<GroupId, GroupObject> &folders,
+                              ProfileStore::Changes files = {});
+        ProfileStore::Changes pendingProfileFiles;
+        QTimer profileSaveTimer;
         QHash<ConnectionId, qxray::components::latency::LatencyReport> lastLatencyReports;
+        QHash<ConnectionId, QHash<QString, LatencyReport>> latencySeries;
         QHash<ConnectionId, qxray::components::latency::BandwidthReport> lastBandwidthReports;
-        QHash<ConnectionId, qint64> latencyStartedAt;
+        QQueue<LatencyJob> latencyQueue;
+        QHash<ConnectionId, LatencyJob> runningLatency;
+        QHash<ConnectionId, QHash<QString, std::shared_ptr<LatencyCancellation>>> pendingLatency;
+        bool latencyDispatchPending = false;
         QHash<ConnectionId, qint64> bandwidthStartedAt;
 
       private:
         LatencyTestHost *pingHelper;
-        QList<qxray::components::latency::ProxyLatencyTester *> proxyLatencyTesters;
+        QList<ProxyLatencyTester *> proxyLatencyTesters;
         qxray::components::latency::BandwidthTester *bandwidthTester = nullptr;
         KernelInstanceHandler *kernelHandler;
     };

@@ -162,9 +162,11 @@ namespace qxray::base::config
             QVPROXY_CUSTOM = 2
         };
 
-        qxrayLatencyTestingMethod latencyTestingMethod = TCPING;
-        QString latencyRealPingTestURL = "https://www.gstatic.com/generate_204";
-        int latencyTestCount = 3;
+        qxrayLatencyTestingMethod latencyTestingMethod = REALPING;
+        static constexpr char defaultLatencyUrl[] = "https://www.gstatic.com/generate_204";
+        QString latencyRealPingTestURL = QString::fromLatin1(defaultLatencyUrl);
+        int latencyTestCount = 5;
+        int latencyConcurrency = 4;
         int latencyTestTimeoutMs = 8000;
         QString bandwidthDownloadTestURL = "https://speed.cloudflare.com/__down?bytes=104857600";
         QString bandwidthUploadTestURL = "https://speed.cloudflare.com/__up";
@@ -175,9 +177,9 @@ namespace qxray::base::config
         QString type = "http";
         int port = 8000;
         QString userAgent = "qxray/$VERSION WebRequestHelper";
-        JSONSTRUCT_COMPARE(qxrayConfig_Network, latencyTestingMethod, latencyRealPingTestURL, latencyTestCount, latencyTestTimeoutMs, bandwidthDownloadTestURL,
+        JSONSTRUCT_COMPARE(qxrayConfig_Network, latencyTestingMethod, latencyRealPingTestURL, latencyTestCount, latencyTestTimeoutMs, latencyConcurrency, bandwidthDownloadTestURL,
                            bandwidthUploadTestURL, bandwidthTestDurationSeconds, bandwidthTestTimeoutMs, proxyType, type, address, port, userAgent)
-        JSONSTRUCT_REGISTER(qxrayConfig_Network, F(latencyTestingMethod, latencyRealPingTestURL, latencyTestCount, latencyTestTimeoutMs, bandwidthDownloadTestURL,
+        JSONSTRUCT_REGISTER(qxrayConfig_Network, F(latencyTestingMethod, latencyRealPingTestURL, latencyTestCount, latencyTestTimeoutMs, latencyConcurrency, bandwidthDownloadTestURL,
                                                    bandwidthUploadTestURL, bandwidthTestDurationSeconds, bandwidthTestTimeoutMs, proxyType, type, address, port, userAgent))
     };
 

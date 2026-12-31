@@ -252,6 +252,10 @@ namespace qxray::common
 
     QJsonObject JsonFromString(const QString &string)
     {
+        // Avoid stripping comment markers from URLs and quoted values in valid JSON.
+        const auto parsed = QJsonDocument::fromJson(string.toUtf8());
+        if (!parsed.isNull())
+            return parsed.object();
         auto removeComment = RemoveComment(string.trimmed()).trimmed();
         if (removeComment != string.trimmed())
         {

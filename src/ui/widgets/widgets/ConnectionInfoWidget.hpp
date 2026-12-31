@@ -77,6 +77,8 @@ class ConnectionInfoWidget
     QLabel *statusPill = nullptr;
     QLabel *endpointValueLabel = nullptr;
     QLabel *localProxyValueLabel = nullptr;
+    QLabel *latencyCaption = nullptr;
+    QLabel *activeLatencyLabel = nullptr;
     QLabel *latencyValueLabel = nullptr;
     QLabel *latencyDetailsLabel = nullptr;
     QLabel *latencyTrendLabel = nullptr;

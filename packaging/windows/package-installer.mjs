@@ -11,7 +11,9 @@ import {
   copyFileSync,
   existsSync,
   mkdirSync,
+  mkdtempSync,
   readFileSync,
+  rmdirSync,
   rmSync,
   statSync,
   writeFileSync,
@@ -19,10 +21,12 @@ import {
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
+import { signInstaller, signingThumbprint } from "./installer-signing.mjs";
 
 const scriptDir = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(scriptDir, "..", "..");
 const upgradeNsh = path.join(scriptDir, "nsis", "upgrade.nsh");
+const configScript = path.join(scriptDir, "nsis", "preserve-config.ps1");
 
 function defaultVersion() {
   const version = readFileSync(path.join(repoRoot, "makespec", "VERSION"), "utf8").trim();
@@ -34,7 +38,6 @@ function parseArgs(argv) {
   const options = {
     version: defaultVersion(),
     work: path.join(repoRoot, "build", "installer-work"),
-    output: path.join(repoRoot, "build", "artifacts"),
     cpack: process.env.qxray_CPACK,
     makensis: process.env.qxray_MAKENSIS,
   };
@@ -49,6 +52,8 @@ function parseArgs(argv) {
     else if (arg === "--work") options.work = valueFor(arg, argv[++i]);
     else if (arg === "--output") options.output = valueFor(arg, argv[++i]);
     else if (arg === "--stage") options.stage = valueFor(arg, argv[++i]);
+    else if (arg === "--require-signature") options.requireSignature = true;
+    else if (arg === "--sign-existing") options.existing = valueFor(arg, argv[++i]);
     else if (arg === "--cpack") options.cpack = valueFor(arg, argv[++i]);
     else if (arg === "--makensis") options.makensis = valueFor(arg, argv[++i]);
     else if (arg === "--help" || arg === "-h") {
@@ -59,6 +64,8 @@ function parseArgs(argv) {
           "  --stage <dir>         Portable staging tree (default: build/portable-staging/qxray-<version>-Windows-x64)",
           "  --work <dir>          Installer work directory (default: build/installer-work)",
           "  --output <dir>        Artifact directory (default: build/artifacts)",
+          "  --require-signature   Fail unless QXRAY_SIGNING_THUMBPRINT is configured",
+          "  --sign-existing <exe> Check an existing installer and .sha256, then sign a copy (default: adjacent signed/)",
           "  --cpack <exe>         CPack executable (or set qxray_CPACK)",
           "  --makensis <exe>      NSIS compiler (or set qxray_MAKENSIS)",
         ].join("\n"),
@@ -67,6 +74,9 @@ function parseArgs(argv) {
     } else throw new Error(`Unknown argument: ${arg}`);
   }
   if (!options.version) throw new Error("Package version must not be empty");
+  options.output ??= options.existing
+    ? path.join(path.dirname(options.existing), "signed")
+    : path.join(repoRoot, "build", "artifacts");
   options.stage ??= path.join(repoRoot, "build", "portable-staging", `qxray-${options.version}-Windows-x64`);
   return options;
 }
@@ -89,8 +99,45 @@ function sha256File(file) {
   return createHash("sha256").update(readFileSync(file)).digest("hex");
 }
 
+function publishInstaller(file, output, thumbprint) {
+  if (thumbprint) signInstaller(file, thumbprint);
+  else console.warn("[installer] Unsigned build. Set QXRAY_SIGNING_THUMBPRINT to sign before distribution.");
+
+  mkdirSync(output, { recursive: true });
+  const artifact = path.join(output, path.basename(file));
+  copyFileSync(file, artifact);
+  const digest = sha256File(artifact);
+  writeFileSync(`${artifact}.sha256`, `${digest}  ${path.basename(artifact)}\n`, "utf8");
+  console.log(`\nPackaged ${path.basename(artifact)}`);
+  console.log(`  Size: ${statSync(artifact).size} bytes`);
+  console.log(`  SHA-256: ${digest}`);
+  console.log(`  Artifact: ${artifact}`);
+}
+
+function signExistingInstaller(source, output, thumbprint) {
+  const name = path.basename(source);
+  if (!/^qxray-\d+\.\d+\.\d+[\w.+-]*-Windows-x64-Installer\.exe$/i.test(name))
+    throw new Error("Expected a qxray Windows x64 installer");
+  if (path.relative(path.dirname(source), output) === "") throw new Error("Choose a separate output directory for the signed copy");
+  const checksum = readFileSync(`${source}.sha256`, "utf8").trim();
+  const tempRoot = path.join(repoRoot, ".tmp");
+  mkdirSync(tempRoot, { recursive: true });
+  const dir = mkdtempSync(path.join(tempRoot, "sign-installer-"));
+  const copy = path.join(dir, name);
+  try {
+    copyFileSync(source, copy);
+    if (checksum !== `${sha256File(copy)}  ${name}`) throw new Error("Installer SHA-256 mismatch. Refusing to sign.");
+    publishInstaller(copy, output, thumbprint);
+  } finally {
+    rmSync(copy, { force: true });
+    rmdirSync(dir);
+  }
+}
+
 function main() {
   const options = parseArgs(process.argv.slice(2));
+  const thumbprint = signingThumbprint(options.requireSignature || Boolean(options.existing));
+  if (options.existing) return signExistingInstaller(options.existing, options.output, thumbprint);
   const cpack = firstExisting([
     options.cpack,
     path.join(repoRoot, "build", "pinned-tools", "cmake", "data", "bin", "cpack.exe"),
@@ -107,6 +154,7 @@ function main() {
   if (!existsSync(path.join(options.stage, "qxray.exe"))) throw new Error("Portable staging is missing qxray.exe");
   if (existsSync(path.join(options.stage, "config"))) throw new Error("Portable staging must not contain a private config directory");
   if (!existsSync(upgradeNsh)) throw new Error(`Upgrade script not found: ${upgradeNsh}`);
+  if (!existsSync(configScript)) throw new Error(`Configuration helper not found: ${configScript}`);
 
   const numeric = options.version.match(/^(\d+)\.(\d+)\.(\d+)/);
   if (!numeric) throw new Error(`Unsupported package version: ${options.version}`);
@@ -120,7 +168,6 @@ function main() {
   mkdirSync(options.work, { recursive: true });
   const tempDir = path.join(options.work, "tmp");
   mkdirSync(tempDir, { recursive: true });
-  mkdirSync(options.output, { recursive: true });
   const buildEnv = {
     ...process.env,
     TEMP: tempDir,
@@ -231,6 +278,7 @@ function main() {
     throw new Error("Generated NSIS is missing the qxray desktop shortcut command");
 
   const upgradeText =
+    `!define QXRAY_CONFIG_SCRIPT "${configScript}"\n` +
     readFileSync(stopProcessesNsh, "utf8").replace(/\r\n/g, "\n") +
     "\n" +
     readFileSync(upgradeNsh, "utf8").replace(/\r\n/g, "\n");
@@ -267,14 +315,8 @@ function main() {
   run(makensis, ["/V2", projectNsi], { cwd: nsisDir, env: buildEnv, maxBuffer: 64 * 1024 * 1024 });
   if (!existsSync(firstExe)) throw new Error("makensis did not produce the installer executable");
 
-  const artifact = path.join(options.output, `${packageFileName}.exe`);
-  copyFileSync(firstExe, artifact);
-  const digest = sha256File(artifact);
-  writeFileSync(`${artifact}.sha256`, `${digest}  ${path.basename(artifact)}\n`, "utf8");
-  console.log(`\nPackaged ${path.basename(artifact)}`);
-  console.log(`  Size: ${statSync(artifact).size} bytes`);
-  console.log(`  SHA-256: ${digest}`);
-  console.log(`  Artifact: ${artifact}`);
+  // Only this second makensis pass has the upgrade and migration logic.
+  publishInstaller(firstExe, options.output, thumbprint);
   console.log(`  Patched script: ${projectNsi}`);
 }
 

@@ -1,184 +1,10 @@
 #include "RealPing.hpp"
 
-#include <chrono>
-#include <memory>
+#include <curl/curl.h>
 #include <uvw.hpp>
+#include <QUrl>
+#include <QThread>
 
-#define QV_MODULE_NAME "RealPingWorker"
-
-struct RealPingContext
-{
-    std::shared_ptr<uvw::poll_handle> handle;
-    curl_socket_t sockfd;
-    RealPingContext(curl_socket_t sockfd, uvw::loop &loop)
-        : handle{ loop.resource<uvw::poll_handle>(uvw::os_socket_handle{ sockfd }) }, sockfd{ sockfd }
-    {
-    }
-};
-struct RealPingGlobalInfo
-{
-    std::shared_ptr<qxray::components::latency::realping::RealPing> _preserve_life_time;
-    CURLM *multiHandle;
-    std::shared_ptr<uvw::timer_handle> timer;
-    int *successCountPtr;
-    LatencyTestResult *latencyResultPtr;
-};
-
-static void check_multi_info(CURLM *curl_handle, int *success_num, LatencyTestResult *latencyTestResultPtr, RealPingGlobalInfo *info)
-{
-    CURLMsg *message;
-    int pending;
-    CURL *easy_handle;
-
-    while ((message = curl_multi_info_read(curl_handle, &pending)))
-    {
-        switch (message->msg)
-        {
-            case CURLMSG_DONE:
-                /* Do not use message data after calling curl_multi_remove_handle() and
-                   curl_easy_cleanup(). As per curl_multi_info_read() docs:
-                   "WARNING: The data the returned pointer points to will not survive
-                   calling curl_multi_cleanup, curl_multi_remove_handle or
-                   curl_easy_cleanup." */
-                easy_handle = message->easy_handle;
-                if (message->data.result == CURLE_OK)
-                {
-                    long responseCode = 0;
-                    curl_easy_getinfo(easy_handle, CURLINFO_RESPONSE_CODE, &responseCode);
-                    if (responseCode >= 200 && responseCode < 400)
-                    {
-                        success_num[0] += 1;
-                        auto ms = info->_preserve_life_time->getHandleTime(easy_handle);
-                        latencyTestResultPtr->avg += ms;
-                        latencyTestResultPtr->best = std::min(latencyTestResultPtr->best, ms);
-                        latencyTestResultPtr->worst = std::max(latencyTestResultPtr->worst, ms);
-                        LatencySample sample;
-                        sample.ok = true;
-                        sample.ttfbMs = static_cast<int>(ms);
-                        sample.totalMs = static_cast<int>(ms);
-                        latencyTestResultPtr->report.samples.append(sample);
-                    }
-                    else
-                    {
-                        latencyTestResultPtr->failedCount += 1;
-                        latencyTestResultPtr->errorMessage = QStringLiteral("HTTP status %1").arg(responseCode);
-                        LatencySample sample;
-                        sample.ok = false;
-                        sample.error = latencyTestResultPtr->errorMessage;
-                        sample.errorClass = QStringLiteral("http");
-                        latencyTestResultPtr->report.samples.append(sample);
-                    }
-                }
-                else
-                {
-                    latencyTestResultPtr->failedCount += 1;
-                    latencyTestResultPtr->errorMessage = curl_easy_strerror(message->data.result);
-                    LatencySample sample;
-                    sample.ok = false;
-                    sample.error = latencyTestResultPtr->errorMessage;
-                    const auto raw = QString::fromUtf8(curl_easy_strerror(message->data.result));
-                    const auto lower = raw.toLower();
-                    if (message->data.result == CURLE_OPERATION_TIMEDOUT || lower.contains(QStringLiteral("timed out")))
-                        sample.errorClass = QStringLiteral("timeout");
-                    else if (message->data.result == CURLE_COULDNT_RESOLVE_HOST || message->data.result == CURLE_COULDNT_RESOLVE_PROXY)
-                        sample.errorClass = QStringLiteral("dns");
-                    else if (message->data.result == CURLE_SSL_CONNECT_ERROR || message->data.result == CURLE_PEER_FAILED_VERIFICATION)
-                        sample.errorClass = QStringLiteral("tls");
-                    else if (message->data.result == CURLE_COULDNT_CONNECT)
-                        sample.errorClass = lower.contains(QStringLiteral("proxy")) ? QStringLiteral("proxy") : QStringLiteral("connect");
-                    else
-                        sample.errorClass = QStringLiteral("unknown");
-                    latencyTestResultPtr->report.samples.append(sample);
-                }
-                curl_multi_remove_handle(curl_handle, easy_handle);
-                curl_easy_cleanup(easy_handle);
-                break;
-            default: break;
-        }
-    }
-}
-
-static int start_timeout(CURLM *, long timeout_ms, void *userp)
-{
-    auto globalInfo = static_cast<RealPingGlobalInfo *>(userp);
-    if (timeout_ms < 0)
-    {
-        globalInfo->timer->stop();
-    }
-    else
-    {
-        if (timeout_ms == 0)
-            timeout_ms = 1; /* 0 means directly call socket_action, but we'll do it
-                         in a bit */
-        globalInfo->timer->start(uvw::timer_handle::time{ static_cast<uint64_t>(timeout_ms) }, uvw::timer_handle::time{ 0 });
-    }
-    return 0;
-}
-static int handle_socket(CURL *easy, curl_socket_t s, int action, void *userp, void *socketp)
-{
-    auto pRealPingGlobalInfo = static_cast<RealPingGlobalInfo *>(userp);
-    RealPingContext *curl_context;
-    using poll_event_flags = uvw::poll_handle::poll_event_flags;
-    auto events = static_cast<poll_event_flags>(0);
-
-    switch (action)
-    {
-        case CURL_POLL_IN:
-        case CURL_POLL_OUT:
-            curl_context = socketp ? (RealPingContext *) socketp : new RealPingContext{ s, pRealPingGlobalInfo->timer->parent() };
-
-            if (!socketp)
-                curl_multi_assign(pRealPingGlobalInfo->multiHandle, s, (void *) curl_context);
-
-            if (action == CURL_POLL_IN)
-                events |= poll_event_flags::READABLE;
-            if (action == CURL_POLL_OUT)
-                events |= poll_event_flags::WRITABLE;
-            curl_context->handle->on<uvw::error_event>([sockfd = curl_context->sockfd, pRealPingGlobalInfo](uvw::error_event &, uvw::poll_handle &) {
-                pRealPingGlobalInfo->timer->stop();
-                int running_handles;
-                auto flags = CURL_CSELECT_ERR;
-                curl_multi_socket_action(pRealPingGlobalInfo->multiHandle, sockfd, flags, &running_handles);
-                check_multi_info(pRealPingGlobalInfo->multiHandle, pRealPingGlobalInfo->successCountPtr, pRealPingGlobalInfo->latencyResultPtr,
-                                 pRealPingGlobalInfo);
-                pRealPingGlobalInfo->_preserve_life_time->notifyTestHost();
-            });
-            curl_context->handle->on<uvw::poll_event>([sockfd = curl_context->sockfd, pRealPingGlobalInfo](uvw::poll_event &e, uvw::poll_handle &) {
-                pRealPingGlobalInfo->timer->stop();
-                int running_handles;
-                int flags = 0;
-
-                if ((e.flags & poll_event_flags::READABLE) == poll_event_flags::READABLE)
-                    flags |= CURL_CSELECT_IN;
-                if ((e.flags & poll_event_flags::WRITABLE) == poll_event_flags::WRITABLE)
-                    flags |= CURL_CSELECT_OUT;
-
-                curl_multi_socket_action(pRealPingGlobalInfo->multiHandle, sockfd, flags, &running_handles);
-                check_multi_info(pRealPingGlobalInfo->multiHandle, pRealPingGlobalInfo->successCountPtr, pRealPingGlobalInfo->latencyResultPtr,
-                                 pRealPingGlobalInfo);
-                pRealPingGlobalInfo->_preserve_life_time->notifyTestHost();
-            });
-            pRealPingGlobalInfo->_preserve_life_time->recordHanleTime(easy);
-            curl_context->handle->start(events);
-            break;
-        case CURL_POLL_REMOVE:
-            if (socketp)
-            {
-                curl_context = static_cast<RealPingContext *>(socketp);
-                curl_context->handle->stop();
-                curl_context->handle->close();
-                delete curl_context;
-                curl_multi_assign(pRealPingGlobalInfo->multiHandle, s, nullptr);
-            }
-            break;
-        default: break;
-    }
-    return 0;
-}
-static size_t noop_cb(void *, size_t size, size_t nmemb, void *)
-{
-    return size * nmemb;
-}
 namespace
 {
     bool isIPv6Any(in6_addr &addr)
@@ -193,11 +19,13 @@ namespace
 namespace qxray::components::latency::realping
 {
     RealPing::RealPing(std::shared_ptr<uvw::loop> loopin, LatencyTestRequest &req, LatencyTestHost *testHost)
-        : req(std::move(req)), testHost(testHost), loop(std::move(loopin)), timeout(loop->resource<uvw::timer_handle>())
+        : req(std::move(req)), testHost(testHost), loop(std::move(loopin))
     {
     }
     std::string RealPing::getProxyAddress()
     {
+        if (!GlobalConfig.inboundConfig.useHTTP && !GlobalConfig.inboundConfig.useSocks)
+            return {};
         struct sockaddr_storage addr
         {
         };
@@ -229,112 +57,228 @@ namespace qxray::components::latency::realping
             protocolWithUsrPwd = "http://";
             if (GlobalConfig.inboundConfig.httpSettings.useAuth)
                 protocolWithUsrPwd +=
-                    GlobalConfig.inboundConfig.httpSettings.account.user + ":" + GlobalConfig.inboundConfig.httpSettings.account.pass + "@";
+                    QString::fromLatin1(QUrl::toPercentEncoding(GlobalConfig.inboundConfig.httpSettings.account.user)) + ":" +
+                    QString::fromLatin1(QUrl::toPercentEncoding(GlobalConfig.inboundConfig.httpSettings.account.pass)) + "@";
             port = GlobalConfig.inboundConfig.httpSettings.port;
         }
         else
         {
-            protocolWithUsrPwd = "socks5://";
+            protocolWithUsrPwd = "socks5h://";
             if (GlobalConfig.inboundConfig.socksSettings.useAuth)
                 protocolWithUsrPwd +=
-                    GlobalConfig.inboundConfig.socksSettings.account.user + ":" + GlobalConfig.inboundConfig.socksSettings.account.pass + "@";
+                    QString::fromLatin1(QUrl::toPercentEncoding(GlobalConfig.inboundConfig.socksSettings.account.user)) + ":" +
+                    QString::fromLatin1(QUrl::toPercentEncoding(GlobalConfig.inboundConfig.socksSettings.account.pass)) + "@";
             port = GlobalConfig.inboundConfig.socksSettings.port;
         }
         return (protocolWithUsrPwd + proxy_ip + ":" + QSTRN(port)).toStdString();
     }
+    QString classifyCurlFailure(CURLcode code, const QByteArray &errorBuffer)
+    {
+        const auto text = QString::fromUtf8(errorBuffer).toLower();
+        if (text.contains(QStringLiteral("timed out")) || code == CURLE_OPERATION_TIMEDOUT)
+            return QStringLiteral("timeout");
+        if (code == CURLE_ABORTED_BY_CALLBACK)
+            return QStringLiteral("cancelled");
+        if (code == CURLE_COULDNT_RESOLVE_HOST || code == CURLE_COULDNT_RESOLVE_PROXY || text.contains(QStringLiteral("resolve")))
+            return QStringLiteral("dns");
+        if (code == CURLE_SSL_CONNECT_ERROR || code == CURLE_PEER_FAILED_VERIFICATION || code == CURLE_SSL_CACERT ||
+            code == CURLE_SSL_CERTPROBLEM || code == CURLE_SSL_CIPHER || code == CURLE_SSL_ENGINE_NOTFOUND ||
+            text.contains(QStringLiteral("ssl")) || text.contains(QStringLiteral("tls")) || text.contains(QStringLiteral("certificate")))
+            return QStringLiteral("tls");
+        if (code == CURLE_COULDNT_CONNECT)
+            return text.contains(QStringLiteral("proxy")) ? QStringLiteral("proxy") : QStringLiteral("connect");
+        if (code == CURLE_TOO_MANY_REDIRECTS || code == CURLE_GOT_NOTHING || code == CURLE_WEIRD_SERVER_REPLY ||
+            text.contains(QStringLiteral("http")))
+            return QStringLiteral("http");
+        return QStringLiteral("unknown");
+    }
+
+    bool isExpectedStatus(const QByteArray &url, long status)
+    {
+        if (url == qxrayConfig_Network::defaultLatencyUrl)
+            return status == 204;
+        return status >= 200 && status < 300;
+    }
+
+    namespace
+    {
+        struct StopFlags
+        {
+            const std::atomic_bool *shutdown;
+            const std::atomic_bool *cancelled;
+
+            bool requested() const
+            {
+                return (shutdown && shutdown->load()) || (cancelled && cancelled->load());
+            }
+        };
+
+        int progress(void *context, curl_off_t, curl_off_t, curl_off_t, curl_off_t)
+        {
+            return static_cast<const StopFlags *>(context)->requested() ? 1 : 0;
+        }
+
+        struct ResponseHeaders
+        {
+            CURL *curl;
+            bool complete = false;
+        };
+
+        size_t readHeader(char *line, size_t size, size_t count, void *context)
+        {
+            const size_t length = size * count;
+            if ((length == 2 && line[0] == '\r' && line[1] == '\n') || (length == 1 && line[0] == '\n'))
+            {
+                auto &headers = *static_cast<ResponseHeaders *>(context);
+                long status = 0;
+                curl_easy_getinfo(headers.curl, CURLINFO_RESPONSE_CODE, &status);
+                // Ignore informational replies. A completed final response is
+                // sufficient even when the body stalls past the probe deadline.
+                if (status >= 200)
+                {
+                    headers.complete = true;
+                    return 0;
+                }
+            }
+            return length;
+        }
+
+        size_t rejectBody(char *, size_t, size_t, void *)
+        {
+            return 0;
+        }
+
+        int milliseconds(curl_off_t us)
+        {
+            return us < 0 ? -1 : static_cast<int>(std::llround(us / 1000.0));
+        }
+
+        LatencySample probe(const QByteArray &url, const std::string &proxy, int timeoutMs, const StopFlags &stop)
+        {
+            LatencySample sample;
+            std::unique_ptr<CURL, decltype(&curl_easy_cleanup)> handle(curl_easy_init(), curl_easy_cleanup);
+            auto *curl = handle.get();
+            if (!curl || proxy.empty())
+            {
+                sample.errorClass = QStringLiteral("config");
+                sample.error = proxy.empty() ? QStringLiteral("No local proxy inbound is enabled") : QStringLiteral("curl_easy_init failed");
+                return sample;
+            }
+            ResponseHeaders headers{ curl };
+            char error[CURL_ERROR_SIZE] = {};
+            curl_easy_setopt(curl, CURLOPT_URL, url.constData());
+            curl_easy_setopt(curl, CURLOPT_PROXY, proxy.c_str());
+            // Never let NO_PROXY silently bypass the selected local inbound.
+            curl_easy_setopt(curl, CURLOPT_NOPROXY, "");
+            curl_easy_setopt(curl, CURLOPT_SUPPRESS_CONNECT_HEADERS, 1L);
+            curl_easy_setopt(curl, CURLOPT_HEADERFUNCTION, readHeader);
+            curl_easy_setopt(curl, CURLOPT_HEADERDATA, &headers);
+            curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, rejectBody);
+            curl_easy_setopt(curl, CURLOPT_CONNECTTIMEOUT_MS, static_cast<long>(timeoutMs));
+            curl_easy_setopt(curl, CURLOPT_TIMEOUT_MS, static_cast<long>(timeoutMs));
+            curl_easy_setopt(curl, CURLOPT_NOSIGNAL, 1L);
+            curl_easy_setopt(curl, CURLOPT_ERRORBUFFER, error);
+            if (stop.shutdown || stop.cancelled)
+            {
+                curl_easy_setopt(curl, CURLOPT_NOPROGRESS, 0L);
+                curl_easy_setopt(curl, CURLOPT_XFERINFOFUNCTION, progress);
+                curl_easy_setopt(curl, CURLOPT_XFERINFODATA, &stop);
+            }
+            const auto code = curl_easy_perform(curl);
+            long status = 0;
+            curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, &status);
+            curl_off_t first = -1, total = -1, handshake = -1;
+            curl_easy_getinfo(curl, CURLINFO_STARTTRANSFER_TIME_T, &first);
+            curl_easy_getinfo(curl, CURLINFO_TOTAL_TIME_T, &total);
+            curl_easy_getinfo(curl, CURLINFO_APPCONNECT_TIME_T, &handshake);
+            sample.totalMs = milliseconds(total);
+            // CONNECT_TIME measures the loopback proxy, not the remote server.
+            // APPCONNECT includes the tunnel, so don't label it as pure TLS.
+            if (handshake > 0)
+                sample.handshakeMs = milliseconds(handshake);
+            if (code != CURLE_OK && !(code == CURLE_WRITE_ERROR && headers.complete))
+            {
+                sample.errorClass = classifyCurlFailure(code, QByteArray(error));
+                sample.error = QString::fromUtf8(error[0] ? error : curl_easy_strerror(code));
+            }
+            else if (!isExpectedStatus(url, status))
+            {
+                sample.errorClass = QStringLiteral("http");
+                sample.error = QStringLiteral("HTTP status %1").arg(status);
+            }
+            else if (first <= 0)
+            {
+                sample.errorClass = QStringLiteral("unknown");
+                sample.error = QStringLiteral("Missing first-byte timing");
+            }
+            else
+            {
+                sample.ok = true;
+                sample.ttfbMs = milliseconds(first);
+            }
+            return sample;
+        }
+    } // namespace
+
+    void measureHttp(LatencyReport &report, const std::string &proxy, int samples, int timeoutMs,
+                     const std::atomic_bool *shutdown, const std::atomic_bool *cancelled)
+    {
+        const StopFlags stop{ shutdown, cancelled };
+        report.method = QStringLiteral("realping");
+        report.timestampMs = QDateTime::currentMSecsSinceEpoch();
+        const auto url = QUrl(report.url);
+        const auto encoded = url.toEncoded();
+        const bool valid = url.isValid() && !url.host().isEmpty() && (url.scheme() == "http" || url.scheme() == "https");
+        for (int i = 0; i < samples && !stop.requested(); ++i)
+        {
+            if (i && valid && !proxy.empty())
+                QThread::msleep(latencySampleIntervalMs);
+            if (stop.requested())
+                break;
+            if (valid)
+                report.samples.append(probe(encoded, proxy, timeoutMs, stop));
+            else
+            {
+                LatencySample failed;
+                failed.errorClass = QStringLiteral("config");
+                failed.error = QStringLiteral("Expected an HTTP or HTTPS test URL");
+                report.samples.append(failed);
+            }
+        }
+        LatencyReport::Finalize(report);
+        report.routeVerified = report.scope == QStringLiteral("proxy") && report.success > 0;
+    }
+
     void RealPing::start()
     {
         data.method = req.method;
-        data.report = LatencyReport();
-        data.report.method = LatencyMethodName(req.method);
         data.report.scope = QStringLiteral("active");
-        data.report.transport = QStringLiteral("tcp");
-        data.report.url = GlobalConfig.networkConfig.latencyRealPingTestURL;
-        data.report.timestampMs = QDateTime::currentMSecsSinceEpoch();
-        if (!GlobalConfig.inboundConfig.useSocks && !GlobalConfig.inboundConfig.useHTTP)
-        {
-            data.avg = LATENCY_TEST_VALUE_ERROR;
-            data.failedCount = req.totalCount;
-            data.totalCount = req.totalCount;
-            for (int i = 0; i < req.totalCount; ++i)
-            {
-                LatencySample sample;
-                sample.ok = false;
-                sample.error = QStringLiteral("No local proxy inbound is enabled");
-                sample.errorClass = QStringLiteral("config");
-                data.report.samples.append(sample);
-            }
-            LatencyReport::Finalize(data.report);
-            testHost->OnLatencyTestCompleted(req.id, data);
-            return;
-        }
-        auto request_name = GlobalConfig.networkConfig.latencyRealPingTestURL.toStdString();
-        data.totalCount = req.totalCount;
-        data.failedCount = 0;
-        data.worst = 0;
-        data.avg = 0;
-        data.report.routeVerified = true;
-        auto local_proxy_address = getProxyAddress();
-        auto curlMultiHandle = curl_multi_init();
-        auto globalInfo = std::make_shared<RealPingGlobalInfo>(
-            RealPingGlobalInfo{ shared_from_this(), curlMultiHandle, timeout->shared_from_this(), &successCount, &data });
-        timeout->on<uvw::close_event>([globalInfo, curlMultiHandle](auto &, auto &h) {
-            auto keepAlive = globalInfo;
-            curl_multi_cleanup(curlMultiHandle);
-            h.reset();
+        data.report.url = req.url.isEmpty() ? LatencyTestUrl() : req.url;
+        if (req.url.isEmpty())
+            req.proxy = getProxyAddress();
+        auto self = shared_from_this();
+        auto work = loop->resource<uvw::work_req>([self] {
+            const auto &request = self->req;
+            measureHttp(self->data.report, request.proxy, request.totalCount, request.timeoutMs, request.stop, &request.cancellation->requested);
         });
-        timeout->on<uvw::timer_event>([globalInfo, curlMultiHandle, suc_cnt_ptr = &successCount, fail_cnt_ptr = &data, this](auto &, auto &) {
-            int running_handles;
-            curl_multi_socket_action(curlMultiHandle, CURL_SOCKET_TIMEOUT, 0, &running_handles);
-            check_multi_info(curlMultiHandle, suc_cnt_ptr, fail_cnt_ptr, globalInfo.get());
-            notifyTestHost();
-        });
-        curl_multi_setopt(curlMultiHandle, CURLMOPT_SOCKETFUNCTION, handle_socket);
-        curl_multi_setopt(curlMultiHandle, CURLMOPT_SOCKETDATA, globalInfo.get());
-        curl_multi_setopt(curlMultiHandle, CURLMOPT_TIMERDATA, globalInfo.get());
-        curl_multi_setopt(curlMultiHandle, CURLMOPT_TIMERFUNCTION, start_timeout);
-        for (int i = 0; i < req.totalCount; ++i)
+        auto finish = [self] {
+            auto &result = self->data;
+            const auto &report = result.report;
+            result.totalCount = report.total;
+            result.failedCount = report.failed;
+            result.avg = report.avg < 0 ? LATENCY_TEST_VALUE_ERROR : report.avg;
+            result.best = report.best;
+            result.worst = report.worst;
+            result.errorMessage = report.errorMessage;
+            if (self->testHost)
+                self->testHost->OnLatencyTestCompleted(self->req.id, result);
+        };
+        work->on<uvw::work_event>([finish](auto &, auto &) { finish(); });
+        if (work->queue() != 0)
         {
-            auto handle = curl_easy_init();
-            curl_easy_setopt(handle, CURLOPT_URL, request_name.c_str());
-            curl_easy_setopt(handle, CURLOPT_PROXY, local_proxy_address.c_str());
-            curl_easy_setopt(handle, CURLOPT_WRITEFUNCTION, noop_cb);
-            /* complete within 5 seconds */
-            curl_easy_setopt(handle, CURLOPT_CONNECTTIMEOUT_MS, 8000L);
-            curl_easy_setopt(handle, CURLOPT_TIMEOUT_MS, 8000L);
-            curl_multi_add_handle(curlMultiHandle, handle);
+            data.report.errorClass = QStringLiteral("config");
+            data.report.errorMessage = QStringLiteral("Cannot schedule HTTP probe");
+            finish();
         }
-    }
-    void RealPing::notifyTestHost()
-    {
-        if (data.failedCount + successCount == req.totalCount)
-        {
-            LatencyReport::Finalize(data.report);
-            data.totalCount = data.report.total;
-            data.failedCount = data.report.failed;
-            if (data.report.avg < 0 || successCount == 0)
-                data.avg = LATENCY_TEST_VALUE_ERROR;
-            else
-                data.avg = data.report.avg;
-            data.best = data.report.best;
-            data.worst = data.report.worst;
-            data.errorMessage = data.report.errorMessage;
-            testHost->OnLatencyTestCompleted(req.id, data);
-            timeout->close();
-        }
-    }
-    RealPing::~RealPing()
-    {
-        LOG("Realping done!");
-    }
-    long RealPing::getHandleTime(CURL *h)
-    {
-        if (reqStartTime.find(h) == reqStartTime.end())
-            return 0;
-        return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - reqStartTime[h]).count();
-    }
-    void RealPing::recordHanleTime(CURL *h)
-    {
-        reqStartTime.emplace(h, std::chrono::steady_clock::now());
     }
 } // namespace qxray::components::latency::realping

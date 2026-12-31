@@ -3,7 +3,8 @@
 
 namespace qxray::core::config
 {
-    void SaveGlobalSettings();
+    bool SaveGlobalSettings();
+    bool SaveGlobalSettings(const QJsonObject &settings);
     bool LocateConfiguration();
     void SetConfigDirPath(const QString &path);
     bool CheckSettingsPathAvailability(const QString &_path, bool checkExistingConfig);

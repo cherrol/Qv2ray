@@ -1,15 +1,8 @@
 ; qxray upgrade support for the CPack-generated NSIS installer.
 ;
-; An existing qxray installation is detected before the directory page. Its
-; original directory becomes the fixed target for the upgrade, and its
-; configuration is copied to the current user's %LOCALAPPDATA%\qxray directory
-; before the previous package is uninstalled. The previous Uninstall.exe is run
-; silently and awaited; once it exits, the new payload is installed into the
-; same original directory. Uninstall or cleanup problems never abort the
-; installation.
-
+; Preserve old configuration before running the previous uninstaller. Keep
+; unknown files in the original installation directory, including user data.
 Var QvOldInstallDir
-Var QvConfigSaved
 
 ; Input:  $R2 = executable path, icon path, or command line
 ; Output: $R1 = validated installation directory, or "" when not an install
@@ -76,8 +69,8 @@ qv_dir_check_candidate:
 
 qv_dir_check_files:
   IfFileExists "$R1\qxray.exe" qv_dir_success
-  IfFileExists "$R1\Uninstall.exe" qv_dir_success
-  IfFileExists "$R1\unins000.exe" qv_dir_success
+  IfFileExists "$R1\qv2ray.exe" qv_dir_success
+  ; A generic uninstaller alone does not identify a qxray installation.
   Goto qv_dir_fail
 
 qv_dir_success:
@@ -121,6 +114,13 @@ Function qxrayDetectExistingInstall
   !insertmacro QV_PROBE_INSTALL_LOCATION HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\qxray" hklm32_il
   !insertmacro QV_PROBE_EXECUTABLE HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\qxray" "UninstallString" hklm32_us
   !insertmacro QV_PROBE_EXECUTABLE HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\qxray" "DisplayIcon" hklm32_di
+  ; Releases before the rebrand registered themselves as Qv2ray/qv2ray.
+  !insertmacro QV_PROBE_INSTALL_LOCATION HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\qv2ray" hkcu32_legacy_il
+  !insertmacro QV_PROBE_EXECUTABLE HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\qv2ray" "UninstallString" hkcu32_legacy_us
+  !insertmacro QV_PROBE_EXECUTABLE HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\qv2ray" "DisplayIcon" hkcu32_legacy_di
+  !insertmacro QV_PROBE_INSTALL_LOCATION HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\qv2ray" hklm32_legacy_il
+  !insertmacro QV_PROBE_EXECUTABLE HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\qv2ray" "UninstallString" hklm32_legacy_us
+  !insertmacro QV_PROBE_EXECUTABLE HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\qv2ray" "DisplayIcon" hklm32_legacy_di
 
   SetRegView 64
   !insertmacro QV_PROBE_INSTALL_LOCATION HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\qxray" hkcu64_il
@@ -129,6 +129,12 @@ Function qxrayDetectExistingInstall
   !insertmacro QV_PROBE_INSTALL_LOCATION HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\qxray" hklm64_il
   !insertmacro QV_PROBE_EXECUTABLE HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\qxray" "UninstallString" hklm64_us
   !insertmacro QV_PROBE_EXECUTABLE HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\qxray" "DisplayIcon" hklm64_di
+  !insertmacro QV_PROBE_INSTALL_LOCATION HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\qv2ray" hkcu64_legacy_il
+  !insertmacro QV_PROBE_EXECUTABLE HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\qv2ray" "UninstallString" hkcu64_legacy_us
+  !insertmacro QV_PROBE_EXECUTABLE HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\qv2ray" "DisplayIcon" hkcu64_legacy_di
+  !insertmacro QV_PROBE_INSTALL_LOCATION HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\qv2ray" hklm64_legacy_il
+  !insertmacro QV_PROBE_EXECUTABLE HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\qv2ray" "UninstallString" hklm64_legacy_us
+  !insertmacro QV_PROBE_EXECUTABLE HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\qv2ray" "DisplayIcon" hklm64_legacy_di
   SetRegView 32
   Return
 
@@ -153,36 +159,22 @@ FunctionEnd
 Function qxrayPrepareInstall
   StrCmp $QvOldInstallDir "" qv_prepare_none
   StrCpy $INSTDIR $QvOldInstallDir
-  StrCpy $QvConfigSaved 0
-  DetailPrint "Existing qxray installation found at: $QvOldInstallDir"
+  DetailPrint "Existing installation found at: $QvOldInstallDir"
 
-  ; Never discard an existing configuration. The installer runs elevated, but
-  ; $LOCALAPPDATA still belongs to the user who launched the upgrade.
-  StrCpy $R0 "$LOCALAPPDATA\qxray"
-  StrCmp $LOCALAPPDATA "" 0 +2
-    StrCpy $R0 "$PROFILE\AppData\Local\qxray"
-
-  IfFileExists "$R0\qxray.conf" qv_prepare_config_existing
-  IfFileExists "$QvOldInstallDir\config\*.*" 0 qv_prepare_config_none
-
-  DetailPrint "Migrating qxray configuration to: $R0"
-  nsExec::ExecToStack 'xcopy /E /I /H /Y /Q "$QvOldInstallDir\config" "$R0"'
+  ; A separate verified backup must be outside the previous installer's reach.
+  ; The helper only publishes into a missing profile. Failure (including a
+  ; missing PowerShell runtime) stops the upgrade before any uninstall.
+  InitPluginsDir
+  ClearErrors
+  File "/oname=$PLUGINSDIR\preserve-config.ps1" "${QXRAY_CONFIG_SCRIPT}"
+  IfErrors qv_prepare_config_failed
+  nsExec::ExecToLog '"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$PLUGINSDIR\preserve-config.ps1" -InstallDir "$QvOldInstallDir"'
   Pop $R1
-  Pop $R2
-  StrCmp $R1 "0" +3
-    DetailPrint "Configuration migration failed (xcopy exit code $R1); the old installation files will be left in place."
-    Goto qv_prepare_config_done
-
-  IfFileExists "$R0\qxray.conf" qv_prepare_config_existing
-  DetailPrint "Configuration migration did not produce qxray.conf; the old installation files will be left in place."
-  Goto qv_prepare_config_done
-
-qv_prepare_config_existing:
-  StrCpy $QvConfigSaved 1
-  Goto qv_prepare_config_done
-
-qv_prepare_config_none:
-  StrCpy $QvConfigSaved 1
+  StrCmp $R1 "0" qv_prepare_config_done
+qv_prepare_config_failed:
+  MessageBox MB_OK|MB_ICONSTOP "Could not safely preserve your configuration. The previous installation has not been uninstalled. Check the installer details and your local qxray profile before retrying." /SD IDOK
+  SetErrorLevel 1
+  Abort "Configuration backup or migration failed."
 
 qv_prepare_config_done:
   ; The install section ran SetOutPath "$INSTDIR" before this call. Leave that
@@ -210,6 +202,10 @@ qv_prepare_after_uninstall:
   Delete "$SMPROGRAMS\qxray\qxray.lnk"
   Delete "$SMPROGRAMS\qxray\Uninstall.lnk"
   RMDir "$SMPROGRAMS\qxray"
+  Delete "$DESKTOP\Qv2ray.lnk"
+  Delete "$SMPROGRAMS\Qv2ray\Qv2ray.lnk"
+  Delete "$SMPROGRAMS\Qv2ray\Uninstall.lnk"
+  RMDir "$SMPROGRAMS\Qv2ray"
 
   ; Remove stale uninstall data left in any supported registry view; the new
   ; registration is written by the CPack install section immediately below.
@@ -218,20 +214,18 @@ qv_prepare_after_uninstall:
   DeleteRegKey HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\qxray"
   DeleteRegKey HKLM "Software\qxray Development Group\qxray"
   DeleteRegKey HKCU "Software\qxray Development Group\qxray"
+  DeleteRegKey HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\qv2ray"
+  DeleteRegKey HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\qv2ray"
   SetRegView 64
   DeleteRegKey HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\qxray"
   DeleteRegKey HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\qxray"
   DeleteRegKey HKLM "Software\qxray Development Group\qxray"
   DeleteRegKey HKCU "Software\qxray Development Group\qxray"
+  DeleteRegKey HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\qv2ray"
+  DeleteRegKey HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\qv2ray"
   SetRegView 32
 
-  ; Only remove leftovers (including files from versions older than the one
-  ; just uninstalled) when the configuration is safely stored outside the old
-  ; tree. If migration failed, keep the directory contents as a fallback.
-  StrCmp $QvConfigSaved "1" 0 qv_prepare_clean_done
-  DetailPrint "Removing files left behind by the previous qxray package..."
-  RMDir /r "$QvOldInstallDir"
-qv_prepare_clean_done:
+  ; Leave unknown files and the original config directory untouched.
   ; Never let an uninstaller/cleanup error flag leak into the CPack payload
   ; step or the installer's exit status.
   ClearErrors

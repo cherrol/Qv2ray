@@ -5,12 +5,11 @@
 #include <atomic>
 #include <curl/curl.h>
 #include <mutex>
-#include <unordered_set>
+#include <vector>
 
 namespace uvw
 {
     class loop;
-    class timer_handle;
     class async_handle;
 } // namespace uvw
 namespace qxray::components::latency
@@ -25,18 +24,14 @@ namespace qxray::components::latency
             isStop.store(true, std::memory_order_release);
             wakeLoop();
         }
-        void resetLatencyTest()
-        {
-            isStop.store(false, std::memory_order_release);
-        }
-        void pushRequest(const QList<ConnectionId> &ids, int totalTestCount, qxrayLatencyTestingMethod method);
-        void pushRequest(const ConnectionId &id, int totalTestCount, qxrayLatencyTestingMethod method);
+        void pushRequest(LatencyTestRequest request);
+        void wakeLoop();
 
       protected:
         void run() override;
 
       private:
-        void wakeLoop();
+        void cancelDirectProbes();
         void dispatchRequests();
         struct CURLGlobal
         {
@@ -52,12 +47,11 @@ namespace qxray::components::latency
         std::shared_ptr<uvw::loop> loop;
         CURLGlobal curlGlobal;
         std::atomic_bool isStop{ false };
-        std::shared_ptr<uvw::timer_handle> stopTimer;
         std::shared_ptr<uvw::async_handle> wakeHandle;
         std::vector<LatencyTestRequest> requests;
+        std::vector<std::weak_ptr<LatencyCancellation>> directProbes;
         std::mutex m;
 
-        // static LatencyTestResult TestLatency_p(const ConnectionId &id, const int count);
     };
 
 } // namespace qxray::components::latency

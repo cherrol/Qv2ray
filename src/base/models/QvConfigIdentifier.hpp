@@ -161,7 +161,11 @@ namespace qxray::base
         SubscriptionConfigObject subscriptionOption;
         GroupObject() : __qxrayConfigObjectBase(){};
         JSONSTRUCT_COMPARE(GroupObject, isSubscription, connections, routeConfigId, subscriptionOption)
-        JSONSTRUCT_REGISTER(GroupObject, F(connections, isSubscription, routeConfigId, subscriptionOption), B(__qxrayConfigObjectBase))
+        // Serialize inherited fields directly. The legacy B() merge would
+        // reapply the entire original object, including stale memberships.
+        // Persist timestamps even when saved in the creation second.
+        JSONSTRUCT_REGISTER(GroupObject, A(displayName, creationDate, lastUpdatedDate),
+                            F(connections, isSubscription, routeConfigId, subscriptionOption))
     };
 
     enum StatisticsType
@@ -231,26 +235,30 @@ namespace qxray::base
 
     struct ConnectionObject : __qxrayConfigObjectBase
     {
-        qint64 lastConnected;
+        qint64 lastConnected = 0;
+        QString protocolLabel;
+        QString subscriptionName;
         qint64 latency = LATENCY_TEST_VALUE_NODATA;
         QString latencyReportJson;
+        QString latencyReportsByMethodJson;
         QString latencyHistoryJson;
         QString bandwidthReportJson;
         ConnectionImportSource importSource = IMPORT_SOURCE_MANUAL;
         ConnectionStatsObject stats;
         //
         int __qvConnectionRefCount = 0;
-        JSONSTRUCT_COMPARE(ConnectionObject, lastConnected, latency, latencyReportJson, latencyHistoryJson, bandwidthReportJson, importSource, stats, displayName, creationDate,
-                           lastUpdatedDate)
-        JSONSTRUCT_REGISTER(ConnectionObject, F(lastConnected, latency, latencyReportJson, latencyHistoryJson, bandwidthReportJson, importSource, stats),
-                            B(__qxrayConfigObjectBase))
+        JSONSTRUCT_COMPARE(ConnectionObject, lastConnected, protocolLabel, subscriptionName, latency, latencyReportJson, latencyReportsByMethodJson,
+                           latencyHistoryJson, bandwidthReportJson, importSource, stats, displayName, creationDate, lastUpdatedDate)
+        JSONSTRUCT_REGISTER(ConnectionObject, A(displayName, creationDate, lastUpdatedDate),
+                            F(lastConnected, protocolLabel, subscriptionName, latency, latencyReportJson, latencyReportsByMethodJson,
+                              latencyHistoryJson, bandwidthReportJson, importSource, stats))
     };
 
     struct ProtocolSettingsInfoObject
     {
         QString protocol;
         QString address;
-        int port;
+        int port = 0;
         ProtocolSettingsInfoObject(){};
         ProtocolSettingsInfoObject(const QString &_protocol, const QString _address, int _port)
             : protocol(_protocol), //

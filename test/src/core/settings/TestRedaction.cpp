@@ -1,12 +1,75 @@
 #include "Common.hpp"
+#include "base/qxrayLog.hpp"
 #include "utils/QvHelpers.hpp"
 
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QStringList>
+#include <array>
+#include <atomic>
+#include <thread>
 
 #define CATCH_CONFIG_MAIN
 #include "catch.hpp"
+
+TEST_CASE("Concurrent log writers publish complete lines exactly once while the reader drains", "[Logging]")
+{
+    using namespace qxray::base;
+    ReadLog();
+    constexpr int writers = 4, lines = 32;
+    std::atomic<bool> start{ false };
+    std::atomic<int> finished{ 0 };
+    std::array<std::thread, writers> workers;
+    for (int w = 0; w < writers; ++w)
+        workers[w] = std::thread([&, w] {
+            while (!start.load())
+                std::this_thread::yield();
+            for (int i = 0; i < lines; ++i)
+                log_internal<qxray_LOG_NORMAL>("writer", w, "line", i);
+            ++finished;
+        });
+
+    QStringList batches;
+    start = true;
+    while (finished.load() != writers)
+    {
+        const auto batch = ReadLog();
+        if (!batch.isEmpty())
+            batches.append(batch);
+        std::this_thread::yield();
+    }
+    for (auto &worker : workers)
+        worker.join();
+    batches.append(ReadLog());
+    CHECK(ReadLog().isEmpty());
+
+    QStringList actual, expected;
+    for (const auto &batch : std::as_const(batches))
+    {
+        if (batch.isEmpty())
+            continue;
+        REQUIRE(batch.endsWith(NEWLINE));
+        for (const auto &line : batch.chopped(2).split(NEWLINE))
+            actual.append(line.trimmed());
+    }
+    for (int w = 0; w < writers; ++w)
+        for (int i = 0; i < lines; ++i)
+            expected.append(QStringLiteral("writer %1 line %2").arg(w).arg(i));
+    actual.sort();
+    expected.sort();
+    REQUIRE(actual == expected);
+}
+
+TEST_CASE("Valid JSON keeps URLs and comment markers inside quoted values", "[JsonFromString]")
+{
+    const QJsonObject expected{
+        { "url", "https://example.invalid/path//part?next=https://other.invalid/#fragment" },
+        { "labels", QJsonArray{ "// literal", "/* literal */", "escaped \"quote\" // still text", "line one\n// line two" } }
+    };
+    qxray::base::ReadLog();
+    REQUIRE(JsonFromString(JsonToString(expected, QJsonDocument::Indented)) == expected);
+    CHECK(qxray::base::ReadLog().isEmpty());
+}
 
 SCENARIO("Crash-report configuration is redacted", "[Redaction]")
 {

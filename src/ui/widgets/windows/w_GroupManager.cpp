@@ -20,6 +20,14 @@ GroupManager::GroupManager(QWidget *parent) : QvDialog("GroupManager", parent)
     addStateOptions("y", { [&] { return y(); }, [&](QJsonValue val) { move(x(), val.toInt()); } });
 
     setupUi(this);
+    connect(ConnectionManager, &QvConfigHandler::OnSubscriptionAsyncUpdateFinished, this, [this](const GroupId &id) {
+        if (id == currentGroupId && ConnectionManager->IsValidId(id))
+        {
+            updateButton->setText(tr("Update Subscription"));
+            lastUpdatedLabel->setText(timeToString(ConnectionManager->GetGroupMetaObject(id).lastUpdatedDate));
+            reloadConnectionsList(id);
+        }
+    });
     QvMessageBusConnect(GroupManager);
 
     for (const auto &plugin : PluginHost->UsablePlugins())
@@ -288,6 +296,8 @@ void GroupManager::on_addGroupButton_clicked()
 {
     auto const key = tr("New Group") + " - " + GenerateRandomString(5);
     auto id = ConnectionManager->CreateGroup(key, false);
+    if (id == NullGroupId)
+        return;
     //
     auto item = new QListWidgetItem(key);
     item->setData(Qt::UserRole, id.toString());
@@ -297,6 +307,11 @@ void GroupManager::on_addGroupButton_clicked()
 
 void GroupManager::on_updateButton_clicked()
 {
+    if (ConnectionManager->IsSubscriptionUpdating(currentGroupId))
+    {
+        ConnectionManager->CancelSubscriptionUpdate(currentGroupId);
+        return;
+    }
     const auto address = subAddrTxt->text().trimmed();
     if (address.isEmpty())
     {
@@ -315,14 +330,9 @@ void GroupManager::on_updateButton_clicked()
     {
         return;
     }
-    if (QvMessageBoxAsk(this, tr("Update Subscription"), tr("Would you like to update the subscription?")) == Yes)
-    {
-        this->setEnabled(false);
-        qApp->processEvents();
-        ConnectionManager->UpdateSubscription(currentGroupId);
-        this->setEnabled(true);
-        on_groupList_itemClicked(groupList->currentItem());
-    }
+    ConnectionManager->UpdateSubscriptionAsync(currentGroupId);
+    if (ConnectionManager->IsSubscriptionUpdating(currentGroupId))
+        updateButton->setText(tr("Cancel update"));
 }
 
 void GroupManager::on_removeGroupButton_clicked()
@@ -383,6 +393,7 @@ void GroupManager::on_groupList_itemClicked(QListWidgetItem *item)
     }
     groupInfoGroupBox->setEnabled(true);
     currentGroupId = GroupId(item->data(Qt::UserRole).toString());
+    updateButton->setText(ConnectionManager->IsSubscriptionUpdating(currentGroupId) ? tr("Cancel update") : tr("Update Subscription"));
     groupNameTxt->setText(GetDisplayName(currentGroupId));
     //
     const auto _group = ConnectionManager->GetGroupMetaObject(currentGroupId);

@@ -10,9 +10,12 @@
 #include <QThread>
 #include <QWaitCondition>
 #include <atomic>
+#include <memory>
 
 namespace qxray::components::latency
 {
+    struct LatencyCancellation;
+
     // End-to-end HTTP latency probe that runs through a real Xray core with
     // forced routing to each target outbound. All protocols (TCP, TLS, QUIC/
     // Hysteria/...) take the same path, so UDP-based protocols are no longer
@@ -20,7 +23,7 @@ namespace qxray::components::latency
     //
     // Requests arriving together are batched into a single temporary core with
     // one SOCKS inbound per target. Requests for one target are measured
-    // sequentially (cold + warm samples); different targets in a batch are
+    // sequentially; different targets in a batch are
     // measured concurrently.
     class ProxyLatencyTester : public QThread
     {
@@ -32,12 +35,12 @@ namespace qxray::components::latency
         // Returns false if this connection already has a queued probe.
         bool enqueue(const QString &id, const QJsonObject &preparedConfig);
         bool enqueue(const QString &id, const QJsonObject &preparedConfig, const QString &method, int samples, int timeoutMs = -1,
-                     const QString &url = {}, const QString &transport = {});
+                     const QString &url = {}, const QString &transport = {}, std::shared_ptr<LatencyCancellation> cancellation = {});
         bool isPending(const QString &id) const;
         int pendingCount() const;
         // Any generated config with at least one outbound can be probed. Kept
         // for API compatibility with older callers/tests.
-        bool isCandidateConfig(const QJsonObject &preparedConfig) const;
+        static bool isCandidateConfig(const QJsonObject &preparedConfig);
         void forget(const QString &id);
         void stop();
         bool isStopRequested() const
@@ -45,8 +48,8 @@ namespace qxray::components::latency
             return stopRequested.load();
         }
 
-        static constexpr int kDefaultSamples = 3;
-        static constexpr int kCoalesceWindowMs = 120;
+        static constexpr int kDefaultSamples = 5;
+        static constexpr int kCoalesceWindowMs = 30;
 
       signals:
         // Legacy signal retained so older consumers keep compiling.
@@ -61,22 +64,23 @@ namespace qxray::components::latency
         {
             QString id;
             QJsonObject config;
-            QString method;
+            QString kernelPath;
+            QString assetsPath;
             QString url;
             QString transport;
             int samples = kDefaultSamples;
             int timeoutMs = 8000;
             quint64 generation = 0;
+            std::shared_ptr<LatencyCancellation> cancellation;
         };
         using Batch = QList<Request>;
         struct TargetPort
         {
             int port = 0;
-            QString tag;
         };
 
         bool reservePorts(const Batch &requests, QList<TargetPort> &ports, QString *error);
-        QList<LatencyReport> probeBatch(const Batch &requests, const QList<TargetPort> &ports, bool *buildFailed = nullptr);
+        void probeBatch(const Batch &requests);
         LatencyReport measureTarget(const Request &request, const TargetPort &port);
         void emitFinished(const Request &request, const LatencyReport &report);
         static LatencyReport failedReport(const Request &request, const QString &errorClass, const QString &message);
@@ -88,7 +92,5 @@ namespace qxray::components::latency
         QQueue<Request> queue;
         QHash<QString, quint64> activeGenerations;
         quint64 nextGeneration = 0;
-        // Only accessed by the main thread.
-        QSet<QString> pending;
     };
 } // namespace qxray::components::latency

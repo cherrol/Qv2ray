@@ -8,6 +8,7 @@
 #include <QString>
 #include <QTextStream>
 #include <iostream>
+#include <mutex>
 
 #ifdef Q_OS_ANDROID
 #include <android/log.h>
@@ -41,35 +42,39 @@ Q_DECLARE_METATYPE(const char *)
 
 namespace qxray::base
 {
+    inline std::mutex logMutex;
     inline QString logBuffer;
-    inline QString tempBuffer;
-    inline QTextStream logStream{ &logBuffer };
-    inline QTextStream tempStream{ &tempBuffer };
 
     inline QString ReadLog()
     {
-        return logStream.readAll();
+        QString pending;
+        const std::lock_guard guard(logMutex);
+        pending.swap(logBuffer);
+        return pending;
     }
 
     template<QvLogType t, typename... T>
     inline void log_internal(T... v)
     {
-        ((logStream << v << " "), ...);
-        ((tempStream << v << " "), ...);
-        logStream << NEWLINE;
 #ifndef QT_DEBUG
-        // We only process DEBUG log in Release mode
-        // Prevent QvCoreApplication nullptr
-        // TODO: Move log function inside QvCoreApplication
         if (t == qxray_LOG_DEBUG && QvCoreApplication && !QvCoreApplication->StartupArguments.debugLog)
-        {
-            // Discard debug log in non-debug qxray version with
-            // no-debugLog mode.
             return;
-        }
 #endif
-
-        const auto logString = tempStream.readAll();
+        QString logString;
+        {
+            QTextStream stream(&logString);
+            ((stream << v << " "), ...);
+        }
+        // Publish complete lines. Workers can log while the UI drains the buffer.
+        const std::lock_guard guard(logMutex);
+        logBuffer.append(logString).append(NEWLINE);
+        // A headless instance may have no reader for its entire lifetime.
+        constexpr qsizetype limit = 1024 * 1024;
+        if (logBuffer.size() > limit)
+        {
+            const auto cut = logBuffer.indexOf(QLatin1Char('\n'), logBuffer.size() - limit / 2);
+            logBuffer.remove(0, cut + 1);
+        }
 #ifdef Q_OS_ANDROID
         __android_log_write(ANDROID_LOG_INFO, "qxray", logString.toStdString().c_str());
 #else

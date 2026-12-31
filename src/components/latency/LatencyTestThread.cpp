@@ -2,7 +2,6 @@
 
 #include "RealPing.hpp"
 #include "TCPing.hpp"
-#include "core/CoreUtils.hpp"
 
 #ifdef Q_OS_UNIX
 #include "unix/ICMPPing.hpp"
@@ -10,6 +9,8 @@
 #include "win/ICMPPing.hpp"
 #endif
 #include "uvw.hpp"
+
+#include <algorithm>
 
 namespace qxray::components::latency
 {
@@ -23,6 +24,23 @@ namespace qxray::components::latency
         std::lock_guard<std::mutex> lockGuard{ m };
         if (wakeHandle)
             wakeHandle->send();
+    }
+
+    void LatencyTestThread::cancelDirectProbes()
+    {
+        const auto retire = [this](const auto &weak) {
+            const auto token = weak.lock();
+            if (!token)
+                return true;
+            const auto deadline = token->deadline.lock();
+            if (!deadline || deadline->closing())
+                return true;
+            if (!isStop.load() && !token->requested.load())
+                return false;
+            deadline->start(uvw::timer_handle::time{ 0 }, uvw::timer_handle::time{ 0 });
+            return true;
+        };
+        directProbes.erase(std::remove_if(directProbes.begin(), directProbes.end(), retire), directProbes.end());
     }
 
     void LatencyTestThread::dispatchRequests()
@@ -39,6 +57,14 @@ namespace qxray::components::latency
         auto parent = qobject_cast<LatencyTestHost *>(this->parent());
         for (auto &req : pending)
         {
+            if (req.cancellation->requested)
+            {
+                if (parent)
+                    parent->OnLatencyTestCompleted(req.id, LatencyTestResult{});
+                continue;
+            }
+            if (req.method != REALPING)
+                directProbes.emplace_back(req.cancellation);
             switch (req.method)
             {
                 case ICMPING:
@@ -64,88 +90,42 @@ namespace qxray::components::latency
         }
     }
 
-    void LatencyTestThread::pushRequest(const ConnectionId &id, int totalTestCount, qxrayLatencyTestingMethod method)
+    void LatencyTestThread::pushRequest(LatencyTestRequest request)
     {
-        std::unique_lock<std::mutex> lockGuard{ m };
+        std::lock_guard<std::mutex> lock{ m };
         if (isStop.load(std::memory_order_acquire))
             return;
-        const auto connectionInfo = GetConnectionInfo(id);
-        const QString &protocol = connectionInfo.protocol;
-        const QString &host = connectionInfo.address;
-        const int port = connectionInfo.port;
-        requests.emplace_back(LatencyTestRequest{ id, host, port, totalTestCount, method });
-        lockGuard.unlock();
-        wakeLoop();
+        request.stop = &isStop;
+        requests.emplace_back(std::move(request));
+        if (wakeHandle)
+            wakeHandle->send();
     }
 
     void LatencyTestThread::run()
     {
         loop = uvw::loop::create();
-        auto timer = loop->resource<uvw::timer_handle>();
         auto wake = loop->resource<uvw::async_handle>();
-        {
+        wake->on<uvw::async_event>([this](auto &, auto &handle) {
+            cancelDirectProbes();
+            if (!isStop.load(std::memory_order_acquire))
+                return dispatchRequests();
+
+            // Drain outstanding libuv requests after closing the last
+            // persistent handle. No polling timer or uv_walk is needed.
             std::lock_guard<std::mutex> lockGuard{ m };
-            stopTimer = timer;
-            wakeHandle = wake;
-        }
-        wake->on<uvw::async_event>([this](auto &, auto &) { dispatchRequests(); });
-        stopTimer->on<uvw::timer_event>([this](auto &, auto &handle) {
-            if (isStop.load(std::memory_order_acquire))
-            {
-                {
-                    std::lock_guard<std::mutex> lockGuard{ m };
-                    requests.clear();
-                    if (wakeHandle)
-                    {
-                        wakeHandle->close();
-                        wakeHandle.reset();
-                    }
-                }
-                int timer_count = 0;
-                uv_walk(
-                    loop->raw(),
-                    [](uv_handle_t *handle, void *arg) {
-                        int &counter = *static_cast<int *>(arg);
-                        if (uv_is_closing(handle) == 0)
-                            counter++;
-                    },
-                    &timer_count);
-                if (timer_count == 1) // only current timer
-                {
-                    handle.stop();
-                    handle.reset();
-                    handle.close();
-                }
-            }
-            else
-            {
-                dispatchRequests();
-            }
-        });
-        stopTimer->start(uvw::timer_handle::time{ 500 }, uvw::timer_handle::time{ 500 });
-        loop->run();
-        {
-            std::lock_guard<std::mutex> lockGuard{ m };
+            requests.clear();
             wakeHandle.reset();
+            handle.close();
+        });
+        {
+            std::lock_guard<std::mutex> lockGuard{ m };
+            wakeHandle = wake;
+            // A push or a stop may have arrived before the loop was ready.
+            if (!requests.empty() || isStop.load(std::memory_order_acquire))
+                wake->send();
         }
-        stopTimer.reset();
+        loop->run();
         loop->close();
         loop.reset();
-    }
-    void LatencyTestThread::pushRequest(const QList<ConnectionId> &ids, int totalTestCount, qxrayLatencyTestingMethod method)
-    {
-        std::unique_lock<std::mutex> lockGuard{ m };
-        if (isStop.load(std::memory_order_acquire))
-            return;
-        for (const auto &id : ids)
-        {
-            const auto connectionInfo = GetConnectionInfo(id);
-            const QString &protocol = connectionInfo.protocol;
-            const QString &host = connectionInfo.address;
-            const int port = connectionInfo.port;
-            requests.emplace_back(LatencyTestRequest{ id, host, port, totalTestCount, method });
-        }
-        lockGuard.unlock();
-        wakeLoop();
     }
 } // namespace qxray::components::latency

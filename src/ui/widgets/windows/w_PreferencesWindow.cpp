@@ -15,7 +15,9 @@
 #include "utils/HTTPRequestHelper.hpp"
 #include "utils/QvHelpers.hpp"
 
+#include <QButtonGroup>
 #include <QColorDialog>
+#include <QComboBox>
 #include <QCompleter>
 #include <QDesktopServices>
 #include <QFileDialog>
@@ -27,6 +29,7 @@
 #include <QMessageBox>
 #include <QSignalBlocker>
 #include <QSpinBox>
+#include <iterator>
 
 using qxray::common::validation::IsIPv4Address;
 using qxray::common::validation::IsIPv6Address;
@@ -246,15 +249,27 @@ PreferencesWindow::PreferencesWindow(QWidget *parent) : QvDialog("PreferenceWind
     }
     //
     //
-    latencyTCPingRB->setChecked(CurrentConfig.networkConfig.latencyTestingMethod == TCPING);
-    latencyICMPingRB->setChecked(CurrentConfig.networkConfig.latencyTestingMethod == ICMPING);
+    auto *latencyMethods = new QButtonGroup(this);
+    latencyMethods->addButton(latencyRealPingRB, REALPING);
+    latencyMethods->addButton(latencyTCPingRB, TCPING);
+    latencyMethods->addButton(latencyICMPingRB, ICMPING);
+    if (auto *selected = latencyMethods->button(CurrentConfig.networkConfig.latencyTestingMethod))
+        selected->setChecked(true);
+    connect(latencyMethods, &QButtonGroup::idClicked, this, [this](int method) {
+        CurrentConfig.networkConfig.latencyTestingMethod = static_cast<qxrayLatencyTestingMethod>(method);
+    });
+    latencyRealPingRB->setToolTip(tr("Use Xray to measure time to the first response byte through each selected node."));
+    latencyTCPingRB->setToolTip(tr("Measure the TCP connection time to the server port. UDP-only transports do not support this test."));
+    latencyICMPingRB->setToolTip(tr("Measure the server's ICMP round trip. Some hosts block ICMP."));
     latencyRealPingTestURLTxt->setText(CurrentConfig.networkConfig.latencyRealPingTestURL);
+    latencyRealPingTestURLTxt->setPlaceholderText(QString::fromLatin1(qxrayConfig_Network::defaultLatencyUrl));
     if (auto *latencyForm = findChild<QFormLayout *>(QStringLiteral("formLayout_13")))
     {
         auto *countLabel = new QLabel(tr("Latency Test Samples"), this);
         auto *countSpin = new QSpinBox(this);
         countSpin->setObjectName(QStringLiteral("latencyTestCountSpin"));
         countSpin->setRange(1, 10);
+        countSpin->setToolTip(tr("The list shows the median of successful probes. Samples are taken %1 ms apart.").arg(latencySampleIntervalMs));
         countSpin->setValue(qBound(1, CurrentConfig.networkConfig.latencyTestCount, 10));
         connect(countSpin, QOverload<int>::of(&QSpinBox::valueChanged), this,
                 [this](int value) { CurrentConfig.networkConfig.latencyTestCount = qBound(1, value, 10); });
@@ -267,8 +282,50 @@ PreferencesWindow::PreferencesWindow(QWidget *parent) : QvDialog("PreferenceWind
         timeoutSpin->setValue(qBound(1000, CurrentConfig.networkConfig.latencyTestTimeoutMs, 60000));
         connect(timeoutSpin, QOverload<int>::of(&QSpinBox::valueChanged), this,
                 [this](int value) { CurrentConfig.networkConfig.latencyTestTimeoutMs = qBound(1000, value, 60000); });
+        auto *concurrency = new QSpinBox(this);
+        concurrency->setObjectName(QStringLiteral("latencyConcurrencySpin"));
+        concurrency->setRange(1, 16);
+        concurrency->setToolTip(tr("Maximum number of nodes to test at once. Lower this if bulk tests affect latency."));
+        concurrency->setValue(CurrentConfig.networkConfig.latencyConcurrency);
+        connect(concurrency, &QSpinBox::valueChanged, this, [this](int value) { CurrentConfig.networkConfig.latencyConcurrency = value; });
+        struct LatencyPreset
+        {
+            int samples;
+            int timeoutMs;
+            int concurrency;
+        };
+        static constexpr LatencyPreset presets[] = { { 1, 3000, 8 }, { 3, 5000, 4 }, { 5, 8000, 2 } };
+        auto *preset = new QComboBox(this);
+        preset->setObjectName(QStringLiteral("latencyPresetCombo"));
+        preset->addItems({ tr("Quick"), tr("Standard"), tr("Thorough"), tr("Custom") });
+        // Persist the numbers only. Opening preferences must never apply a
+        // preset over existing manual settings, including the app defaults.
+        const auto syncPreset = [preset, countSpin, timeoutSpin, concurrency] {
+            const QSignalBlocker blocker(preset);
+            int index = 0;
+            for (const auto &values : presets)
+            {
+                if (values.samples == countSpin->value() && values.timeoutMs == timeoutSpin->value() && values.concurrency == concurrency->value())
+                    break;
+                ++index;
+            }
+            preset->setCurrentIndex(index);
+        };
+        syncPreset();
+        for (auto *spin : { countSpin, timeoutSpin, concurrency })
+            connect(spin, &QSpinBox::valueChanged, this, syncPreset);
+        connect(preset, &QComboBox::currentIndexChanged, this, [countSpin, timeoutSpin, concurrency](int index) {
+            if (index < 0 || index >= static_cast<int>(std::size(presets)))
+                return;
+            const auto &values = presets[index];
+            countSpin->setValue(values.samples);
+            timeoutSpin->setValue(values.timeoutMs);
+            concurrency->setValue(values.concurrency);
+        });
+        latencyForm->insertRow(2, tr("Concurrent latency tests"), concurrency);
         latencyForm->insertRow(2, timeoutLabel, timeoutSpin);
         latencyForm->insertRow(2, countLabel, countSpin);
+        latencyForm->insertRow(2, tr("Latency test preset"), preset);
     }
     //
     {
@@ -356,7 +413,8 @@ PreferencesWindow::PreferencesWindow(QWidget *parent) : QvDialog("PreferenceWind
     maxLogLinesSB->setValue(CurrentConfig.uiConfig.maximumLogLines);
     jumpListCountSB->setValue(CurrentConfig.uiConfig.maxJumpListCount);
     //
-    setSysProxyCB->setChecked(CurrentConfig.inboundConfig.systemProxySettings.setSystemProxy);
+    const auto &proxySettings = CurrentConfig.inboundConfig.systemProxySettings;
+    systemProxyMode->setCurrentIndex(!proxySettings.setSystemProxy ? 0 : proxySettings.replaceExistingProxy ? 2 : 1);
     //
     finishedLoading = true;
 }
@@ -441,15 +499,6 @@ void PreferencesWindow::on_buttonBox_accepted()
     }
     else
     {
-        if (CurrentConfig.uiConfig.language != GlobalConfig.uiConfig.language)
-        {
-            // Install translator
-            if (qxrayTranslator->InstallTranslation(CurrentConfig.uiConfig.language))
-            {
-                UIMessageBus.EmitGlobalSignal(QvMBMessage::RETRANSLATE);
-                QApplication::processEvents();
-            }
-        }
         CurrentConfig.defaultRouteConfig.routeConfig = routeSettingsWidget->GetRouteConfig();
         if (!(CurrentConfig.defaultRouteConfig.routeConfig == GlobalConfig.defaultRouteConfig.routeConfig))
         {
@@ -462,14 +511,24 @@ void PreferencesWindow::on_buttonBox_accepted()
         {
             NEEDRESTART
         }
-        //
-        //
+        // Persist first so a failed save leaves the dialog open and the
+        // active configuration, language and theme untouched.
+        const auto settings = CurrentConfig.toJson();
+        if (!SaveGlobalSettings(settings))
+            return;
+        if (CurrentConfig.uiConfig.language != GlobalConfig.uiConfig.language &&
+            qxrayTranslator->InstallTranslation(CurrentConfig.uiConfig.language))
+            UIMessageBus.EmitGlobalSignal(QvMBMessage::RETRANSLATE);
         if (CurrentConfig.uiConfig.theme != GlobalConfig.uiConfig.theme)
         {
             StyleManager->ApplyStyle(CurrentConfig.uiConfig.theme);
         }
-        GlobalConfig.loadJson(CurrentConfig.toJson());
-        SaveGlobalSettings();
+        const bool latencyChanged = CurrentConfig.networkConfig.latencyTestingMethod != GlobalConfig.networkConfig.latencyTestingMethod ||
+                                    CurrentConfig.networkConfig.latencyRealPingTestURL != GlobalConfig.networkConfig.latencyRealPingTestURL ||
+                                    CurrentConfig.networkConfig.latencyConcurrency != GlobalConfig.networkConfig.latencyConcurrency;
+        GlobalConfig.loadJson(settings);
+        if (latencyChanged)
+            ConnectionManager->RefreshLatencyDisplay();
         UIMessageBus.EmitGlobalSignal(QvMBMessage::UPDATE_COLORSCHEME);
         if (NeedRestart && !KernelInstance->CurrentConnection().isEmpty())
         {
@@ -720,11 +779,12 @@ void PreferencesWindow::on_glyphTrayCB_stateChanged(int arg1)
     CurrentConfig.uiConfig.useGlyphTrayIcon = arg1 == Qt::Checked;
 }
 
-void PreferencesWindow::on_setSysProxyCB_stateChanged(int arg1)
+void PreferencesWindow::on_systemProxyMode_currentIndexChanged(int index)
 {
-    LOADINGCHECK
     NEEDRESTART
-    CurrentConfig.inboundConfig.systemProxySettings.setSystemProxy = arg1 == Qt::Checked;
+    auto &settings = CurrentConfig.inboundConfig.systemProxySettings;
+    settings.setSystemProxy = index == 1 || index == 2;
+    settings.replaceExistingProxy = index == 2;
 }
 
 void PreferencesWindow::on_autoStartSubsCombo_currentIndexChanged(int arg1)
@@ -953,7 +1013,7 @@ void PreferencesWindow::on_qvProxyPortCB_valueChanged(int arg1)
     CurrentConfig.networkConfig.port = arg1;
 }
 
-void PreferencesWindow::on_setTestlatencyCB_stateChanged(int arg1)
+void PreferencesWindow::on_setTestLatencyCB_stateChanged(int arg1)
 {
     LOADINGCHECK
     if (arg1 == Qt::Checked)
@@ -963,7 +1023,7 @@ void PreferencesWindow::on_setTestlatencyCB_stateChanged(int arg1)
     CurrentConfig.advancedConfig.testLatencyPeriodically = arg1 == Qt::Checked;
 }
 
-void PreferencesWindow::on_setTestlatencyOnConnectedCB_stateChanged(int arg1)
+void PreferencesWindow::on_setTestLatencyOnConnectedCB_stateChanged(int arg1)
 {
     LOADINGCHECK
     if (arg1 == Qt::Checked)
@@ -1267,22 +1327,6 @@ void PreferencesWindow::on_fixedAutoConnectRB_clicked()
     CurrentConfig.autoStartBehavior = AUTO_CONNECTION_FIXED;
     SET_AUTOSTART_UI_ENABLED(true);
     SET_AUTOSTART_START_MINIMIZED_ENABLED(true);
-}
-
-void PreferencesWindow::on_latencyTCPingRB_clicked()
-{
-    LOADINGCHECK
-    CurrentConfig.networkConfig.latencyTestingMethod = TCPING;
-    latencyICMPingRB->setChecked(false);
-    latencyTCPingRB->setChecked(true);
-}
-
-void PreferencesWindow::on_latencyICMPingRB_clicked()
-{
-    LOADINGCHECK
-    CurrentConfig.networkConfig.latencyTestingMethod = ICMPING;
-    latencyICMPingRB->setChecked(true);
-    latencyTCPingRB->setChecked(false);
 }
 
 void PreferencesWindow::on_qvNetworkUATxt_editTextChanged(const QString &arg1)

@@ -32,6 +32,16 @@
   </screenshots>
 
   <releases>
+    <release version="3.0.6" date="2026-12-31">
+      <description>
+        <ul>
+          <li>Filter and sort connections by recent latency and connection quality</li>
+          <li>Keep unmatched connections when a subscription update only partially succeeds</li>
+          <li>Recover interrupted profile changes and keep incremental backups</li>
+          <li>Restore system proxy settings only when they are still managed by qxray</li>
+        </ul>
+      </description>
+    </release>
     <release version="3.0.1" date="2026-12-27">
       <description>
         <p>

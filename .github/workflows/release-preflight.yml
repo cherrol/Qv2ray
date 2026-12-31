@@ -1,0 +1,68 @@
+name: Release preflight
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  minimum-qt:
+    name: Version, SBOM and Qt 6.8 tests
+    runs-on: ubuntu-24.04
+    container: debian:trixie
+    env:
+      DEBIAN_FRONTEND: noninteractive
+      QT_QPA_PLATFORM: offscreen
+    steps:
+      - name: Install checkout and Debian build tools
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends \
+            build-essential ca-certificates devscripts equivs fakeroot git python3
+      - uses: actions/checkout@v7
+        with:
+          submodules: recursive
+          persist-credentials: false
+      - name: Verify release metadata before compiling
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="$(cat makespec/VERSION)"
+          suffix="$(cat makespec/VERSIONSUFFIX)"
+          deb_version="$(dpkg-parsechangelog -S Version)"
+          expected="$version"
+          if [ -n "$suffix" ]; then expected="${version}~${suffix#-}"; fi
+          if [ "${deb_version%-*}" != "$expected" ]; then
+            echo "::error::Debian version $deb_version does not match $expected"
+            exit 1
+          fi
+          python3 tools/security/dependency_audit.py check-sbom
+      - name: Check offline profile recovery
+        run: python3 -B tools/test_profile_recovery.py -v
+      - name: Install and check minimum Qt series
+        run: |
+          mkdir -p .tmp/preflight
+          (cd .tmp/preflight && mk-build-deps --install --remove \
+            --tool "apt-get --no-install-recommends -y" ../../debian/control)
+          dpkg-checkbuilddeps
+          pkg-config --modversion Qt6Core | grep -E '^6\.8\.'
+      - name: Compile and run the test suite
+        run: |
+          cmake -S . -B .tmp/preflight/build -G Ninja -DCMAKE_BUILD_TYPE=Release \
+            -Dqxray_QT6=ON -Dqxray_EMBED_TRANSLATIONS=ON -DBUILD_TESTING=ON
+          cmake --build .tmp/preflight/build --parallel 2
+          ctest --test-dir .tmp/preflight/build --output-on-failure --no-tests=error
+
+  windows-upgrade:
+    name: Isolated Windows upgrade checks
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Test configuration preservation without installing
+        shell: powershell
+        run: ./packaging/windows/nsis/test-preserve-config.ps1
+      - name: Test offline profile recovery on Windows
+        run: python -B tools/test_profile_recovery.py -v

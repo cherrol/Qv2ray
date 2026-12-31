@@ -33,6 +33,21 @@ SCENARIO("Main window connection view state survives JSON persistence", "[Connec
         }
     }
 
+    GIVEN("the quality sort in either direction")
+    {
+        for (bool ascending : { false, true })
+        {
+            ConnectionViewState state;
+            state.sortField = ConnectionSortField::Quality;
+            state.filterMode = ConnectionFilterMode::Available;
+            state.sortAscending = ascending;
+            const auto restored = ConnectionViewStateFromJson(ConnectionViewStateToJson(state));
+            REQUIRE(restored.sortField == ConnectionSortField::Quality);
+            REQUIRE(restored.filterMode == ConnectionFilterMode::Available);
+            REQUIRE(restored.sortAscending == ascending);
+        }
+    }
+
     GIVEN("an absent or corrupted state entry")
     {
         THEN("an empty object uses safe defaults")
@@ -94,4 +109,8 @@ SCENARIO("Connection state filters select the right connections", "[ConnectionVi
     REQUIRE_FALSE(MatchesConnectionFilter(ConnectionFilterMode::Connected, false));
     REQUIRE_FALSE(MatchesConnectionFilter(ConnectionFilterMode::Disconnected, true));
     REQUIRE(MatchesConnectionFilter(ConnectionFilterMode::Disconnected, false));
+    REQUIRE(MatchesConnectionFilter(ConnectionFilterMode::Available, false, true));
+    REQUIRE(MatchesConnectionFilter(ConnectionFilterMode::Available, true, true));
+    REQUIRE_FALSE(MatchesConnectionFilter(ConnectionFilterMode::Available, true, false));
+    REQUIRE_FALSE(MatchesConnectionFilter(ConnectionFilterMode::Available, false, false));
 }

@@ -4,13 +4,40 @@
 #include "core/kernel/KernelCore.hpp"
 #include "utils/QvHelpers.hpp"
 
+#include <QDirIterator>
+#include <QHash>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QJsonParseError>
+#include <QJsonValue>
+#include <QStringList>
+
+#include <algorithm>
+
 #define QV_MODULE_NAME "SettingsBackend"
 constexpr auto qxray_CONFIG_PATH_ENV_NAME = "qxray_CONFIG_PATH";
+constexpr auto LEGACY_CONFIG_PATH_ENV_NAME = "QV2RAY_CONFIG_PATH";
 
 namespace qxray::core::config
 {
     namespace
     {
+        const QString CONFIG_FILE_NAME = QStringLiteral("qxray.conf");
+        const QString LEGACY_CONFIG_FILE_NAME = QStringLiteral("Qv2ray.conf");
+        const QString CONFIG_FILE_EXTENSION = QStringLiteral(".qxray.json");
+        const QString LEGACY_CONFIG_FILE_EXTENSION = QStringLiteral(".qv2ray.json");
+        const QString AUTO_UPDATE_DISABLED_MARKER = QStringLiteral("qxray_FEATURE_DISABLE_AUTO_UPDATE");
+        const QString LEGACY_AUTO_UPDATE_DISABLED_MARKER = QStringLiteral("QV2RAY_FEATURE_DISABLE_AUTO_UPDATE");
+
+        QString ConfigPathSuffix()
+        {
+            QString suffix = QStringLiteral(qxray_CONFIG_DIR_SUFFIX);
+            while (suffix.endsWith('/') || suffix.endsWith('\\'))
+                suffix.chop(1);
+            return suffix;
+        }
+
         QString PerUserConfigPath()
         {
 #ifdef Q_OS_WIN
@@ -22,6 +49,269 @@ namespace qxray::core::config
                 return QDir::cleanPath(QDir(localAppData).filePath(QStringLiteral("qxray") + qxray_CONFIG_DIR_SUFFIX));
 #endif
             return QStandardPaths::writableLocation(QStandardPaths::AppConfigLocation);
+        }
+
+        QString LegacyPerUserConfigPath()
+        {
+#ifdef Q_OS_WIN
+            const auto localAppData = qEnvironmentVariable("LOCALAPPDATA");
+            if (!localAppData.isEmpty())
+                return QDir::cleanPath(QDir(localAppData).filePath(QStringLiteral("Qv2ray") + ConfigPathSuffix()));
+#endif
+            const auto currentStandard = QDir::cleanPath(QStandardPaths::writableLocation(QStandardPaths::AppConfigLocation));
+            const auto parent = QFileInfo(currentStandard).absolutePath();
+            return QDir::cleanPath(QDir(parent).filePath(QStringLiteral("qv2ray") + ConfigPathSuffix()));
+        }
+
+        QString LegacyRoamingConfigPath()
+        {
+#ifdef Q_OS_WIN
+            const auto appData = qEnvironmentVariable("APPDATA");
+            if (!appData.isEmpty())
+                return QDir::cleanPath(QDir(appData).filePath(QStringLiteral("Qv2ray") + ConfigPathSuffix()));
+#endif
+            const auto currentStandard = QDir::cleanPath(QStandardPaths::writableLocation(QStandardPaths::AppDataLocation));
+            const auto parent = QFileInfo(currentStandard).absolutePath();
+            return QDir::cleanPath(QDir(parent).filePath(QStringLiteral("qv2ray") + ConfigPathSuffix()));
+        }
+
+        QStringList ListFilesRecursive(const QString &root)
+        {
+            QStringList files;
+            QDirIterator iterator(root, QDir::Files | QDir::Hidden | QDir::System | QDir::NoDotAndDotDot, QDirIterator::Subdirectories);
+            while (iterator.hasNext())
+                files << QDir(root).relativeFilePath(iterator.next());
+            files.sort();
+            return files;
+        }
+
+        const QHash<QString, QString> &LegacyJsonKeyReplacements()
+        {
+            static const QHash<QString, QString> replacements{
+                { QStringLiteral("QV2RAY_DNS_IS_COMPLEX_DNS"), QStringLiteral("qxray_DNS_IS_COMPLEX_DNS") },
+                { QStringLiteral("QV2RAY_RULE_ENABLED"), QStringLiteral("qxray_RULE_ENABLED") },
+                { QStringLiteral("QV2RAY_RULE_TAG"), QStringLiteral("qxray_RULE_TAG") },
+                { QStringLiteral("QV2RAY_RULE_USE_BALANCER"), QStringLiteral("qxray_RULE_USE_BALANCER") },
+                { QStringLiteral("QV2RAY_OUTBOUND_METADATA"), QStringLiteral("qxray_OUTBOUND_METADATA") },
+                { QStringLiteral("_QV2RAY_USE_GLOBAL_FORWARD_PROXY_"), QStringLiteral("_qxray_USE_GLOBAL_FORWARD_PROXY_") },
+            };
+            return replacements;
+        }
+
+        bool JsonContainsLegacyKey(const QJsonValue &value)
+        {
+            if (value.isObject())
+            {
+                const auto object = value.toObject();
+                for (auto it = object.begin(); it != object.end(); ++it)
+                {
+                    if (LegacyJsonKeyReplacements().contains(it.key()) || JsonContainsLegacyKey(it.value()))
+                        return true;
+                }
+            }
+            else if (value.isArray())
+            {
+                for (const auto &item : value.toArray())
+                {
+                    if (JsonContainsLegacyKey(item))
+                        return true;
+                }
+            }
+            return false;
+        }
+
+        QJsonValue NormalizeLegacyJsonValue(const QJsonValue &value)
+        {
+            if (value.isObject())
+            {
+                const auto object = value.toObject();
+                QJsonObject normalized;
+                for (auto it = object.begin(); it != object.end(); ++it)
+                {
+                    const auto replacement = LegacyJsonKeyReplacements().find(it.key());
+                    const auto key = replacement == LegacyJsonKeyReplacements().end() ? it.key() : replacement.value();
+                    // If both spellings are present, the already migrated value wins.
+                    if (key != it.key() && object.contains(key))
+                        continue;
+                    normalized.insert(key, NormalizeLegacyJsonValue(it.value()));
+                }
+                return normalized;
+            }
+            if (value.isArray())
+            {
+                QJsonArray normalized;
+                for (const auto &item : value.toArray())
+                    normalized.append(NormalizeLegacyJsonValue(item));
+                return normalized;
+            }
+            return value;
+        }
+
+        bool ParseJsonFile(const QString &filePath, QJsonDocument &document)
+        {
+            QFile file(filePath);
+            if (!file.open(QIODevice::ReadOnly))
+            {
+                LOG("File: " + filePath + " cannot be opened!");
+                return false;
+            }
+            QJsonParseError error;
+            document = QJsonDocument::fromJson(file.readAll(), &error);
+            if (error.error != QJsonParseError::NoError)
+            {
+                LOG("Json parse returns:", error.errorString());
+                return false;
+            }
+            return true;
+        }
+
+        bool JsonFileContainsLegacyKey(const QString &filePath)
+        {
+            QFile file(filePath);
+            if (!file.open(QIODevice::ReadOnly))
+                return false;
+            QJsonParseError error;
+            const auto document = QJsonDocument::fromJson(file.readAll(), &error);
+            if (error.error != QJsonParseError::NoError)
+                return false;
+            if (document.isObject())
+                return JsonContainsLegacyKey(document.object());
+            if (document.isArray())
+                return JsonContainsLegacyKey(document.array());
+            return false;
+        }
+
+        bool NormalizeJsonFile(const QString &filePath)
+        {
+            QFile file(filePath);
+            if (!file.open(QIODevice::ReadOnly))
+            {
+                LOG("Failed to open JSON file while migrating:", filePath);
+                return false;
+            }
+            const auto contents = file.readAll();
+            file.close();
+
+            QJsonParseError error;
+            const auto document = QJsonDocument::fromJson(contents, &error);
+            // Files such as logs or user-provided text may share a JSON-like
+            // suffix. They are copied without modification.
+            if (error.error != QJsonParseError::NoError)
+                return true;
+
+            const bool hasLegacyKeys = document.isObject() ? JsonContainsLegacyKey(document.object())
+                                                           : document.isArray() ? JsonContainsLegacyKey(document.array()) : false;
+            if (!hasLegacyKeys)
+                return true;
+
+            QJsonDocument normalized;
+            if (document.isObject())
+                normalized.setObject(NormalizeLegacyJsonValue(document.object()).toObject());
+            else if (document.isArray())
+                normalized.setArray(NormalizeLegacyJsonValue(document.array()).toArray());
+            else
+                return true;
+
+            return StringToFileSensitive(QString::fromUtf8(normalized.toJson(QJsonDocument::JsonFormat::Indented)), filePath);
+        }
+
+        bool NormalizeConfigurationDirectory(const QString &directory)
+        {
+            const auto currentConfig = QDir(directory).filePath(CONFIG_FILE_NAME);
+            const auto legacyConfig = QDir(directory).filePath(LEGACY_CONFIG_FILE_NAME);
+            if (!QFile::exists(currentConfig) && QFile::exists(legacyConfig))
+            {
+                if (!QFile::rename(legacyConfig, currentConfig))
+                {
+                    LOG("Failed to rename legacy configuration file:", legacyConfig);
+                    return false;
+                }
+            }
+
+            const auto currentMarker = QDir(directory).filePath(AUTO_UPDATE_DISABLED_MARKER);
+            const auto legacyMarker = QDir(directory).filePath(LEGACY_AUTO_UPDATE_DISABLED_MARKER);
+            if (!QFile::exists(currentMarker) && QFile::exists(legacyMarker))
+            {
+                if (!QFile::rename(legacyMarker, currentMarker))
+                {
+                    LOG("Failed to rename legacy auto-update marker:", legacyMarker);
+                    return false;
+                }
+            }
+
+            const auto files = ListFilesRecursive(directory);
+            for (const auto &relativePath : files)
+            {
+                auto filePath = QDir(directory).filePath(relativePath);
+                QFileInfo info(filePath);
+                if (info.fileName().endsWith(LEGACY_CONFIG_FILE_EXTENSION, Qt::CaseInsensitive))
+                {
+                    const auto fileName = info.fileName();
+                    const auto baseName = fileName.left(fileName.size() - LEGACY_CONFIG_FILE_EXTENSION.size());
+                    const auto target = QDir(info.absolutePath()).filePath(baseName + CONFIG_FILE_EXTENSION);
+                    if (target != info.absoluteFilePath())
+                    {
+                        if (!QFile::exists(target))
+                        {
+                            if (!QFile::rename(info.absoluteFilePath(), target))
+                            {
+                                LOG("Failed to rename legacy connection file:", info.fileName());
+                                return false;
+                            }
+                            filePath = target;
+                        }
+                        else
+                        {
+                            // Keep the existing new-style file, but still normalize
+                            // any legacy keys it may contain.
+                            if (!NormalizeJsonFile(target))
+                                return false;
+                            continue;
+                        }
+                    }
+                }
+
+                if (filePath.endsWith(QStringLiteral(".json"), Qt::CaseInsensitive) ||
+                    filePath.endsWith(QStringLiteral(".conf"), Qt::CaseInsensitive))
+                {
+                    if (!NormalizeJsonFile(filePath))
+                        return false;
+                }
+            }
+            return true;
+        }
+
+        bool MergeDirectoryTree(const QString &source, const QString &destination)
+        {
+            if (!QDir().mkpath(destination))
+                return false;
+            auto files = ListFilesRecursive(source);
+            // Commit the main config last so a partially completed merge is not
+            // mistaken for a usable new configuration.
+            const auto configIndex = files.indexOf(CONFIG_FILE_NAME);
+            if (configIndex > 0)
+            {
+                files.removeAt(configIndex);
+                files.append(CONFIG_FILE_NAME);
+            }
+            for (const auto &relativePath : files)
+            {
+                const auto sourceFile = QDir(source).filePath(relativePath);
+                const auto targetFile = QDir(destination).filePath(relativePath);
+                if (!QDir().mkpath(QFileInfo(targetFile).absolutePath()))
+                    return false;
+                if (QFile::exists(targetFile) && !QFile::remove(targetFile))
+                {
+                    LOG("Failed to replace configuration file:", targetFile);
+                    return false;
+                }
+                if (!QFile::copy(sourceFile, targetFile))
+                {
+                    LOG("Failed to merge configuration file:", relativePath);
+                    return false;
+                }
+            }
+            return true;
         }
 
         bool CopyConfigurationTree(const QString &source, const QString &destination)
@@ -48,32 +338,127 @@ namespace qxray::core::config
             return true;
         }
 
+        bool IsValidConfigurationFile(const QString &filePath)
+        {
+            QFile file(filePath);
+            if (!file.exists())
+                return false;
+            if (!file.open(QIODevice::ReadOnly))
+            {
+                LOG("File: " + file.fileName() + " cannot be opened!");
+                return false;
+            }
+            QJsonParseError error;
+            const auto document = QJsonDocument::fromJson(file.readAll(), &error);
+            if (error.error != QJsonParseError::NoError)
+            {
+                LOG("Json parse returns:", error.errorString());
+                return false;
+            }
+            LOG("Found a config file," QVLOG_A(document.object()["config_version"].toString()) QVLOG_A(filePath));
+            return true;
+        }
+
+        QString ExistingConfigurationFileName(const QString &directory)
+        {
+            const auto currentConfig = QDir(directory).filePath(CONFIG_FILE_NAME);
+            if (QFile::exists(currentConfig))
+                return CONFIG_FILE_NAME;
+            const auto legacyConfig = QDir(directory).filePath(LEGACY_CONFIG_FILE_NAME);
+            if (QFile::exists(legacyConfig))
+                return LEGACY_CONFIG_FILE_NAME;
+            return {};
+        }
+
+        bool NeedsConfigurationNormalization(const QString &directory)
+        {
+            const auto currentConfig = QDir(directory).filePath(CONFIG_FILE_NAME);
+            const auto legacyConfig = QDir(directory).filePath(LEGACY_CONFIG_FILE_NAME);
+            if (!QFile::exists(currentConfig) && QFile::exists(legacyConfig))
+                return true;
+            if (!QFile::exists(QDir(directory).filePath(AUTO_UPDATE_DISABLED_MARKER)) &&
+                QFile::exists(QDir(directory).filePath(LEGACY_AUTO_UPDATE_DISABLED_MARKER)))
+                return true;
+            if (QFile::exists(currentConfig) && JsonFileContainsLegacyKey(currentConfig))
+                return true;
+
+            QDirIterator iterator(directory, QDir::Files | QDir::Hidden | QDir::System | QDir::NoDotAndDotDot, QDirIterator::Subdirectories);
+            while (iterator.hasNext())
+            {
+                const auto filePath = iterator.next();
+                const QFileInfo info(filePath);
+                if (!info.fileName().endsWith(LEGACY_CONFIG_FILE_EXTENSION, Qt::CaseInsensitive))
+                    continue;
+                const auto baseName = info.fileName().left(info.fileName().size() - LEGACY_CONFIG_FILE_EXTENSION.size());
+                const auto target = QDir(info.absolutePath()).filePath(baseName + CONFIG_FILE_EXTENSION);
+                if (!QFile::exists(target))
+                    return true;
+            }
+            return false;
+        }
+
+        bool EnsureConfigurationNormalized(const QString &directory)
+        {
+            if (!NeedsConfigurationNormalization(directory))
+                return IsValidConfigurationFile(QDir(directory).filePath(CONFIG_FILE_NAME));
+
+            const auto cleanDirectory = QDir::cleanPath(directory);
+            const auto staging = cleanDirectory + QStringLiteral(".qxray-conversion");
+            QDir(staging).removeRecursively();
+            if (!CopyConfigurationTree(cleanDirectory, staging) || !NormalizeConfigurationDirectory(staging) ||
+                !IsValidConfigurationFile(QDir(staging).filePath(CONFIG_FILE_NAME)))
+            {
+                QDir(staging).removeRecursively();
+                return false;
+            }
+            const bool merged = MergeDirectoryTree(staging, cleanDirectory);
+            QDir(staging).removeRecursively();
+            return merged && IsValidConfigurationFile(QDir(cleanDirectory).filePath(CONFIG_FILE_NAME));
+        }
+
         bool MigrateLegacyConfiguration(const QString &source, const QString &destination)
         {
-            const auto staging = destination + QStringLiteral(".qxray-migration");
+            const auto cleanDestination = QDir::cleanPath(destination);
+            const auto staging = cleanDestination + QStringLiteral(".qxray-migration");
             QDir(staging).removeRecursively();
 
-            const auto parent = QFileInfo(destination).absolutePath();
-            if (!QDir().mkpath(parent) || !CopyConfigurationTree(source, staging))
+            const auto parent = QFileInfo(cleanDestination).absolutePath();
+            if (!QDir().mkpath(parent) || !CopyConfigurationTree(source, staging) || !NormalizeConfigurationDirectory(staging) ||
+                !IsValidConfigurationFile(QDir(staging).filePath(CONFIG_FILE_NAME)))
             {
                 QDir(staging).removeRecursively();
                 return false;
             }
 
-            // A directory without qxray.conf is not an existing configuration.
-            // Remove an empty leftover so the completed copy can be renamed
-            // into place in one step.
-            QDir destinationDir(destination);
+            // A directory without a config file is not an existing
+            // configuration. Remove an empty leftover so the completed copy
+            // can be renamed into place in one step; otherwise merge into the
+            // directory while keeping unrelated files.
+            QDir destinationDir(cleanDestination);
+            bool installed = false;
             if (destinationDir.exists() && destinationDir.entryList(QDir::AllEntries | QDir::NoDotAndDotDot | QDir::Hidden | QDir::System).isEmpty())
                 destinationDir.removeRecursively();
 
-            if (!QDir().rename(staging, destination))
+            if (!QDir(cleanDestination).exists())
             {
-                LOG("Failed to move migrated configuration into:", destination);
-                QDir(staging).removeRecursively();
-                return false;
+                installed = QDir().rename(staging, cleanDestination);
+                if (!installed)
+                    LOG("Failed to move migrated configuration into:", cleanDestination);
             }
-            return QFile::exists(QDir(destination).filePath(QStringLiteral("qxray.conf")));
+            else
+            {
+                if (QFile::exists(QDir(cleanDestination).filePath(CONFIG_FILE_NAME)) ||
+                    QFile::exists(QDir(cleanDestination).filePath(LEGACY_CONFIG_FILE_NAME)))
+                {
+                    installed = false;
+                }
+                else
+                {
+                    installed = MergeDirectoryTree(staging, cleanDestination);
+                }
+            }
+            QDir(staging).removeRecursively();
+            return installed && IsValidConfigurationFile(QDir(cleanDestination).filePath(CONFIG_FILE_NAME));
         }
     } // namespace
 
@@ -109,10 +494,19 @@ namespace qxray::core::config
     }
 #endif
 
-    void SaveGlobalSettings()
+    bool SaveGlobalSettings()
     {
-        const auto str = JsonToString(GlobalConfig.toJson());
-        StringToFileSensitive(str, qxray_CONFIG_FILE);
+        return SaveGlobalSettings(GlobalConfig.toJson());
+    }
+
+    bool SaveGlobalSettings(const QJsonObject &settings)
+    {
+        if (StringToFileSensitive(JsonToString(settings), qxray_CONFIG_FILE))
+            return true;
+        QvMessageBoxWarn(nullptr, QObject::tr("Save failed"),
+                         QObject::tr("Could not save settings to %1. Check permissions and available space.")
+                             .arg(QDir::toNativeSeparators(qxray_CONFIG_FILE)));
+        return false;
     }
 
     void SetConfigDirPath(const QString &path)
@@ -166,47 +560,34 @@ namespace qxray::core::config
             return true;
         }
 
-        // Check if an existing config is found.
-        QFile configFile(path + "qxray.conf");
-
-        // No such config file.
-        if (!configFile.exists())
+        // Check if an existing config is found. After the Qv2ray -> qxray
+        // rename the same directory may still contain the legacy file name.
+        const auto existingConfigName = ExistingConfigurationFileName(path);
+        if (existingConfigName.isEmpty())
             return false;
-
-        if (!configFile.open(QIODevice::ReadWrite))
-        {
-            LOG("File: " + configFile.fileName() + " cannot be opened!");
-            return false;
-        }
-
-        const auto err = VerifyJsonString(StringFromFile(configFile));
-        if (!err.isEmpty())
-        {
-            LOG("Json parse returns:", err);
-            return false;
-        }
-
-        // If the file format is valid.
-        const auto conf = JsonFromString(StringFromFile(configFile));
-        LOG("Found a config file," QVLOG_A(conf["config_version"].toString()) QVLOG_A(path));
-        configFile.close();
-        return true;
+        return IsValidConfigurationFile(QDir(path).filePath(existingConfigName));
     }
 
     bool LocateConfiguration()
     {
         LOG("Application exec path: " + qApp->applicationDirPath());
         // Non-standard paths needs special handing for "_debug"
-        const auto currentPathConfig = qApp->applicationDirPath() + "/config" qxray_CONFIG_DIR_SUFFIX;
-        const auto homeqxray = QDir::homePath() + "/.qxray" qxray_CONFIG_DIR_SUFFIX;
+        const auto currentPathConfig = QDir::cleanPath(qApp->applicationDirPath() + "/config" qxray_CONFIG_DIR_SUFFIX);
+        const auto homeqxray = QDir::cleanPath(QDir::homePath() + "/.qxray" qxray_CONFIG_DIR_SUFFIX);
+        const auto homeLegacyConfig = QDir::cleanPath(QDir::homePath() + "/.qv2ray" qxray_CONFIG_DIR_SUFFIX);
         // Installed builds keep their configuration with the current user's
         // local application data, outside the installation directory.
-        const auto configqxray = PerUserConfigPath();
+        const auto configqxray = QDir::cleanPath(PerUserConfigPath());
         //
         //
         // Some built-in search paths for qxray to find configs. (load the first one if possible).
-        const auto useManualConfigPath = qEnvironmentVariableIsSet(qxray_CONFIG_PATH_ENV_NAME);
-        const auto manualConfigPath = qEnvironmentVariable(qxray_CONFIG_PATH_ENV_NAME);
+        QString manualConfig;
+        if (qEnvironmentVariableIsSet(qxray_CONFIG_PATH_ENV_NAME))
+            manualConfig = qEnvironmentVariable(qxray_CONFIG_PATH_ENV_NAME);
+        else if (qEnvironmentVariableIsSet(LEGACY_CONFIG_PATH_ENV_NAME))
+            manualConfig = qEnvironmentVariable(LEGACY_CONFIG_PATH_ENV_NAME);
+        const auto useManualConfigPath = !manualConfig.isEmpty();
+        const auto manualConfigPath = QDir::cleanPath(manualConfig);
         //
         QStringList configFilePaths;
         if (useManualConfigPath)
@@ -235,8 +616,15 @@ namespace qxray::core::config
             if (isValidConfigPath)
             {
                 DEBUG("Path:", path, " is valid.");
-                configPath = path;
-                hasExistingConfig = true;
+                if (EnsureConfigurationNormalized(path))
+                {
+                    configPath = path;
+                    hasExistingConfig = true;
+                }
+                else
+                {
+                    LOG("Failed to normalize configuration at:", path);
+                }
             }
             else
             {
@@ -244,7 +632,7 @@ namespace qxray::core::config
             }
         }
 
-        if (!useManualConfigPath && !hasExistingConfig && !QFile::exists(QDir(configqxray).filePath(QStringLiteral("qxray.conf"))))
+        if (!useManualConfigPath && !hasExistingConfig && !CheckSettingsPathAvailability(configqxray, true))
         {
             // Older Windows builds stored the configuration next to the
             // executable (or in one of the legacy standard locations). Move the
@@ -252,17 +640,26 @@ namespace qxray::core::config
             // the installer can safely clean up the old installation tree.
             QStringList legacyPaths;
             legacyPaths << currentPathConfig;
-            const auto standardConfig = QStandardPaths::writableLocation(QStandardPaths::AppConfigLocation);
+            const auto legacyPerUserConfig = LegacyPerUserConfigPath();
+            if (QDir::cleanPath(legacyPerUserConfig) != configqxray)
+                legacyPaths << legacyPerUserConfig;
+            const auto legacyRoamingConfig = LegacyRoamingConfigPath();
+            if (QDir::cleanPath(legacyRoamingConfig) != configqxray)
+                legacyPaths << legacyRoamingConfig;
+            const auto standardConfig = QDir::cleanPath(QStandardPaths::writableLocation(QStandardPaths::AppConfigLocation));
             if (standardConfig != configqxray)
                 legacyPaths << standardConfig;
-            const auto roamingConfig = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
+            const auto roamingConfig = QDir::cleanPath(QStandardPaths::writableLocation(QStandardPaths::AppDataLocation));
             if (roamingConfig != configqxray)
                 legacyPaths << roamingConfig;
             legacyPaths << homeqxray;
+            legacyPaths << homeLegacyConfig;
             legacyPaths.removeDuplicates();
 
             for (const auto &legacyPath : legacyPaths)
             {
+                if (QDir::cleanPath(legacyPath) == configqxray)
+                    continue;
                 if (!CheckSettingsPathAvailability(legacyPath, true))
                     continue;
 
@@ -273,11 +670,16 @@ namespace qxray::core::config
                     configPath = configqxray;
                     hasExistingConfig = true;
                 }
-                else
+                else if (EnsureConfigurationNormalized(legacyPath) && CheckSettingsPathAvailability(legacyPath, true))
                 {
                     LOG("Could not migrate the legacy configuration, continuing to use:", legacyPath);
                     configPath = legacyPath;
                     hasExistingConfig = true;
+                }
+                else
+                {
+                    LOG("Failed to read legacy configuration at:", legacyPath);
+                    continue;
                 }
                 break;
             }
@@ -301,11 +703,9 @@ namespace qxray::core::config
             }
             else
             {
-#if defined(Q_OS_WIN) && !defined(qxray_NO_ASIDECONFIG)
-                configPath = currentPathConfig;
-#else
+                // Store user configuration in the per-user directory on every
+                // platform so upgrades and reinstallations keep their settings.
                 configPath = configqxray;
-#endif
             }
 
             bool hasPossibleNewLocation = QDir().mkpath(configPath) && CheckSettingsPathAvailability(configPath, false);
@@ -330,7 +730,7 @@ namespace qxray::core::config
             SetConfigDirPath(configPath);
             EnsurePrivateDirectory(qxray_CONFIG_DIR);
 
-            if (QFile::exists(qxray_CONFIG_FILE))
+            if (!ExistingConfigurationFileName(configPath).isEmpty())
             {
                 // As we already tried to load config from every possible dir.
                 //
@@ -362,14 +762,20 @@ namespace qxray::core::config
             GlobalConfig.defaultRouteConfig.dnsConfig.servers.append({ "8.8.4.4" });
 
             // Save initial config.
-            SaveGlobalSettings();
+            if (!SaveGlobalSettings())
+                return false;
             LOG("Created initial config file.");
         }
 
         if (!QDir(qxray_GENERATED_DIR).exists())
         {
             // The dir used to generate final config file, for core interaction.
-            QDir().mkdir(qxray_GENERATED_DIR);
+            if (!QDir().mkpath(qxray_GENERATED_DIR))
+            {
+                QvMessageBoxWarn(nullptr, QObject::tr("Failed to initialise qxray"),
+                                 QObject::tr("Could not create the core configuration directory: %1").arg(qxray_GENERATED_DIR));
+                return false;
+            }
             EnsurePrivateDirectory(qxray_GENERATED_DIR);
             LOG("Created config generation dir at: " + qxray_GENERATED_DIR);
         }
@@ -379,6 +785,12 @@ namespace qxray::core::config
         {
             // Load the config for upgrade, but do not parse it to the struct.
             auto conf = JsonFromString(StringFromFile(qxray_CONFIG_FILE));
+            if (conf.isEmpty())
+            {
+                QvMessageBoxWarn(nullptr, QObject::tr("Failed to initialise qxray"),
+                                 QObject::tr("The configuration is empty or unreadable. Check %1 before restarting.").arg(qxray_CONFIG_FILE));
+                return false;
+            }
             const auto configVersion = conf["config_version"].toInt();
 
             if (configVersion > qxray_CONFIG_VERSION)

@@ -77,9 +77,12 @@ namespace qxray::base::config
 
     struct QvConfig_SystemProxy
     {
-        bool setSystemProxy = true;
-        JSONSTRUCT_COMPARE(QvConfig_SystemProxy, setSystemProxy)
-        JSONSTRUCT_REGISTER(QvConfig_SystemProxy, F(setSystemProxy))
+        // Keep the legacy switch for existing profiles. Replacing an active
+        // system proxy always requires an independent, explicit opt-in.
+        bool setSystemProxy = false;
+        bool replaceExistingProxy = false;
+        JSONSTRUCT_COMPARE(QvConfig_SystemProxy, setSystemProxy, replaceExistingProxy)
+        JSONSTRUCT_REGISTER(QvConfig_SystemProxy, F(setSystemProxy, replaceExistingProxy))
     };
 
     struct qxrayConfig_ProtocolInboundBase

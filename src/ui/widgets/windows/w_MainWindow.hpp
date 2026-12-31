@@ -75,10 +75,6 @@ class MainWindow
             return !address.isEmpty() && ((httpPort > 0 && httpPort < 65536) || (socksPort > 0 && socksPort < 65536));
         }
 
-        QString key() const
-        {
-            return address + "|" + QString::number(httpPort) + "|" + QString::number(socksPort);
-        }
     };
 
     void Action_Exit();
@@ -136,8 +132,6 @@ class MainWindow
     void UpdateTrayPresentation();
     void RefreshSystemProxyStateFromSystem();
     SystemProxyEndpoint ResolveSystemProxyEndpoint() const;
-    void ApplySystemProxyEndpoint(const SystemProxyEndpoint &endpoint, bool interactive, bool announce);
-    void SyncSystemProxyState(bool initial);
     void ToggleBypassCN();
     void ToggleSystemProxy();
     QString FormatRecentConnectionLatency(const ConnectionId &id) const;
@@ -195,11 +189,14 @@ class MainWindow
     DECL_ACTION(sortMenu, sortAction_SortByName_Dsc);
     DECL_ACTION(sortMenu, sortAction_SortByPing_Asc);
     DECL_ACTION(sortMenu, sortAction_SortByPing_Dsc);
+    DECL_ACTION(sortMenu, sortAction_SortByQuality_Dsc);
+    DECL_ACTION(sortMenu, sortAction_SortByQuality_Asc);
     DECL_ACTION(sortMenu, sortAction_SortByData_Asc);
     DECL_ACTION(sortMenu, sortAction_SortByData_Dsc);
     DECL_ACTION(filterMenu, filterAction_ShowAll);
     DECL_ACTION(filterMenu, filterAction_ShowConnected);
     DECL_ACTION(filterMenu, filterAction_ShowDisconnected);
+    DECL_ACTION(filterMenu, filterAction_ShowAvailable);
     DECL_ACTION(graphWidgetMenu, action_RCM_CopyGraph);
     DECL_ACTION(logRCM_Menu, action_RCM_SwitchCoreLog);
     DECL_ACTION(logRCM_Menu, action_RCM_SwitchqxrayLog);
@@ -212,14 +209,9 @@ class MainWindow
     //
     int qvLogTimerId = -1;
     bool qvLogAutoScoll = true;
-    // Last known real system proxy state reported by the OS backend.
+    // True only for settings this process owns, never a third-party proxy.
     bool tray_SystemProxyEnabled = false;
     bool tray_NodeConnected = false;
-    bool systemProxyInitialSyncPending = true;
-    QString systemProxyAppliedEndpointKey;
-    QString systemProxyLastAttemptKey;
-    QElapsedTimer systemProxyLastAttempt;
-    QSet<QString> tray_TestingConnectionIds;
     qxray::base::view_state::ConnectionSortField currentSortField = qxray::base::view_state::ConnectionSortField::Name;
     bool currentSortAscending = true;
     qxray::base::view_state::ConnectionFilterMode currentFilterMode = qxray::base::view_state::ConnectionFilterMode::All;
@@ -228,7 +220,6 @@ class MainWindow
     QTimer *filterDebounceTimer = nullptr;
     QTimer *logFlushTimer = nullptr;
     QTimer *statsUpdateTimer = nullptr;
-    QTimer *systemProxySyncTimer = nullptr;
     QElapsedTimer statsLastChartUpdate;
     QMap<SpeedWidget::GraphType, long> pendingStatsPoint;
     bool hasPendingStatsPoint = false;
@@ -239,7 +230,7 @@ class MainWindow
     QString pendingQvLog;
     //
     ConnectionGroupPair lastConnected;
-    void MWSetSystemProxy();
+    void MWSetSystemProxy(bool fromTray);
     void MWClearSystemProxy();
     void MWShowWindow();
     void MWHideWindow();

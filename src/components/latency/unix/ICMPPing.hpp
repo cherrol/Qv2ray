@@ -7,6 +7,7 @@
 
 #include <QString>
 #include <cstddef>
+#include <chrono>
 
 namespace qxray::components::latency::icmping
 {
@@ -28,13 +29,14 @@ namespace qxray::components::latency::icmping
 
       private:
         void deinit();
+        void unsupported(const QString &message);
         // number incremented with every echo request packet send
         unsigned short seq = 1;
         // socket
         int socketId = -1;
         std::shared_ptr<uvw::timer_handle> timeoutTimer;
         std::shared_ptr<uvw::poll_handle> pollHandle;
-        std::vector<timeval> startTimevals;
+        std::vector<std::chrono::steady_clock::time_point> startTimevals;
         std::vector<bool> answered;
     };
 } // namespace qxray::components::latency::icmping

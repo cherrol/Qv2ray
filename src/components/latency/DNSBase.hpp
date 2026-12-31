@@ -1,16 +1,14 @@
 #pragma once
 #include "LatencyTest.hpp"
-#include "coroutine.hpp"
 #include "uvw.hpp"
 
+#include <chrono>
 #include <cstring>
 
 namespace qxray::components::latency
 {
     template<typename T>
-    class DNSBase
-        : public coroutine
-        , public std::enable_shared_from_this<T>
+    class DNSBase : public std::enable_shared_from_this<T>
     {
       public:
         DNSBase(const std::shared_ptr<uvw::loop> &loopin, LatencyTestRequest &req, LatencyTestHost *testHost)
@@ -35,31 +33,22 @@ namespace qxray::components::latency
             return -1;
         }
 
-        int beginDnsLookup()
+        void reportDnsFailure(bool timedOut = false)
         {
-            addrinfo hints{};
-            hints.ai_family = AF_UNSPEC;
-            hints.ai_socktype = SOCK_STREAM;
-            return getAddrHandle->addr_info(req.host.toStdString(), digitBuffer, &hints);
-        }
-
-        void reportDnsFailure()
-        {
-            data.errorMessage = QObject::tr("DNS not resolved");
+            data.errorMessage = timedOut ? QObject::tr("DNS lookup timed out") : QObject::tr("DNS not resolved");
             data.avg = LATENCY_TEST_VALUE_ERROR;
             data.failedCount = req.totalCount;
             data.totalCount = req.totalCount;
             data.method = req.method;
             data.report.method = LatencyMethodName(req.method);
             data.report.scope = QStringLiteral("direct");
-            data.report.url = QStringLiteral("%1:%2").arg(req.host).arg(req.port);
             data.report.samples.clear();
             for (int i = 0; i < req.totalCount; ++i)
             {
                 LatencySample sample;
                 sample.ok = false;
                 sample.error = data.errorMessage;
-                sample.errorClass = QStringLiteral("dns");
+                sample.errorClass = timedOut ? QStringLiteral("timeout") : QStringLiteral("dns");
                 data.report.samples.append(sample);
             }
             LatencyReport::Finalize(data.report);
@@ -67,45 +56,52 @@ namespace qxray::components::latency
                 testHost->OnLatencyTestCompleted(req.id, data);
         }
 
-        template<typename E, typename H>
-        void async_DNS_lookup(E &&e, H &&h)
+        void resolveAndPing()
         {
-            co_enter(*this)
+            if (af != -1)
             {
-                if (getAddrHandle)
+                ping();
+                return;
+            }
+
+            // DNS shares the attempt deadline, but is not part of TCP connect time or ICMP RTT.
+            auto resolver = loop->resource<uvw::get_addr_info_req>();
+            auto timer = loop->resource<uvw::timer_handle>();
+            req.cancellation->deadline = timer;
+            const auto start = std::chrono::steady_clock::now();
+            std::shared_ptr<DNSBase> owner = this->shared_from_this();
+            timer->on<uvw::timer_event>([owner, pending = std::weak_ptr<uvw::get_addr_info_req>(resolver)](auto &, auto &handle) {
+                handle.close();
+                owner->dnsExpired = true;
+                if (auto lookup = pending.lock())
+                    lookup->cancel();
+                owner->reportDnsFailure(true);
+            });
+            auto complete = [owner, timer, start](uvw::addr_info_event *event) {
+                // A resolver already running in libuv's thread pool may complete after cancellation.
+                if (owner->dnsExpired)
+                    return;
+                timer->close();
+                const auto elapsed = std::chrono::steady_clock::now() - start;
+                owner->dnsMs = static_cast<int>(std::chrono::duration_cast<std::chrono::milliseconds>(elapsed).count());
+                if (owner->dnsMs >= owner->req.timeoutMs)
+                    owner->reportDnsFailure(true);
+                else if (!event || owner->getAddrInfoRes(*event) != 0)
+                    owner->reportDnsFailure();
+                else
                 {
-                    getAddrHandle->on<uvw::error_event>(coro(async_DNS_lookup));
-                    getAddrHandle->on<uvw::addr_info_event>(coro(async_DNS_lookup));
-                    if (beginDnsLookup() != 0)
-                    {
-                        reportDnsFailure();
-                        getAddrHandle->reset();
-                        return;
-                    }
-                    co_yield return static_cast<void>(0);
-                    if constexpr (std::is_same_v<uvw::addr_info_event, std::remove_cv_t<std::remove_reference_t<E>>>)
-                    {
-                        if (getAddrInfoRes(e) != 0)
-                        {
-                            reportDnsFailure();
-                            h.reset();
-                            return;
-                        }
-                    }
-                    else if constexpr (std::is_same_v<uvw::error_event, std::remove_cv_t<std::remove_reference_t<E>>>)
-                    {
-                        reportDnsFailure();
-                        h.reset();
-                        return;
-                    }
+                    owner->req.timeoutMs -= owner->dnsMs;
+                    owner->ping();
                 }
-            }
-            ping();
-            if (getAddrHandle)
-            {
-                getAddrHandle->reset();
-                getAddrHandle.reset();
-            }
+            };
+            resolver->on<uvw::error_event>([complete](auto &, auto &) { complete(nullptr); });
+            resolver->on<uvw::addr_info_event>([complete](uvw::addr_info_event &event, auto &) { complete(&event); });
+            addrinfo hints{};
+            hints.ai_family = AF_UNSPEC;
+            hints.ai_socktype = SOCK_STREAM;
+            timer->start(uvw::timer_handle::time{ static_cast<uint64_t>(req.timeoutMs) }, uvw::timer_handle::time{ 0 });
+            if (resolver->addr_info(req.host.toStdString(), std::to_string(req.port), &hints) != 0)
+                complete(nullptr);
         }
 
         int getAddrInfoRes(uvw::addr_info_event &e)
@@ -161,9 +157,9 @@ namespace qxray::components::latency
         LatencyTestResult data;
         LatencyTestHost *testHost;
         struct sockaddr_storage storage;
-        char digitBuffer[20] = { 0 };
+        int dnsMs = -1;
+        bool dnsExpired = false;
         std::shared_ptr<uvw::loop> loop;
-        std::shared_ptr<uvw::get_addr_info_req> getAddrHandle;
     };
     template<typename T>
     DNSBase<T>::~DNSBase()

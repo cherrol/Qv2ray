@@ -10,7 +10,8 @@ namespace qxray::core::handler
     {
         Q_OBJECT
       public:
-        explicit RouteHandler(QObject *parent = nullptr);
+        explicit RouteHandler(const QJsonObject &routesJson, QObject *parent = nullptr);
+        QJsonObject ToJson() const;
         ~RouteHandler();
         void SaveRoutes() const;
         //

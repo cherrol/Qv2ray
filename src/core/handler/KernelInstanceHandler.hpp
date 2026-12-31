@@ -4,6 +4,7 @@
 #include "core/kernel/V2RayKernelInteractions.hpp"
 
 #include <QObject>
+#include <memory>
 #include <optional>
 
 namespace qxray::core::handler
@@ -41,6 +42,7 @@ namespace qxray::core::handler
 
       signals:
         void OnConnected(const ConnectionGroupPair &id);
+        void OnStartFailed(const QString &message);
         void OnDisconnected(const ConnectionGroupPair &id);
         void OnCrashed(const ConnectionGroupPair &id, const QString &errMessage);
         void OnStatsDataAvailable(const ConnectionGroupPair &id, const QMap<StatisticsType, QvStatsSpeed> &data);
@@ -54,8 +56,19 @@ namespace qxray::core::handler
         void OnPluginStatsDataRcvd_p(const qxrayPlugin::StatisticsObject &statistics);
 
       private:
+        struct ConnectionPlan;
+        using Plan = std::shared_ptr<ConnectionPlan>;
+        Plan PrepareConnection(const ConnectionGroupPair &id, CONFIGROOT root);
+        void CommitConnection(const Plan &plan);
+        std::optional<QString> LaunchConnection(const Plan &plan);
+        void FinishConnection(const Plan &plan, const std::optional<QString> &error);
+        void StopRuntime(std::function<void()> done = {});
+        Plan activePlan;
+        Plan pendingPlan;
+        bool switching = false;
+        QString failedAttempt;
         void emitLogMessage(const QString &);
-        static std::optional<QString> CheckPort(const QMap<QString, ProtocolSettingsInfoObject> &info, int plugins);
+        static std::optional<QString> CheckPort(const QMap<QString, ProtocolSettingsInfoObject> &info, int plugins, int firstPluginPort);
 
       private:
 #if QT_VERSION < QT_VERSION_CHECK(6, 0, 0)

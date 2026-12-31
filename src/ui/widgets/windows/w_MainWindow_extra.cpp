@@ -1,5 +1,6 @@
 #include "components/proxy/QvProxyConfigurator.hpp"
 #include "ui/widgets/qxrayWidgetApplication.hpp"
+#include "ui/widgets/common/LatencyDisplay.hpp"
 #include "ui/widgets/common/WidgetUIBase.hpp"
 #include "ui/widgets/styles/PineJadeTheme.hpp"
 #include "utils/QvHelpers.hpp"
@@ -45,6 +46,7 @@ void MainWindow::UpdateTrayStatusIcons()
 {
     const auto activeDot = TrayStatusDotIcon();
     tray_action_BypassCN->setIcon(GlobalConfig.defaultRouteConfig.connectionConfig.bypassCN ? activeDot : QIcon());
+    tray_action_SystemProxy->setText(tray_SystemProxyEnabled ? tr("Restore previous system proxy") : tr("Use qxray as system proxy"));
     tray_action_SystemProxy->setIcon(tray_SystemProxyEnabled ? activeDot : QIcon());
 }
 
@@ -62,16 +64,13 @@ void MainWindow::UpdateTrayPresentation()
 
 void MainWindow::RefreshSystemProxyStateFromSystem()
 {
-    const auto state = QuerySystemProxyState();
-    if (!state.known)
-        return;
-    tray_SystemProxyEnabled = state.enabled();
+    tray_SystemProxyEnabled = HasManagedSystemProxy();
     UpdateTrayPresentation();
 }
 
 void MainWindow::OnTrayRootMenuReadyToShow()
 {
-    SyncSystemProxyState(false);
+    RefreshSystemProxyStateFromSystem();
 }
 
 void MainWindow::ToggleBypassCN()
@@ -88,26 +87,18 @@ void MainWindow::ToggleBypassCN()
 
 void MainWindow::ToggleSystemProxy()
 {
-    RefreshSystemProxyStateFromSystem();
+    // A later external edit must not turn a request to restore the previous
+    // settings into a request to take over.
     if (tray_SystemProxyEnabled)
         MWClearSystemProxy();
-    else
-        MWSetSystemProxy();
+    else if (tray_NodeConnected)
+        MWSetSystemProxy(true);
 }
 
 QString MainWindow::FormatRecentConnectionLatency(const ConnectionId &id) const
 {
-    // Reuse the labels already translated for the connection list.
-    if (tray_TestingConnectionIds.contains(id.toString()))
-        return QCoreApplication::translate("ConnectionItemWidget", "Testing...");
-    const auto latency = GetConnectionLatency(id);
-    if (latency == static_cast<int64_t>(LATENCY_TEST_VALUE_NODATA))
-        return QCoreApplication::translate("ConnectionItemWidget", "Not Tested");
-    if (latency == static_cast<int64_t>(LATENCY_TEST_VALUE_UNSUPPORTED))
-        return QCoreApplication::translate("ConnectionItemWidget", "Unsupported");
-    if (latency == static_cast<int64_t>(LATENCY_TEST_VALUE_ERROR))
-        return QCoreApplication::translate("ConnectionItemWidget", "Error");
-    return QString::number(latency) + " ms";
+    const bool pending = ConnectionManager->IsLatencyTestPending(id, GlobalConfig.networkConfig.latencyTestingMethod);
+    return LatencyDisplay::value(GetConnectionLatency(id), ConnectionManager->GetLatencyReport(id), pending);
 }
 
 void MainWindow::UpdateRecentConnectionLatency(const ConnectionId &id)
@@ -177,11 +168,6 @@ void MainWindow::MWHideWindow()
     MWToggleVisibilitySetText();
 }
 
-void MainWindow::MWSetSystemProxy()
-{
-    ApplySystemProxyEndpoint(ResolveSystemProxyEndpoint(), true, true);
-}
-
 MainWindow::SystemProxyEndpoint MainWindow::ResolveSystemProxyEndpoint() const
 {
     SystemProxyEndpoint endpoint;
@@ -205,15 +191,6 @@ MainWindow::SystemProxyEndpoint MainWindow::ResolveSystemProxyEndpoint() const
         endpoint.address = endpoint.httpPort > 0 ? httpAddress : socksAddress;
     }
 
-    if (endpoint.httpPort <= 0 && endpoint.socksPort <= 0)
-    {
-        endpoint.address = GlobalConfig.inboundConfig.listenip;
-        if (GlobalConfig.inboundConfig.useHTTP)
-            endpoint.httpPort = GlobalConfig.inboundConfig.httpSettings.port;
-        if (GlobalConfig.inboundConfig.useSocks)
-            endpoint.socksPort = GlobalConfig.inboundConfig.socksSettings.port;
-    }
-
     const QHostAddress ha(endpoint.address);
     if (ha.isEqual(QHostAddress::AnyIPv4)) // "0.0.0.0"
         endpoint.address = "127.0.0.1";
@@ -222,124 +199,44 @@ MainWindow::SystemProxyEndpoint MainWindow::ResolveSystemProxyEndpoint() const
     return endpoint;
 }
 
-void MainWindow::ApplySystemProxyEndpoint(const SystemProxyEndpoint &endpoint, bool interactive, bool announce)
+void MainWindow::MWSetSystemProxy(bool fromTray)
 {
+    const auto endpoint = ResolveSystemProxyEndpoint();
     if (!endpoint.isValid())
     {
-        LOG("Neither of HTTP nor SOCKS is enabled, cannot set system proxy.");
-        RefreshSystemProxyStateFromSystem();
-        if (interactive)
+        if (fromTray)
             QvMessageBoxWarn(this, tr("Cannot set system proxy"), tr("Both HTTP and SOCKS inbounds are not enabled"));
         return;
     }
-
-    LOG("ProxyAddress: " + endpoint.address);
-    LOG("HTTP Port: " + QSTRN(endpoint.httpPort));
-    LOG("SOCKS Port: " + QSTRN(endpoint.socksPort));
-    systemProxyLastAttempt.restart();
-    systemProxyLastAttemptKey = endpoint.key();
-    const auto result = SetSystemProxy(endpoint.address, endpoint.httpPort, endpoint.socksPort);
+    const bool replace = fromTray || GlobalConfig.inboundConfig.systemProxySettings.replaceExistingProxy;
+    const auto result = SetSystemProxy(endpoint.address, endpoint.httpPort, endpoint.socksPort, replace);
+    RefreshSystemProxyStateFromSystem();
     if (!result.success)
     {
         LOG("Failed to set system proxy: " + result.errorMessage);
-        RefreshSystemProxyStateFromSystem();
-        if (interactive)
-        {
-            QvMessageBoxWarn(this, tr("Cannot set system proxy"),
-                             result.errorMessage.isEmpty() ? tr("Failed to apply system proxy settings.") : result.errorMessage);
-        }
-        return;
+        if (fromTray)
+            QvMessageBoxWarn(this, tr("Cannot set system proxy"), result.errorMessage);
+        else if (!GlobalConfig.uiConfig.quietMode)
+            QvWidgetApplication->ShowTrayMessage(tr("Cannot set system proxy"));
     }
-    systemProxyAppliedEndpointKey = endpoint.key();
-    systemProxyLastAttempt.invalidate();
-    systemProxyLastAttemptKey.clear();
-    RefreshSystemProxyStateFromSystem();
-    if (announce && !GlobalConfig.uiConfig.quietMode)
-    {
+    else if (result.changed && !GlobalConfig.uiConfig.quietMode)
         QvWidgetApplication->ShowTrayMessage(tr("System proxy configured."));
-    }
-}
-
-void MainWindow::SyncSystemProxyState(bool initial)
-{
-    if (initial)
-        systemProxyInitialSyncPending = true;
-    const auto state = QuerySystemProxyState();
-    if (!state.known)
-        return;
-
-    const bool wasEnabled = tray_SystemProxyEnabled;
-    tray_SystemProxyEnabled = state.enabled();
-    if (!tray_SystemProxyEnabled)
-    {
-        systemProxyInitialSyncPending = false;
-        systemProxyAppliedEndpointKey.clear();
-        UpdateTrayPresentation();
-        return;
-    }
-
-    const auto endpoint = ResolveSystemProxyEndpoint();
-    bool shouldApply = false;
-    if (systemProxyInitialSyncPending || !wasEnabled)
-    {
-        shouldApply = true;
-    }
-    else if (endpoint.isValid())
-    {
-        if (endpoint.key() != systemProxyAppliedEndpointKey)
-        {
-            shouldApply = true;
-        }
-        else if (state.autoConfigEnabled)
-        {
-            // qxray manages the system proxy as an explicit manual proxy.
-            // A PAC configuration left in place means it was changed elsewhere.
-            shouldApply = true;
-        }
-        else if (state.manualEnabled && !state.proxyServer.isEmpty())
-        {
-            const int port = endpoint.httpPort > 0 ? endpoint.httpPort : endpoint.socksPort;
-            const auto expected = FormatWindowsProxyServer(endpoint.address, port);
-            if (state.proxyServer.compare(expected, Qt::CaseInsensitive) != 0)
-                shouldApply = true;
-        }
-    }
-    systemProxyInitialSyncPending = false;
-
-    if (!shouldApply)
-    {
-        UpdateTrayPresentation();
-        return;
-    }
-
-    // Retry the same endpoint at most once every 10 seconds, but do not delay
-    // applying a new endpoint (for example after connecting to another node).
-    const bool sameFailedTarget = systemProxyLastAttempt.isValid() && systemProxyLastAttemptKey == endpoint.key() &&
-                                  systemProxyLastAttempt.elapsed() < 10000;
-    if (sameFailedTarget)
-        UpdateTrayPresentation();
-    else
-        ApplySystemProxyEndpoint(endpoint, false, false);
 }
 
 void MainWindow::MWClearSystemProxy()
 {
     const auto result = ClearSystemProxy();
+    RefreshSystemProxyStateFromSystem();
     if (!result.success)
     {
-        LOG("Failed to clear system proxy: " + result.errorMessage);
-        RefreshSystemProxyStateFromSystem();
-        QvMessageBoxWarn(this, tr("Cannot clear system proxy"),
-                         result.errorMessage.isEmpty() ? tr("Failed to remove system proxy settings.") : result.errorMessage);
-        return;
+        LOG("Failed to restore system proxy: " + result.errorMessage);
+        if (tray_NodeConnected)
+            QvMessageBoxWarn(this, tr("Cannot restore system proxy"), result.errorMessage);
+        else if (!GlobalConfig.uiConfig.quietMode)
+            QvWidgetApplication->ShowTrayMessage(tr("Cannot restore system proxy"));
     }
-    systemProxyAppliedEndpointKey.clear();
-    tray_SystemProxyEnabled = false;
-    RefreshSystemProxyStateFromSystem();
-    if (!GlobalConfig.uiConfig.quietMode)
-    {
-        QvWidgetApplication->ShowTrayMessage(tr("System proxy removed."));
-    }
+    else if (result.changed && !GlobalConfig.uiConfig.quietMode)
+        QvWidgetApplication->ShowTrayMessage(tr("Previous system proxy settings restored."));
 }
 
 bool MainWindow::StartAutoConnectionEntry()
@@ -482,7 +379,7 @@ void MainWindow::UpdateActionTranslations()
     tray_action_Restart->setText(tr("Reconnect"));
     tray_action_Stop->setText(tr("Disconnect"));
     tray_action_BypassCN->setText(tr("Bypass CN Mainland"));
-    tray_action_SystemProxy->setText(tr("System Proxy"));
+    UpdateTrayStatusIcons();
     //
     action_RCM_Start->setText(tr("Connect to this"));
     action_RCM_SetAutoConnection->setText(tr("Set as automatically connected"));
@@ -493,7 +390,7 @@ void MainWindow::UpdateActionTranslations()
     action_RCM_Edit->setText(tr("Edit"));
     action_RCM_DuplicateConnection->setText(tr("Duplicate to the Same Group"));
     action_RCM_TestLatency->setText(tr("Test Latency"));
-    action_RCM_RealLatencyTest->setText(tr("Test Real Latency"));
+    action_RCM_RealLatencyTest->setText(tr("Test current route (TTFB)"));
     action_RCM_ResetStats->setText(tr("Clear Usage Data"));
     action_RCM_DeleteConnection->setText(tr("Delete Connection"));
     //
@@ -509,6 +406,13 @@ void MainWindow::UpdateActionTranslations()
     filterAction_ShowAll->setText(tr("All"));
     filterAction_ShowConnected->setText(tr("Connected"));
     filterAction_ShowDisconnected->setText(tr("Disconnected"));
+    filterAction_ShowAvailable->setText(tr("Available (last test succeeded)"));
+    if (filterSearchAction)
+    {
+        const auto hint = tr("Search by name, group or protocol (%1)").arg(filterSearchAction->shortcut().toString(QKeySequence::NativeText));
+        connectionFilterTxt->setToolTip(hint);
+        filterSearchAction->setToolTip(hint);
+    }
     UpdateConnectionViewActionIcons();
     UpdateCollapseGroupsButton();
     //

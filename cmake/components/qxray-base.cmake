@@ -116,6 +116,8 @@ set(qxray_BASE_SOURCES
     ${qxray_BASEDIR_CORE}/kernel/V2RayKernelInteractions.hpp
     #
     ${qxray_BASEDIR_CORE}/settings/SettingsBackend.cpp
+    ${qxray_BASEDIR_CORE}/settings/ProfileStore.cpp
+    ${qxray_BASEDIR_CORE}/settings/ProfileStore.hpp
     ${qxray_BASEDIR_CORE}/settings/SettingsBackend.hpp
     ${qxray_BASEDIR_CORE}/settings/SettingsUpgrade.cpp
     )

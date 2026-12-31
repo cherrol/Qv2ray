@@ -10,14 +10,195 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QHostAddress>
+#include <QNetworkProxy>
 #include <QTcpServer>
+#include <QTcpSocket>
 #include <QTemporaryDir>
 #include <QThread>
+#include <QTimer>
 
 #define CATCH_CONFIG_MAIN
 #include "catch.hpp"
 
 using namespace qxray::core::kernel;
+
+TEST_CASE("A failed generated configuration write prevents launch", "[KernelValidation]")
+{
+    QvTestApplication app;
+    QTemporaryDir dir;
+    REQUIRE(dir.isValid());
+    QvCoreApplication->ConfigPath = dir.path() + "/";
+    // A normal file in place of the generated directory fails on every OS,
+    // even when the test is running with elevated permissions.
+    QFile blocker(dir.filePath("generated"));
+    REQUIRE(blocker.open(QIODevice::WriteOnly));
+    blocker.close();
+    V2RayKernelInstance instance;
+    const auto error = instance.StartConnection(CONFIGROOT{});
+    REQUIRE(error.has_value());
+    REQUIRE(error->contains("write the generated core configuration"));
+    REQUIRE_FALSE(instance.IsKernelRunning());
+}
+
+TEST_CASE("Core preflight is deferred, cancellable and leaves the live file alone", "[KernelValidation]")
+{
+    QvTestApplication app;
+    QTemporaryDir dir;
+    REQUIRE(dir.isValid());
+    QvCoreApplication->ConfigPath = dir.path() + "/";
+    REQUIRE(QDir().mkpath(qxray_GENERATED_DIR));
+    const auto path = qxray_GENERATED_DIR + "config.gen.json";
+    REQUIRE(StringToFileSensitive("previous", path));
+    auto launch = V2RayKernelInstance::PrepareLaunch(CONFIGROOT{});
+    launch.executable = dir.filePath("missing-core");
+    V2RayKernelInstance instance;
+    QEventLoop loop;
+    int calls = 0;
+    std::optional<QString> result;
+    instance.ValidateAsync(launch, [&](std::optional<QString>) { ++calls; });
+    instance.CancelValidation();
+    instance.ValidateAsync(launch, [&](std::optional<QString> error) {
+        ++calls;
+        result = error;
+        loop.quit();
+    });
+    REQUIRE(calls == 0);
+    QTimer::singleShot(3000, &loop, &QEventLoop::quit);
+    loop.exec();
+    REQUIRE(calls == 1);
+    REQUIRE(result.has_value());
+    REQUIRE(StringFromFile(path) == "previous");
+    REQUIRE_FALSE(instance.IsKernelRunning());
+}
+
+TEST_CASE("Asynchronous startup reports a missing executable once", "[KernelValidation]")
+{
+    QvTestApplication app;
+    QTemporaryDir dir;
+    REQUIRE(dir.isValid());
+    QvCoreApplication->ConfigPath = dir.path() + "/";
+    REQUIRE(QDir().mkpath(qxray_GENERATED_DIR));
+    auto launch = V2RayKernelInstance::PrepareLaunch(CONFIGROOT{});
+    launch.executable = dir.filePath("no-such-core");
+    REQUIRE_FALSE(V2RayKernelInstance::WriteLaunchConfig(launch).has_value());
+    V2RayKernelInstance instance;
+    QEventLoop loop;
+    int calls = 0;
+    std::optional<QString> error;
+    instance.StartPreparedAsync(launch, [&](std::optional<QString> result) {
+        ++calls;
+        error = result;
+        loop.quit();
+    });
+    if (!calls)
+    {
+        QTimer::singleShot(3000, &loop, &QEventLoop::quit);
+        loop.exec();
+    }
+    QCoreApplication::processEvents();
+    REQUIRE(calls == 1);
+    REQUIRE(error.has_value());
+    REQUIRE_FALSE(instance.IsKernelRunning());
+}
+
+TEST_CASE("Optional real Xray async switch keeps the working core after an invalid preflight", "[KernelValidation][Integration][Runtime]")
+{
+    const auto executable = qEnvironmentVariable("qxray_TEST_XRAY_BIN");
+    if (executable.isEmpty())
+    {
+        WARN("Set qxray_TEST_XRAY_BIN to exercise the asynchronous Xray lifecycle");
+        return;
+    }
+    const auto assets = qEnvironmentVariable("qxray_TEST_XRAY_ASSETS", QFileInfo(executable).absolutePath());
+    QTemporaryDir dir;
+    REQUIRE(dir.isValid());
+    REQUIRE(QDir().mkpath(dir.filePath("generated")));
+    QvTestApplication app;
+    QvCoreApplication->ConfigPath = dir.path() + "/";
+    QvCoreApplication->StartupArguments.noAPI = true;
+    GlobalConfig.kernelConfig.coreType = CORE_XRAY;
+    GlobalConfig.kernelConfig.KernelPath(executable);
+    GlobalConfig.kernelConfig.AssetsPath(assets);
+    GlobalConfig.kernelConfig.enableAPI = false;
+
+    QTcpServer probe;
+    probe.setProxy(QNetworkProxy::NoProxy);
+    REQUIRE(probe.listen(QHostAddress::LocalHost, 0));
+    const auto port = probe.serverPort();
+    probe.close();
+    const auto config = JsonFromString(QStringLiteral(R"JSON({
+        "log": { "loglevel": "warning" },
+        "inbounds": [ { "tag": "local", "listen": "127.0.0.1", "port": %1,
+                        "protocol": "socks", "settings": { "auth": "noauth", "udp": false } } ],
+        "outbounds": [ { "tag": "discard", "protocol": "blackhole", "settings": {} } ]
+    })JSON").arg(port));
+    REQUIRE_FALSE(config.isEmpty());
+    const auto launch = V2RayKernelInstance::PrepareLaunch(CONFIGROOT(config));
+    const auto liveFile = qxray_GENERATED_DIR + "config.gen.json";
+    bool crashed = false;
+    V2RayKernelInstance instance;
+    QObject::connect(&instance, &V2RayKernelInstance::OnProcessErrored, [&](const QString &) { crashed = true; });
+
+    const auto awaitResult = [&](const auto &begin, int timeout) {
+        QEventLoop loop;
+        int calls = 0;
+        std::optional<QString> result;
+        begin([&](std::optional<QString> error) {
+            ++calls;
+            result = error;
+            loop.quit();
+        });
+        if (!calls)
+        {
+            QTimer::singleShot(timeout, &loop, &QEventLoop::quit);
+            loop.exec();
+        }
+        if (!calls)
+            instance.StopConnection();
+        REQUIRE(calls == 1);
+        return result;
+    };
+    const auto checkListener = [&] {
+        // Negotiate SOCKS5 authentication only. Never issue a CONNECT command.
+        QTcpSocket client;
+        client.setProxy(QNetworkProxy::NoProxy);
+        client.connectToHost(QHostAddress::LocalHost, port);
+        REQUIRE(client.waitForConnected(3000));
+        REQUIRE(client.write(QByteArray::fromHex("050100")) == 3);
+        while (client.bytesAvailable() < 2)
+            REQUIRE(client.waitForReadyRead(3000));
+        REQUIRE(client.read(2) == QByteArray::fromHex("0500"));
+    };
+    const auto validation = awaitResult([&](auto done) { instance.ValidateAsync(launch, done); }, 23000);
+    INFO("validation: " << validation.value_or(QString()).toStdString());
+    REQUIRE_FALSE(validation.has_value());
+    REQUIRE_FALSE(QFile::exists(liveFile));
+    REQUIRE_FALSE(V2RayKernelInstance::WriteLaunchConfig(launch).has_value());
+    const auto saved = StringFromFile(liveFile);
+    REQUIRE(JsonFromString(saved) == JsonFromString(launch.json));
+
+    const auto started = awaitResult([&](auto done) { instance.StartPreparedAsync(launch, done); }, 7000);
+    INFO("startup: " << started.value_or(QString()).toStdString());
+    REQUIRE_FALSE(started.has_value());
+    REQUIRE(instance.IsKernelRunning());
+    checkListener();
+
+    auto invalid = config;
+    invalid["outbounds"] = QJsonArray{ QJsonObject{ { "protocol", "qxray-invalid-protocol" } } };
+    const auto candidate = V2RayKernelInstance::PrepareLaunch(CONFIGROOT(invalid));
+    const auto rejected = awaitResult([&](auto done) { instance.ValidateAsync(candidate, done); }, 23000);
+    REQUIRE(rejected.has_value());
+    REQUIRE_FALSE(rejected->isEmpty());
+    REQUIRE(StringFromFile(liveFile) == saved);
+    REQUIRE(instance.IsKernelRunning());
+    checkListener();
+
+    const auto stopped = awaitResult([&](auto done) { instance.StopAsync([done] { done(std::nullopt); }); }, 6000);
+    REQUIRE_FALSE(stopped.has_value());
+    REQUIRE_FALSE(instance.IsKernelRunning());
+    REQUIRE_FALSE(crashed);
+    REQUIRE(probe.listen(QHostAddress::LocalHost, port));
+}
 
 #ifdef Q_OS_UNIX
 namespace
@@ -206,6 +387,45 @@ TEST_CASE("Configuration validation uses the selected core's validation command"
         REQUIRE(ReadArguments(env.v2rayPath) == QStringList({ "test", "-c", validConfig }));
     }
 
+}
+
+TEST_CASE("Async core validation and immediate startup failure are separate results", "[KernelValidation]")
+{
+    QvTestApplication app;
+    FakeCoreEnvironment env;
+    UseCore(env, CORE_XRAY, env.xrayPath);
+    QvCoreApplication->ConfigPath = env.dir.path() + "/";
+    REQUIRE(QDir().mkpath(qxray_GENERATED_DIR));
+    const auto launch = V2RayKernelInstance::PrepareLaunch(CONFIGROOT{});
+    V2RayKernelInstance instance;
+    QEventLoop loop;
+    std::optional<QString> validationError;
+    std::optional<QString> startupError;
+    int calls = 0;
+    instance.ValidateAsync(launch, [&](std::optional<QString> error) {
+        ++calls;
+        validationError = error;
+        if (!error)
+            validationError = V2RayKernelInstance::WriteLaunchConfig(launch);
+        if (validationError)
+        {
+            loop.quit();
+            return;
+        }
+        instance.StartPreparedAsync(launch, [&](std::optional<QString> startError) {
+            ++calls;
+            startupError = startError;
+            loop.quit();
+        });
+    });
+    QTimer::singleShot(5000, &loop, &QEventLoop::quit);
+    loop.exec();
+    INFO(validationError.value_or(QString()).toStdString());
+    REQUIRE_FALSE(validationError.has_value());
+    REQUIRE(calls == 2);
+    REQUIRE(startupError.has_value());
+    REQUIRE(startupError->contains("exited immediately"));
+    REQUIRE_FALSE(instance.IsKernelRunning());
 }
 
 TEST_CASE("Optional real Xray-core validation", "[KernelValidation][Integration]")

@@ -27,11 +27,11 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Generate CycloneDX SBOM (repository generator)
-        run: python3 tools/security/dependency_audit.py sbom
-
       - name: Verify tracked SBOM matches dependency pins
         run: python3 tools/security/dependency_audit.py check-sbom
+
+      - name: Generate CycloneDX SBOM with the current commit for upload
+        run: python3 tools/security/dependency_audit.py sbom
 
       - name: OSV dependency audit
         continue-on-error: true
@@ -44,6 +44,9 @@ jobs:
           format: cyclonedx-json
           output-file: sbom.syft.cdx.json
           artifact-name: qxray-syft-sbom
+          # Keep this workflow read-only: the SBOM is uploaded with the
+          # dependency audit artifacts below, not attached to the release.
+          upload-release-assets: false
 
       - name: Upload dependency audit artifacts
         uses: actions/upload-artifact@v7

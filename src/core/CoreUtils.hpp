@@ -44,6 +44,7 @@ namespace qxray::core
     bool IsComplexConfig(const ConnectionId &id);
     //
     const QString GetConnectionProtocolString(const ConnectionId &id);
+    const QString GetConnectionProtocolString(const CONFIGROOT &root);
     //
     const QString GetDisplayName(const ConnectionId &id, int limit = -1);
     const QString GetDisplayName(const GroupId &id, int limit = -1);

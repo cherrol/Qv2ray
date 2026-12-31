@@ -3,6 +3,7 @@
 #include "core/CoreUtils.hpp"
 #include "core/connection/Serialization.hpp"
 #include "ui/common/QRCodeHelper.hpp"
+#include "ui/widgets/common/LatencyDisplay.hpp"
 #include "ui/widgets/common/WidgetUIBase.hpp"
 #include "ui/widgets/styles/PineJadeTheme.hpp"
 #include "utils/QvHelpers.hpp"
@@ -195,12 +196,19 @@ ConnectionInfoWidget::ConnectionInfoWidget(QWidget *parent) : QWidget(parent)
         column->addWidget(captionLabel);
         column->addWidget(valueLabel);
         metricsRow->addLayout(column, 1);
+        return captionLabel;
     };
     addMetric(tr("Server Address"), endpointValueLabel, "metricValue");
     addMetric(tr("Local Proxy"), localProxyValueLabel, "metricValue");
-    addMetric(tr("Current Latency"), latencyValueLabel, "latencyValue");
+    latencyCaption = addMetric(tr("Median latency"), latencyValueLabel, "latencyValue");
     latencyValueLabel->setProperty("quality", "muted");
     root->addLayout(metricsRow);
+    activeLatencyLabel = new QLabel(this);
+    activeLatencyLabel->setObjectName("activeLatencyLabel");
+    activeLatencyLabel->setTextFormat(Qt::PlainText);
+    activeLatencyLabel->setWordWrap(true);
+    activeLatencyLabel->setVisible(false);
+    root->addWidget(activeLatencyLabel);
 
     auto *detailsRow = new QHBoxLayout();
     detailsRow->addStretch(1);
@@ -314,27 +322,16 @@ ConnectionInfoWidget::ConnectionInfoWidget(QWidget *parent) : QWidget(parent)
     connect(ConnectionManager, &QvConfigHandler::OnLatencyTestStarted, this, [this](const ConnectionId &id) {
         if (id != connectionId || connectionId == NullConnectionId)
             return;
-        latencyValueLabel->setText(tr("Testing..."));
-        latencyValueLabel->setProperty("quality", "muted");
-        latencyValueLabel->setToolTip({});
-        latencyValueLabel->style()->unpolish(latencyValueLabel);
-        latencyValueLabel->style()->polish(latencyValueLabel);
+        UpdateLatencyDisplay(GetConnectionLatency(id));
+        UpdateLatencyDetails();
     });
-    connect(ConnectionManager, &QvConfigHandler::OnLatencyTestFinished, this, [this](const ConnectionId &id, const int average) {
+    connect(ConnectionManager, &QvConfigHandler::OnLatencyTestFinished, this, [this](const ConnectionId &id, const int median) {
         if (id == connectionId && connectionId != NullConnectionId)
         {
-            UpdateLatencyDisplay(average);
+            UpdateLatencyDisplay(median);
             UpdateLatencyDetails();
         }
     });
-    connect(ConnectionManager, &QvConfigHandler::OnLatencyReportAvailable, this,
-            [this](const ConnectionId &id, const qxray::components::latency::LatencyReport &) {
-                if (id == connectionId && connectionId != NullConnectionId)
-                {
-                    UpdateLatencyDetails();
-                    UpdateLatencyDisplay(GetConnectionLatency(connectionId));
-                }
-            });
     connect(ConnectionManager, &QvConfigHandler::OnBandwidthTestStarted, this, [this](const ConnectionId &id, const QString &direction) {
         if (id != connectionId || connectionId == NullConnectionId)
             return;
@@ -371,6 +368,8 @@ ConnectionInfoWidget::ConnectionInfoWidget(QWidget *parent) : QWidget(parent)
 
 void ConnectionInfoWidget::ShowDetails(const ConnectionGroupPair &_identifier)
 {
+    if (connectionId != _identifier.connectionId)
+        bandwidthInProgressDirection.clear();
     this->groupId = _identifier.groupId;
     this->connectionId = _identifier.connectionId;
     bool isConnection = connectionId != NullConnectionId;
@@ -460,7 +459,8 @@ void ConnectionInfoWidget::ShowDetails(const ConnectionGroupPair &_identifier)
         endpointValueLabel->setText(groupMetaData.isSubscription ? groupMetaData.subscriptionOption.address : tr("Local group"));
         endpointValueLabel->setToolTip(endpointValueLabel->text());
         UpdateLocalProxy();
-        latencyValueLabel->setText(QString("%1 %2").arg(connections.count()).arg(connections.count() == 1 ? tr("connection") : tr("connections")));
+        latencyCaption->setText(tr("Connections"));
+        latencyValueLabel->setText(QString::number(connections.count()));
         latencyValueLabel->setProperty("quality", "good");
         latencyValueLabel->style()->unpolish(latencyValueLabel);
         latencyValueLabel->style()->polish(latencyValueLabel);
@@ -545,36 +545,15 @@ void ConnectionInfoWidget::UpdateLatencyDisplay(int latency)
 {
     if (!latencyValueLabel)
         return;
-    QString text;
+    const auto report = ConnectionManager->GetLatencyReport(connectionId);
+    const auto selected = GlobalConfig.networkConfig.latencyTestingMethod;
+    const auto method = selected == REALPING ? QStringLiteral("TTFB") : LatencyDisplay::method(selected);
+    latencyCaption->setText(tr("%1 · median").arg(method));
     QString quality = "muted";
-        if (latency == LATENCY_TEST_VALUE_NODATA)
-        text = tr("Not tested");
-    else if (latency == LATENCY_TEST_VALUE_ERROR)
-        text = tr("Error");
-    else if (latency == LATENCY_TEST_VALUE_UNSUPPORTED)
-        text = tr("Unsupported");
-    else
-    {
-        text = QSTRN(latency) + " ms";
-        quality = latency <= 200 ? "good" : "fair";
-    }
-    if (latencyValueLabel->text() == text && latencyValueLabel->property("quality").toString() == quality)
-        return;
-    latencyValueLabel->setText(text);
-    if (latency == LATENCY_TEST_VALUE_ERROR && connectionId != NullConnectionId)
-    {
-        const auto report = ConnectionManager->GetLatencyReport(connectionId);
-        latencyValueLabel->setToolTip(report.total > 0 ? report.tooltipText() : QString());
-    }
-    else if (connectionId != NullConnectionId && latency != LATENCY_TEST_VALUE_UNSUPPORTED && latency != LATENCY_TEST_VALUE_ERROR)
-    {
-        const auto report = ConnectionManager->GetLatencyReport(connectionId);
-        latencyValueLabel->setToolTip(report.total > 0 ? report.tooltipText() : QString());
-    }
-    else
-    {
-        latencyValueLabel->setToolTip({});
-    }
+    if (report.median >= 0)
+        quality = latency <= 200 && !report.unstable() ? "good" : "fair";
+    latencyValueLabel->setText(LatencyDisplay::value(latency, report, ConnectionManager->IsLatencyTestPending(connectionId, selected)));
+    latencyValueLabel->setToolTip(LatencyDisplay::tooltip(report));
     latencyValueLabel->setProperty("quality", quality);
     latencyValueLabel->style()->unpolish(latencyValueLabel);
     latencyValueLabel->style()->polish(latencyValueLabel);
@@ -600,48 +579,35 @@ void ConnectionInfoWidget::UpdateLatencyDetails()
 {
     if (!latencyDetailsLabel || !latencyTrendLabel)
         return;
+    latencyBtn->setToolTip(tr("Test latency with %1").arg(LatencyDisplay::method(GlobalConfig.networkConfig.latencyTestingMethod)));
     if (connectionId == NullConnectionId || !ConnectionManager->IsValidId(connectionId))
     {
+        activeLatencyLabel->hide();
         latencyDetailsLabel->setText(tr("Select a connection to inspect latency diagnostics."));
         latencyTrendLabel->setText(tr("Trend: no connection history"));
         latencyValueLabel->setToolTip({});
         return;
     }
     const auto report = ConnectionManager->GetLatencyReport(connectionId);
-    if (report.total <= 0)
+    latencyDetailsLabel->setText(LatencyDisplay::details(report));
+    const auto active = ConnectionManager->GetActiveLatencyReport(connectionId);
+    const bool testingRoute = ConnectionManager->IsLatencyTestPending(connectionId, REALPING, true);
+    activeLatencyLabel->setVisible(testingRoute || active.timestampMs > 0);
+    if (testingRoute)
     {
-        latencyDetailsLabel->setText(report.errorMessage.isEmpty() ? tr("No latency report yet.")
-                                                                   : tr("Last probe produced no valid samples: %1").arg(report.errorMessage));
+        activeLatencyLabel->setText(tr("Testing current route (TTFB)…"));
+        activeLatencyLabel->setToolTip(LatencyDisplay::tooltip(active));
     }
-    else
+    else if (active.timestampMs > 0)
     {
-        QStringList lines;
-        lines << tr("Method %1 · transport %2 · health %3 (%4/100)")
-                     .arg(report.method.isEmpty() ? tr("unknown") : report.method,
-                          report.transport.isEmpty() ? tr("unknown") : report.transport,
-                          report.healthStatus())
-                     .arg(report.healthScore);
-        lines << tr("avg %1 ms · median %2 ms · p95 %3 ms · jitter %4 ms · loss %5%")
-                     .arg(report.avg)
-                     .arg(report.median)
-                     .arg(report.p95)
-                     .arg(report.jitter)
-                     .arg(QString::number(report.lossPercent, 'f', 1));
-        if (report.coldMs >= 0 || report.warmAvgMs >= 0)
-            lines << tr("cold %1 ms · warm avg %2 ms").arg(report.coldMs).arg(report.warmAvgMs);
-        if (report.localMtu > 0)
-            lines << tr("Local MTU %1 · recommended UDP payload %2 bytes")
-                         .arg(report.localMtu)
-                         .arg(qxray::components::latency::LatencyReport::recommendedUdpPayload(report.localMtu, report.transport));
-        const auto diagnosis = report.diagnosisText();
-        if (!diagnosis.isEmpty())
-            lines << diagnosis;
-        latencyDetailsLabel->setText(lines.join(QLatin1Char('\n')));
-        latencyValueLabel->setToolTip(report.tooltipText());
+        activeLatencyLabel->setText(tr("Last route test (TTFB) · %1 · %2")
+                                        .arg(LatencyDisplay::value(active.median, active),
+                                             QDateTime::fromMSecsSinceEpoch(active.timestampMs).toString("yyyy-MM-dd HH:mm:ss")));
+        activeLatencyLabel->setToolTip(LatencyDisplay::tooltip(active));
     }
     const auto trend = ConnectionManager->GetLatencyTrend(connectionId);
-    latencyTrendLabel->setText(trend.text());
-    latencyTrendLabel->setToolTip(tr("Latency history is kept per connection (last 20 reports)."));
+    latencyTrendLabel->setText(report.total > 0 && report.success == 0 ? tr("No trend for a failed test.") : LatencyDisplay::trend(trend));
+    latencyTrendLabel->setToolTip(tr("Up to 20 reports for this method, target and route."));
 }
 
 void ConnectionInfoWidget::UpdateBandwidthDisplay()
@@ -711,7 +677,10 @@ void ConnectionInfoWidget::OnConnectionModified(const ConnectionId &id)
     if (connectionId != NullConnectionId)
     {
         if (id == connectionId)
+        {
+            bandwidthInProgressDirection.clear();
             ShowDetails({ id, groupId });
+        }
         return;
     }
     if (groupId != NullGroupId && ConnectionManager->IsValidId(groupId) && ConnectionManager->GetConnections(groupId).contains(id))

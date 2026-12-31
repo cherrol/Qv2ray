@@ -4,7 +4,6 @@
 #include "ui/widgets/common/WidgetUIBase.hpp"
 #include "utils/QvHelpers.hpp"
 
-#include <QCoreApplication>
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QMouseEvent>
@@ -12,27 +11,15 @@
 
 #define QV_MODULE_NAME "ConnectionItemWidget"
 
-namespace
-{
-    QString UnsupportedLatencyTooltip()
-    {
-        return QCoreApplication::translate("ConnectionItemWidget",
-                                           "Hysteria uses UDP/QUIC, so a direct TCP or ICMP latency test cannot reach it. Connect this profile "
-                                           "first, then run Real Latency Test.");
-    }
-} // namespace
-
 ConnectionItemWidget::ConnectionItemWidget(QWidget *parent) : QWidget(parent), connectionId(NullConnectionId), groupId(NullGroupId)
 {
     setupUi(this);
-    // Connection rows are index widgets: paint their own rounded selection
-    // surface instead of relying on QTreeView's full-width highlight.
+    // A widget is needed only for a group header or the active rename editor.
     setAttribute(Qt::WA_StyledBackground, true);
     setProperty("rowKind", "connection");
     setProperty("selected", false);
     setProperty("connected", false);
-    // QLabel defaults to a tight single line. Give the two-line connection
-    // title and data enough vertical room so CJK glyphs are never clipped.
+    // Preserve enough vertical room for CJK glyphs in group headers.
     verticalLayout_2->setContentsMargins(0, 0, 0, 0);
     verticalLayout_2->setSpacing(1);
     horizontalLayout->setSpacing(8);
@@ -45,11 +32,6 @@ ConnectionItemWidget::ConnectionItemWidget(QWidget *parent) : QWidget(parent), c
     horizontalLayout_4->setContentsMargins(12, 5, 12, 5);
     horizontalLayout_4->setSpacing(0);
     horizontalLayout_4->setAlignment(Qt::AlignVCenter);
-    connect(ConnectionManager, &QvConfigHandler::OnConnected, this, &ConnectionItemWidget::OnConnected);
-    connect(ConnectionManager, &QvConfigHandler::OnDisconnected, this, &ConnectionItemWidget::OnDisConnected);
-    connect(ConnectionManager, &QvConfigHandler::OnStatsAvailable, this, &ConnectionItemWidget::OnConnectionStatsArrived);
-    connect(ConnectionManager, &QvConfigHandler::OnLatencyTestStarted, this, &ConnectionItemWidget::OnLatencyTestStart);
-    connect(ConnectionManager, &QvConfigHandler::OnLatencyTestFinished, this, &ConnectionItemWidget::OnLatencyTestFinished);
 }
 
 ConnectionItemWidget::ConnectionItemWidget(const ConnectionGroupPair &id, QWidget *parent) : ConnectionItemWidget(parent)
@@ -57,54 +39,11 @@ ConnectionItemWidget::ConnectionItemWidget(const ConnectionGroupPair &id, QWidge
     connectionId = id.connectionId;
     groupId = id.groupId;
     originalItemName = GetDisplayName(id.connectionId);
-    lowerConnectionName = originalItemName.toLower();
-    lowerGroupName = GetDisplayName(groupId).toLower();
-    //
-    indentSpacer->changeSize(8, 0, QSizePolicy::Fixed, QSizePolicy::Minimum);
-    setObjectName("ConnectionWidget");
-    setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
-    setMinimumHeight(56);
-    setMaximumHeight(56);
-    //
-    auto latency = GetConnectionLatency(id.connectionId);
-    if (latency == LATENCY_TEST_VALUE_NODATA)
-    {
-        latencyLabel->setText(tr("Not Tested"));
-    }
-    else if (latency == LATENCY_TEST_VALUE_ERROR)
-    {
-        latencyLabel->setText(tr("Error"));
-    }
-    else if (latency == LATENCY_TEST_VALUE_UNSUPPORTED)
-    {
-        latencyLabel->setText(tr("Unsupported"));
-        latencyLabel->setToolTip(UnsupportedLatencyTooltip());
-    }
-    else
-    {
-        latencyLabel->setText(QSTRN(latency) + " ms");
-    }
-    //
-    connTypeLabel->setText(GetConnectionProtocolString(id.connectionId).toUpper());
-    auto [uplink, downlink] = GetConnectionUsageAmount(connectionId);
-    dataLabel->setText(FormatBytes(uplink) + " / " + FormatBytes(downlink));
-    //
-    if (ConnectionManager->IsConnected(id))
-    {
-        setProperty("connected", true);
-        emit RequestWidgetFocus(this);
-    }
-    // Fake trigger
-    OnConnectionItemRenamed(id.connectionId, "", originalItemName);
-    connect(ConnectionManager, &QvConfigHandler::OnConnectionRenamed, this, &ConnectionItemWidget::OnConnectionItemRenamed);
-    connect(ConnectionManager, &QvConfigHandler::OnGroupRenamed, this, [this](const GroupId &id, const QString &, const QString &newName) {
-        if (id == groupId)
-            lowerGroupName = newName.toLower();
-    });
-    //
+    setFixedHeight(56);
+    setProperty("selected", true);
+    stackedWidget->setCurrentIndex(1);
     // Rename events
     connect(renameTxt, &QLineEdit::returnPressed, this, &ConnectionItemWidget::on_doRenameBtn_clicked);
-    connect(ConnectionManager, &QvConfigHandler::OnConnectionModified, this, &ConnectionItemWidget::OnConnectionModified);
 }
 
 // ======================================= Initialisation for root nodes.
@@ -139,15 +78,7 @@ ConnectionItemWidget::ConnectionItemWidget(const GroupId &id, QWidget *parent) :
     //
     groupId = id;
     originalItemName = GetDisplayName(id);
-    lowerGroupName = originalItemName.toLower();
     RecalculateConnectionsCount();
-    //
-    OnGroupItemRenamed(id, "", originalItemName);
-    connect(ConnectionManager, &QvConfigHandler::OnConnectionCreated, this, &ConnectionItemWidget::RecalculateConnectionsCount);
-    connect(ConnectionManager, &QvConfigHandler::OnConnectionModified, this, &ConnectionItemWidget::RecalculateConnectionsCount);
-    connect(ConnectionManager, &QvConfigHandler::OnConnectionLinkedWithGroup, this, &ConnectionItemWidget::RecalculateConnectionsCount);
-    connect(ConnectionManager, &QvConfigHandler::OnSubscriptionAsyncUpdateFinished, this, &ConnectionItemWidget::RecalculateConnectionsCount);
-    connect(ConnectionManager, &QvConfigHandler::OnConnectionRemovedFromGroup, this, &ConnectionItemWidget::RecalculateConnectionsCount);
     //
     connect(ConnectionManager, &QvConfigHandler::OnGroupRenamed, this, &ConnectionItemWidget::OnGroupItemRenamed);
     // The whole group title is a click target. Let the title widget receive
@@ -156,32 +87,6 @@ ConnectionItemWidget::ConnectionItemWidget(const GroupId &id, QWidget *parent) :
     groupStateLabel->setAttribute(Qt::WA_TransparentForMouseEvents, true);
     setCursor(Qt::PointingHandCursor);
     SetGroupExpanded(true);
-}
-
-void ConnectionItemWidget::BeginConnection()
-{
-    if (IsConnection())
-    {
-        ConnectionManager->StartConnection({ connectionId, groupId });
-    }
-    else
-    {
-        LOG("Trying to start a non-connection entry, this call is illegal.");
-    }
-}
-
-bool ConnectionItemWidget::NameMatched(const QString &arg) const
-{
-    return NameMatchedLower(arg.toLower());
-}
-
-bool ConnectionItemWidget::NameMatchedLower(const QString &searchString) const
-{
-    if (IsConnection())
-    {
-        return lowerGroupName.contains(searchString) || lowerConnectionName.contains(searchString);
-    }
-    return lowerGroupName.contains(searchString);
 }
 
 void ConnectionItemWidget::SetGroupExpanded(bool expanded)
@@ -204,17 +109,6 @@ void ConnectionItemWidget::RefreshGroupStateIcon()
     groupStateLabel->setPixmap(QIcon(qxray_COLORSCHEME_FILE(iconName)).pixmap(16, 16));
     groupStateLabel->setToolTip(groupExpanded ? tr("Collapse group") : tr("Expand group"));
     groupStateLabel->setVisible(true);
-}
-
-void ConnectionItemWidget::SetSelected(bool selected)
-{
-    if (!IsConnection())
-        selected = false;
-    if (rowSelected == selected)
-        return;
-    rowSelected = selected;
-    setProperty("selected", rowSelected);
-    RefreshStyle();
 }
 
 void ConnectionItemWidget::RefreshStyle()
@@ -278,73 +172,10 @@ void ConnectionItemWidget::RecalculateConnectionsCount()
     OnGroupItemRenamed(groupId, "", originalItemName);
 }
 
-void ConnectionItemWidget::OnConnected(const ConnectionGroupPair &id)
-{
-    if (id == ConnectionGroupPair{ connectionId, groupId })
-    {
-        setProperty("connected", true);
-        connNameLabel->setText("● " + originalItemName);
-        RefreshStyle();
-        DEBUG("ConnectionItemWidgetOnConnected signal received for: " + id.connectionId.toString());
-        emit RequestWidgetFocus(this);
-    }
-}
-
-void ConnectionItemWidget::OnDisConnected(const ConnectionGroupPair &id)
-{
-    if (id == ConnectionGroupPair{ connectionId, groupId })
-    {
-        setProperty("connected", false);
-        connNameLabel->setText(originalItemName);
-        RefreshStyle();
-    }
-}
-
-void ConnectionItemWidget::OnConnectionStatsArrived(const ConnectionGroupPair &id, const QMap<StatisticsType, QvStatsSpeedData> &data)
-{
-    if (id.connectionId == connectionId)
-    {
-        const auto text = FormatBytes(data[CurrentStatAPIType].second.first) + " / " + FormatBytes(data[CurrentStatAPIType].second.second);
-        if (dataLabel->text() != text)
-            dataLabel->setText(text);
-    }
-}
-
-void ConnectionItemWidget::OnConnectionModified(const ConnectionId &id)
-{
-    if (connectionId == id)
-        connTypeLabel->setText(GetConnectionProtocolString(id).toUpper());
-}
-
-void ConnectionItemWidget::OnLatencyTestStart(const ConnectionId &id)
-{
-    if (id == connectionId)
-    {
-        latencyLabel->setText(tr("Testing..."));
-        latencyLabel->setToolTip({});
-    }
-}
-void ConnectionItemWidget::OnLatencyTestFinished(const ConnectionId &id, const int average)
-{
-    if (id == connectionId)
-    {
-        if (average == LATENCY_TEST_VALUE_UNSUPPORTED)
-        {
-            latencyLabel->setText(tr("Unsupported"));
-            latencyLabel->setToolTip(UnsupportedLatencyTooltip());
-        }
-        else
-        {
-            latencyLabel->setText(average == LATENCY_TEST_VALUE_ERROR ? tr("Error") : QSTRN(average) + tr("ms"));
-            const auto report = ConnectionManager->GetLatencyReport(id);
-            latencyLabel->setToolTip(report.total > 0 ? report.tooltipText() : QString());
-        }
-    }
-}
-
 void ConnectionItemWidget::CancelRename()
 {
     stackedWidget->setCurrentIndex(0);
+    emit RenameFinished();
 }
 
 void ConnectionItemWidget::BeginRename()
@@ -366,25 +197,10 @@ void ConnectionItemWidget::on_doRenameBtn_clicked()
 {
     if (renameTxt->text().isEmpty())
         return;
-    if (connectionId == NullConnectionId)
-        ConnectionManager->RenameGroup(groupId, renameTxt->text());
-    else
-        ConnectionManager->RenameConnection(connectionId, renameTxt->text());
+    if (ConnectionManager->RenameConnection(connectionId, renameTxt->text()).has_value())
+        return;
     stackedWidget->setCurrentIndex(0);
-}
-
-void ConnectionItemWidget::OnConnectionItemRenamed(const ConnectionId &id, const QString &, const QString &newName)
-{
-    if (id == connectionId)
-    {
-        connNameLabel->setText((ConnectionManager->IsConnected({ connectionId, groupId }) ? "● " : "") + newName);
-        originalItemName = newName;
-        lowerConnectionName = newName.toLower();
-        const auto conn = ConnectionManager->GetConnectionMetaObject(connectionId);
-        this->setToolTip(newName +                                                             //
-                         NEWLINE + tr("Last Connected: ") + timeToString(conn.lastConnected) + //
-                         NEWLINE + tr("Last Updated: ") + timeToString(conn.lastUpdatedDate));
-    }
+    emit RenameFinished();
 }
 
 void ConnectionItemWidget::OnGroupItemRenamed(const GroupId &id, const QString &, const QString &newName)
@@ -392,7 +208,6 @@ void ConnectionItemWidget::OnGroupItemRenamed(const GroupId &id, const QString &
     if (id == groupId)
     {
         originalItemName = newName;
-        lowerGroupName = newName.toLower();
         connNameLabel->setText(newName);
         const auto grp = ConnectionManager->GetGroupMetaObject(id);
         this->setToolTip(newName + NEWLINE +                                          //

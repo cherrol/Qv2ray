@@ -148,7 +148,210 @@
     </message>
   </context>
   <context>
+    <name>LatencyDisplay</name>
+    <message>
+      <source>Quality %1/100</source>
+      <translation>质量 %1/100</translation>
+    </message>
+    <message>
+      <source>Testing...</source>
+      <translation>正在测试…</translation>
+    </message>
+    <message>
+      <source>Isolated route · %1</source>
+      <translation>独立路由 · %1</translation>
+    </message>
+    <message>
+      <source>Recommended UDP payload %1 bytes</source>
+      <translation>建议的 UDP 载荷为 %1 字节</translation>
+    </message>
+    <message>
+      <source>Real latency (TTFB)</source>
+      <translation>真实延迟（首字节）</translation>
+    </message>
+    <message>
+      <source>Unknown method</source>
+      <translation>未知测试方式</translation>
+    </message>
+    <message>
+      <source>Not tested</source>
+      <translation>未测试</translation>
+    </message>
+    <message>
+      <source>Unsupported</source>
+      <translation>不支持</translation>
+    </message>
+    <message>
+      <source>Timeout</source>
+      <translation>超时</translation>
+    </message>
+    <message>
+      <source>Error</source>
+      <translation>错误</translation>
+    </message>
+    <message>
+      <source>No latency report yet.</source>
+      <translation>暂无延迟报告。</translation>
+    </message>
+    <message>
+      <source>Current route (TTFB)</source>
+      <translation>当前路由（首字节）</translation>
+    </message>
+    <message>
+      <source>%1 · %2/%3 succeeded · %4</source>
+      <translation>%1 · 成功 %2/%3 次 · %4</translation>
+    </message>
+    <message>
+      <source>Median %1 ms · average %2 ms · jitter %3 ms</source>
+      <translation>中位数 %1 ms · 平均 %2 ms · 抖动 %3 ms</translation>
+    </message>
+    <message>
+      <source>Min %1 ms · max %2 ms · P95 %3 ms</source>
+      <translation>最低 %1 ms · 最高 %2 ms · P95 %3 ms</translation>
+    </message>
+    <message>
+      <source>First probe %1 ms</source>
+      <translation>首次 %1 ms</translation>
+    </message>
+    <message>
+      <source>Subsequent average %1 ms</source>
+      <translation>后续平均 %1 ms</translation>
+    </message>
+    <message>
+      <source>Connection setup %1 ms</source>
+      <translation>建立连接 %1 ms</translation>
+    </message>
+    <message>
+      <source>Unstable connection. At most half of the probes succeeded.</source>
+      <translation>连接不稳定，测试成功率不超过 50%。</translation>
+    </message>
+    <message>
+      <source>Failed %1% · %2 · %3</source>
+      <translation>失败率 %1% · %2 · %3</translation>
+    </message>
+    <message>
+      <source>Local MTU %1 · health %2/100</source>
+      <translation>本地 MTU %1 · 健康度 %2/100</translation>
+    </message>
+    <message>
+      <source>No latency history yet.</source>
+      <translation>暂无延迟历史记录。</translation>
+    </message>
+    <message>
+      <source>The latest test failed. No trend is available.</source>
+      <translation>最近一次测试失败，暂无趋势。</translation>
+    </message>
+    <message>
+      <source>More successful tests are needed to show a trend.</source>
+      <translation>成功测试次数不足，暂无趋势。</translation>
+    </message>
+    <message>
+      <source>Improving</source>
+      <translation>延迟下降</translation>
+    </message>
+    <message>
+      <source>Worsening</source>
+      <translation>延迟上升</translation>
+    </message>
+    <message>
+      <source>Stable</source>
+      <translation>延迟稳定</translation>
+    </message>
+    <message>
+      <source>%1 · %2% vs. baseline · %3 tests · best %4 ms · worst %5 ms</source>
+      <translation>%1 · 比基准值变化 %2% · 共 %3 次测试 · 最低 %4 ms · 最高 %5 ms</translation>
+    </message>
+  </context>
+  <context>
     <name>ConnectionInfoWidget</name>
+    <message>
+      <source>Testing current route (TTFB)…</source>
+      <translation>正在测试当前路由的首字节延迟…</translation>
+    </message>
+    <message>
+      <source>No trend for a failed test.</source>
+      <translation>本次测试失败，暂无趋势。</translation>
+    </message>
+    <message>
+      <source>Latency diagnostics &amp; history</source>
+      <translation>延迟诊断与历史记录</translation>
+    </message>
+    <message>
+      <source>Show details</source>
+      <translation>显示详情</translation>
+    </message>
+    <message>
+      <source>Hide details</source>
+      <translation>收起详情</translation>
+    </message>
+    <message>
+      <source>Median latency</source>
+      <translation>延迟中位数</translation>
+    </message>
+    <message>
+      <source>%1 · median</source>
+      <translation>%1 · 中位数</translation>
+    </message>
+    <message>
+      <source>No latency report yet.</source>
+      <translation>暂无延迟报告。</translation>
+    </message>
+    <message>
+      <source>Trend: insufficient history</source>
+      <translation>历史记录不足，暂无趋势</translation>
+    </message>
+    <message>
+      <source>Select a connection to inspect latency diagnostics.</source>
+      <translation>选择一个连接以查看延迟诊断。</translation>
+    </message>
+    <message>
+      <source>Trend: no connection history</source>
+      <translation>暂无该连接的历史记录</translation>
+    </message>
+    <message>
+      <source>Last route test (TTFB) · %1 · %2</source>
+      <translation>上次路由测试（首字节）· %1 · %2</translation>
+    </message>
+    <message>
+      <source>Up to 20 reports for this method, target and route.</source>
+      <translation>按测试方式、目标和路由分别保留最近 20 份报告。</translation>
+    </message>
+    <message>
+      <source>Test latency with %1</source>
+      <translation>测试延迟（%1）</translation>
+    </message>
+    <message>
+      <source>Test Latency</source>
+      <translation>测试延迟</translation>
+    </message>
+    <message>
+      <source>Connections</source>
+      <translation>连接数</translation>
+    </message>
+    <message>
+      <source>Server Address</source>
+      <translation>服务器地址</translation>
+    </message>
+    <message>
+      <source>Local Proxy</source>
+      <translation>本地代理</translation>
+    </message>
+    <message>
+      <source>Test download</source>
+      <translation>测试下载</translation>
+    </message>
+    <message>
+      <source>Test upload</source>
+      <translation>测试上传</translation>
+    </message>
+    <message>
+      <source>Speed test not run</source>
+      <translation>尚未测速</translation>
+    </message>
+    <message>
+      <source>Speed test not run (uses an isolated forced-route Xray probe core; does not change latency history).</source>
+      <translation>尚未测速。测速使用独立的 Xray 核心并指定出站，不影响延迟历史记录。</translation>
+    </message>
     <message>
       <source>Form</source>
       <translation>窗体</translation>
@@ -245,10 +448,6 @@
     <message>
       <source>Unsupported</source>
       <translation>不支持</translation>
-    </message>
-    <message>
-      <source>Hysteria uses UDP/QUIC, so a direct TCP or ICMP latency test cannot reach it. Connect this profile first, then run Real Latency Test.</source>
-      <translation>Hysteria 使用 UDP/QUIC，无法通过直连 TCP 或 ICMP 测试延迟。请先连接此配置，再运行真实延迟测试。</translation>
     </message>
     <message>
       <source>connection</source>
@@ -419,6 +618,10 @@ This entry is ignored by V2Ray core when using DoH servers.</source>
   </context>
   <context>
     <name>GroupManager</name>
+    <message>
+      <source>Cancel update</source>
+      <translation>取消更新</translation>
+    </message>
     <message>
       <source>Export Connection(s)</source>
       <translation>导出连接</translation>
@@ -794,6 +997,78 @@ This entry is ignored by V2Ray core when using DoH servers.</source>
   <context>
     <name>MainWindow</name>
     <message>
+      <source>Insecure Subscription</source>
+      <translation>订阅连接不安全</translation>
+    </message>
+    <message>
+      <source>This subscription uses plain HTTP, so its contents can be replaced by a network attacker. Continue anyway? Prefer an HTTPS subscription link.</source>
+      <translation>此订阅使用明文 HTTP，传输的内容可能遭到篡改。是否继续？建议使用 HTTPS 订阅链接。</translation>
+    </message>
+    <message>
+      <source>Filter: Available</source>
+      <translation>筛选：可用</translation>
+    </message>
+    <message>
+      <source>Available (last test succeeded)</source>
+      <translation>可用（最近一次测试成功）</translation>
+    </message>
+    <message>
+      <source>Search by name, group or protocol (%1)</source>
+      <translation>按名称、分组或协议搜索（%1）</translation>
+    </message>
+    <message>
+      <source>Cancel latency tests</source>
+      <translation>取消延迟测试</translation>
+    </message>
+    <message>
+      <source>%1 quality, highest first</source>
+      <translation>%1 综合质量，从高到低</translation>
+    </message>
+    <message>
+      <source>%1 quality, lowest first</source>
+      <translation>%1 综合质量，从低到高</translation>
+    </message>
+    <message>
+      <source>Restore previous system proxy</source>
+      <translation>恢复原系统代理</translation>
+    </message>
+    <message>
+      <source>Use qxray as system proxy</source>
+      <translation>将 qxray 设为系统代理</translation>
+    </message>
+    <message>
+      <source>Cannot restore system proxy</source>
+      <translation>无法恢复系统代理</translation>
+    </message>
+    <message>
+      <source>Previous system proxy settings restored.</source>
+      <translation>已恢复原系统代理设置。</translation>
+    </message>
+    <message>
+      <source>Subscription &quot;%1&quot; updated partially. Unmatched profiles were kept.</source>
+      <translation>订阅“%1”已部分更新，未匹配的节点已保留。</translation>
+    </message>
+    <message>
+      <source>Subscription &quot;%1&quot; could not be updated. Existing profiles were kept.</source>
+      <translation>订阅“%1”更新失败，原有节点已保留。</translation>
+    </message>
+    <message>
+      <source>Latency measurement and sorting</source>
+      <translation>延迟测试与排序方式</translation>
+    </message>
+    <message>
+      <source>Test latency with %1</source>
+      <translation>测试延迟（%1）</translation>
+    </message>
+    <message>
+      <source>%1 median, ascending</source>
+      <translation>按 %1 中位数升序</translation>
+    </message>
+    <message>
+      <source>%1 median, descending</source>
+      <translation>按 %1 中位数降序</translation>
+    </message>
+    <message>
       <source>qxray</source>
       <translation>qxray</translation>
     </message>
@@ -1114,8 +1389,8 @@ This entry is ignored by V2Ray core when using DoH servers.</source>
       <translation>要复制的日志的行数</translation>
     </message>
     <message>
-      <source>Test Real Latency</source>
-      <translation>测试真实延迟</translation>
+      <source>Test current route (TTFB)</source>
+      <translation>测试当前路由（首字节）</translation>
     </message>
     <message>
       <source>Switch to Core log</source>
@@ -1279,6 +1554,78 @@ This entry is ignored by V2Ray core when using DoH servers.</source>
   <context>
     <name>PreferencesWindow</name>
     <message>
+      <source>Manual (tray only)</source>
+      <translation>手动（仅通过托盘操作）</translation>
+    </message>
+    <message>
+      <source>Automatic (only if no proxy is active)</source>
+      <translation>自动（仅在系统未启用代理时接管）</translation>
+    </message>
+    <message>
+      <source>Replace existing proxy on connect</source>
+      <translation>连接时替换已有代理</translation>
+    </message>
+    <message>
+      <source>On disconnect, restore the previous settings only if the proxy still belongs to qxray.</source>
+      <translation>断开连接时，仅当系统代理仍由 qxray 管理才恢复原设置。</translation>
+    </message>
+    <message>
+      <source>Latency test preset</source>
+      <translation>延迟测试预设</translation>
+    </message>
+    <message>
+      <source>Quick</source>
+      <translation>快速</translation>
+    </message>
+    <message>
+      <source>Standard</source>
+      <translation>标准</translation>
+    </message>
+    <message>
+      <source>Thorough</source>
+      <translation>深度</translation>
+    </message>
+    <message>
+      <source>Custom</source>
+      <translation>自定义</translation>
+    </message>
+    <message>
+      <source>Real latency (TTFB)</source>
+      <translation>真实延迟（首字节）</translation>
+    </message>
+    <message>
+      <source>Latency Test Samples</source>
+      <translation>每个节点的测试次数</translation>
+    </message>
+    <message>
+      <source>Latency Test Timeout (ms)</source>
+      <translation>单次测试超时（毫秒）</translation>
+    </message>
+    <message>
+      <source>Concurrent latency tests</source>
+      <translation>最大并发节点数</translation>
+    </message>
+    <message>
+      <source>Use Xray to measure time to the first response byte through each selected node.</source>
+      <translation>使用 Xray 分别通过所选节点发起请求，测量收到响应首字节所需的时间。</translation>
+    </message>
+    <message>
+      <source>Measure the TCP connection time to the server port. UDP-only transports do not support this test.</source>
+      <translation>测量与服务器端口建立 TCP 连接所需的时间。仅使用 UDP 的传输方式不支持此测试。</translation>
+    </message>
+    <message>
+      <source>Measure the server's ICMP round trip. Some hosts block ICMP.</source>
+      <translation>测量到服务器的 ICMP 往返时间。部分主机可能屏蔽 ICMP。</translation>
+    </message>
+    <message>
+      <source>The list shows the median of successful probes. Samples are taken %1 ms apart.</source>
+      <translation>列表显示成功测试的延迟中位数。每次测试结束后等待 %1 毫秒再进行下一次。</translation>
+    </message>
+    <message>
+      <source>Maximum number of nodes to test at once. Lower this if bulk tests affect latency.</source>
+      <translation>同时测试的节点数上限。如果批量测试影响延迟，可以调低此值。</translation>
+    </message>
+    <message>
       <source>Preferences</source>
       <translation>首选项</translation>
     </message>
@@ -1370,7 +1717,7 @@ For example, for updating subscriptions.</source>
     </message>
     <message>
       <source>Latency Test Method</source>
-      <translation>延迟测试方案</translation>
+      <translation>延迟测试方式</translation>
     </message>
     <message>
       <source>TCPing</source>
@@ -1700,7 +2047,7 @@ Custom DNS Settings</source>
     </message>
     <message>
       <source>This will (probably) make it easy to fingerprint your connection.</source>
-      <translation>这将让 GFW 更容易识别出您的连接。</translation>
+      <translation>这可能使您的连接更容易被识别。</translation>
     </message>
     <message>
       <source>NTP Checker</source>
@@ -1875,7 +2222,7 @@ V2Ray 核心可执行文件的文件名通常是 &apos;v2ray&apos; 或者 &apos;
       <translation>“V2Ray 核心”设定</translation>
     </message>
     <message>
-      <source>RealPing Test URL</source>
+      <source>Real latency test URL</source>
       <translation>真实延迟测试 URL</translation>
     </message>
     <message>
@@ -2005,10 +2352,8 @@ V2Ray 核心可执行文件的文件名通常是 &apos;v2ray&apos; 或者 &apos;
       <translation>定期测试延迟</translation>
     </message>
     <message>
-      <source>Run TCPing or ICMPing periodically after connecting to a server.
-qxray will give a more accurate latency value if Enabled, but makes it easy to fingerprint the connection.</source>
-      <translation>连接到服务器后定期运行TCPing 或 ICMPing。
-如果启用，qxray 会给出更准确的延迟值，但是它很容易指纹连接。</translation>
+      <source>Repeat the selected latency test every minute while connected. Regular probes may make your traffic easier to identify.</source>
+      <translation>连接期间每分钟按所选方式测试延迟。定时测试可能使您的流量更容易被识别。</translation>
     </message>
     <message>
       <source>FakeDNS+Others</source>
@@ -2027,6 +2372,26 @@ This option may be useful for some desktop environments without tray support.</s
   </context>
   <context>
     <name>QObject</name>
+    <message>
+      <source>DNS lookup timed out</source>
+      <translation>DNS 查询超时</translation>
+    </message>
+    <message>
+      <source>Save failed</source>
+      <translation>保存失败</translation>
+    </message>
+    <message>
+      <source>Could not save settings to %1. Check permissions and available space.</source>
+      <translation>无法将设置保存到 %1。请检查写入权限和剩余空间。</translation>
+    </message>
+    <message>
+      <source>Could not create the core configuration directory: %1</source>
+      <translation>无法创建内核配置目录 %1。</translation>
+    </message>
+    <message>
+      <source>The configuration is empty or unreadable. Check %1 before restarting.</source>
+      <translation>配置文件为空或无法读取。请检查 %1 后重新启动。</translation>
+    </message>
     <message>
       <source>Out</source>
       <translation>出</translation>
@@ -2480,6 +2845,26 @@ This option may be useful for some desktop environments without tray support.</s
   <context>
     <name>qxray::core::handler::KernelInstanceHandler</name>
     <message>
+      <source>A connection is already starting.</source>
+      <translation>正在启动连接，请稍候。</translation>
+    </message>
+    <message>
+      <source>The connection has no outbound.</source>
+      <translation>此节点未配置出站。</translation>
+    </message>
+    <message>
+      <source>The connection changed during validation. Please try again.</source>
+      <translation>校验期间连接配置已更改，请重试。</translation>
+    </message>
+    <message>
+      <source>Could not restore the previous connection.</source>
+      <translation>无法恢复上一个连接。</translation>
+    </message>
+    <message>
+      <source>The previous connection was restored.</source>
+      <translation>已恢复上一个连接。</translation>
+    </message>
+    <message>
       <source>There are other processes occupying the ports necessary to start the connection:</source>
       <translation>其他进程占用了启动连接所需的端口：</translation>
     </message>
@@ -2498,6 +2883,36 @@ This option may be useful for some desktop environments without tray support.</s
   </context>
   <context>
     <name>qxray::core::handler::QvConfigHandler</name>
+    <message>
+      <source>The node configuration is missing or has no outbound.</source>
+      <translation>节点配置缺失或未包含出站设置。</translation>
+    </message>
+    <message>
+      <source>Save failed</source>
+      <translation>保存失败</translation>
+    </message>
+    <message>
+      <source>Failed to save the profile changes.</source>
+      <translation>无法保存节点或分组更改，请检查配置目录权限和剩余磁盘空间。</translation>
+    </message>
+    <message>
+      <source>%1
+New: %2   Changed: %3   Renamed: %4
+Unmatched: %5   Filtered: %6   Skipped: %7
+Apply these changes?</source>
+      <translation>%1
+新增 %2 个，配置变更 %3 个，重命名 %4 个
+未匹配 %5 个，已过滤 %6 个，跳过 %7 个
+是否应用这些更改？</translation>
+    </message>
+    <message>
+      <source>Remove %1 unmatched profiles from this group? Choose No to keep them.</source>
+      <translation>要从此分组移除 %1 个未匹配的节点吗？选择“否”可保留这些节点。</translation>
+    </message>
+    <message>
+      <source>This test is unavailable for the selected endpoint or core.</source>
+      <translation>所选节点或核心不支持此测试方式。</translation>
+    </message>
     <message>
       <source>Group: %1</source>
       <translation>分组: %1</translation>
@@ -2562,6 +2977,50 @@ This option may be useful for some desktop environments without tray support.</s
   </context>
   <context>
     <name>qxray::core::kernel::V2RayKernelInstance</name>
+    <message>
+      <source>Invalid core instance status.</source>
+      <translation>内核实例当前状态无效。</translation>
+    </message>
+    <message>
+      <source>Failed to start %1: %2</source>
+      <translation>无法启动 %1，原因是 %2</translation>
+    </message>
+    <message>
+      <source>%1 exited immediately after starting.</source>
+      <translation>%1 启动后立即退出。</translation>
+    </message>
+    <message>
+      <source>%1 failed to start: %2</source>
+      <translation>%1 启动失败，原因是 %2</translation>
+    </message>
+    <message>
+      <source>Failed to write the generated core configuration.</source>
+      <translation>无法写入生成的核心配置。</translation>
+    </message>
+    <message>
+      <source>Failed to write the temporary core configuration.</source>
+      <translation>无法写入临时核心配置。</translation>
+    </message>
+    <message>
+      <source>Timed out</source>
+      <translation>超时</translation>
+    </message>
+    <message>
+      <source>%1 configuration validation timed out.</source>
+      <translation>%1 配置校验超时。</translation>
+    </message>
+    <message>
+      <source>%1 did not return its version in time.</source>
+      <translation>%1 未在规定时间内返回版本号。</translation>
+    </message>
+    <message>
+      <source>The configured executable does not look like %1.</source>
+      <translation>指定的可执行文件与 %1 不匹配。</translation>
+    </message>
+    <message>
+      <source>%1 configuration validation failed with exit code %2.</source>
+      <translation>%1 配置校验失败，退出码为 %2。</translation>
+    </message>
     <message>
       <source>Core file is lacking executable permission for the current user.</source>
       <translation>核心文件缺少当前用户的可执行权限。</translation>
@@ -3895,6 +4354,19 @@ Maybe you have downloaded the wrong core?</source>
     <message>
       <source>One SHA-256 per line. eg: 50c393f158c3de2db92fa9661bfb00eda5b67c3a777c88524ed3417509631625 6e6ed938298daf79a0173ebca30521a72ab07a9f535bfd6b178e0fc39dff2f4d b635d5701f7b12310fa94fae8040d3fc816a4dc2f0682a14ed4103aae39c0bd6 </source>
       <translation>每行一个 SHA-256 ，例如: 50c393f158c3de2db92fa9661bfb00eda5b67c3a777c88524ed3417509631625 6e6ed938298daf79a0173ebca30521a72ab07a9f535bfd6b178e0fc39dff2f4d b635d5701f7b12310fa94fae8040d3fc816a4dc2f0682a14ed4103aae39c0bd6 </translation>
+    </message>
+  </context>
+  <context>
+    <name>qxrayPlatformApplication</name>
+    <message>
+      <source>Profile recovery required</source>
+      <translation>需要恢复节点配置</translation>
+    </message>
+    <message>
+      <source>Could not load %1. No profiles were overwritten. Check the configuration folder and its backups before restarting.
+%2</source>
+      <translation>无法加载 %1。未覆盖原有节点。请检查配置目录和其中的备份后重新启动。
+%2</translation>
     </message>
   </context>
 </TS>

@@ -36,7 +36,7 @@ namespace qxray::common::network
         static HttpResponse HttpGetResponse(const QUrl &url, qint64 maxBytes = DEFAULT_MAX_RESPONSE_BYTES,
                                             int timeoutMs = DEFAULT_TRANSFER_TIMEOUT_MS,
                                             const QString &userAgentOverride = QString());
-        static void AsyncHttpGetResponse(const QString &url, std::function<void(const HttpResponse &)> funcPtr,
+        static QNetworkReply *AsyncHttpGetResponse(const QString &url, std::function<void(const HttpResponse &)> funcPtr,
                                          qint64 maxBytes = DEFAULT_MAX_RESPONSE_BYTES, int timeoutMs = DEFAULT_TRANSFER_TIMEOUT_MS,
                                          const QString &userAgentOverride = QString());
 

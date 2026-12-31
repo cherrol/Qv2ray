@@ -97,15 +97,15 @@ namespace qxray::components::latency::icmping
 
         void closeHandles()
         {
-            if (event != nullptr)
-            {
-                CloseHandle(event);
-                event = nullptr;
-            }
             if (hIcmp != INVALID_HANDLE_VALUE)
             {
                 IcmpCloseHandle(hIcmp);
                 hIcmp = INVALID_HANDLE_VALUE;
+            }
+            if (event != nullptr)
+            {
+                CloseHandle(event);
+                event = nullptr;
             }
         }
     };
@@ -131,15 +131,9 @@ namespace qxray::components::latency::icmping
         data.report.transport = QStringLiteral("icmp");
         data.report.url = req.host;
         data.report.timestampMs = QDateTime::currentMSecsSinceEpoch();
-        data.report.routeVerified = true;
         probes.clear();
         af = isAddr();
-        if (af == -1)
-        {
-            getAddrHandle = loop->resource<uvw::get_addr_info_req>();
-            snprintf(digitBuffer, sizeof(digitBuffer), "%d", req.port);
-        }
-        async_DNS_lookup(0, 0);
+        resolveAndPing();
     }
 
     bool ICMPPing::notifyTestHost(LatencyTestHost *testHost, const ::qxray::base::ConnectionId &id)
@@ -163,7 +157,7 @@ namespace qxray::components::latency::icmping
         return false;
     }
 
-    void ICMPPing::finishProbe(const std::shared_ptr<Probe> &probe, bool ok, long rttMicros, const QString &message)
+    void ICMPPing::finishProbe(const std::shared_ptr<Probe> &probe, bool ok, long rttMs, const QString &message, bool timedOut)
     {
         if (!probe || probe->finished)
             return;
@@ -173,14 +167,11 @@ namespace qxray::components::latency::icmping
         probe->closeHandles();
         if (ok)
         {
-            data.avg += rttMicros;
-            data.best = std::min(rttMicros, data.best);
-            data.worst = std::max(rttMicros, data.worst);
             successCount++;
             LatencySample sample;
             sample.ok = true;
-            sample.ttfbMs = static_cast<int>(rttMicros / 1000);
-            sample.totalMs = sample.ttfbMs;
+            sample.dnsMs = dnsMs;
+            sample.totalMs = static_cast<int>(rttMs);
             data.report.samples.append(sample);
         }
         else
@@ -190,7 +181,7 @@ namespace qxray::components::latency::icmping
             LatencySample sample;
             sample.ok = false;
             sample.error = message;
-            sample.errorClass = LatencyReport::ClassifyErrorText(message);
+            sample.errorClass = timedOut ? QStringLiteral("timeout") : LatencyReport::ClassifyErrorText(message);
             data.report.samples.append(sample);
         }
         notifyTestHost(testHost, req.id);
@@ -202,6 +193,11 @@ namespace qxray::components::latency::icmping
         {
             if (!probe || probe->finished)
                 continue;
+            if (req.cancellation->requested || (req.stop && req.stop->load()))
+            {
+                finishProbe(probe, false, 0, QStringLiteral("Cancelled"));
+                continue;
+            }
             const DWORD waitRc = WaitForSingleObject(probe->event, 0);
             if (waitRc == WAIT_OBJECT_0)
             {
@@ -211,7 +207,7 @@ namespace qxray::components::latency::icmping
                 if (replyCount == 0)
                 {
                     const DWORD err = GetLastError();
-                    finishProbe(probe, false, 0, QStringLiteral("IcmpParseReplies failed: ") + Win32ErrorText(err));
+                    finishProbe(probe, false, 0, QStringLiteral("IcmpParseReplies failed: ") + Win32ErrorText(err), err == IP_REQ_TIMED_OUT || err == ERROR_TIMEOUT);
                     continue;
                 }
                 ULONG status = IP_SUCCESS;
@@ -230,15 +226,15 @@ namespace qxray::components::latency::icmping
                 }
                 if (status != IP_SUCCESS)
                 {
-                    finishProbe(probe, false, 0, QStringLiteral("ICMP error: ") + IpStatusText(status));
+                    finishProbe(probe, false, 0, QStringLiteral("ICMP error: ") + IpStatusText(status), status == IP_REQ_TIMED_OUT);
                     continue;
                 }
-                finishProbe(probe, true, static_cast<long>(rttMs) * 1000, QString());
+                finishProbe(probe, true, static_cast<long>(rttMs), QString());
             }
             else if (waitRc == WAIT_TIMEOUT)
             {
                 if (std::chrono::steady_clock::now() >= probe->deadline)
-                    finishProbe(probe, false, 0, QStringLiteral("IcmpSendEcho timed out"));
+                    finishProbe(probe, false, 0, QStringLiteral("IcmpSendEcho timed out"), true);
             }
             else
             {
@@ -280,6 +276,21 @@ namespace qxray::components::latency::icmping
     void ICMPPing::pingImpl()
     {
         auto probe = std::make_shared<Probe>();
+        // A local policy can deny echo requests even on loopback. Such a
+        // failure says nothing about the remote node or packet loss.
+        const auto accessDenied = [&](DWORD error) {
+            if (error != ERROR_ACCESS_DENIED && error != WSAEACCES)
+                return false;
+            data.report.errorClass = QStringLiteral("unsupported");
+            data.report.errorMessage = QStringLiteral("ICMP: ") + Win32ErrorText(error);
+            data.errorMessage = data.report.errorMessage;
+            data.avg = LATENCY_TEST_VALUE_UNSUPPORTED;
+            data.failedCount = data.totalCount;
+            probe->closeHandles();
+            if (testHost)
+                testHost->OnLatencyTestCompleted(req.id, data);
+            return true;
+        };
         probe->payload.assign(kPayloadSize, 42);
         probe->replyBuf.assign(kReplyBufferSize, 0);
 
@@ -296,7 +307,8 @@ namespace qxray::components::latency::icmping
         if (probe->hIcmp == INVALID_HANDLE_VALUE)
         {
             const DWORD err = GetLastError();
-            finishProbe(probe, false, 0, QStringLiteral("IcmpCreateFile failed: ") + Win32ErrorText(err));
+            if (!accessDenied(err))
+                finishProbe(probe, false, 0, QStringLiteral("IcmpCreateFile failed: ") + Win32ErrorText(err));
             return;
         }
 
@@ -308,13 +320,13 @@ namespace qxray::components::latency::icmping
             sockaddr_in6 destination{};
             std::memcpy(&destination, &storage, sizeof(sockaddr_in6));
             rc = Icmp6SendEcho2(probe->hIcmp, probe->event, nullptr, nullptr, &source, &destination, probe->payload.data(), kPayloadSize, nullptr,
-                                probe->replyBuf.data(), static_cast<DWORD>(probe->replyBuf.size()), static_cast<DWORD>(timeout));
+                                probe->replyBuf.data(), static_cast<DWORD>(probe->replyBuf.size()), static_cast<DWORD>(req.timeoutMs));
         }
         else
         {
             const IPAddr destination = reinterpret_cast<const sockaddr_in &>(storage).sin_addr.s_addr;
             rc = IcmpSendEcho2(probe->hIcmp, probe->event, nullptr, nullptr, destination, probe->payload.data(), kPayloadSize, nullptr,
-                               probe->replyBuf.data(), static_cast<DWORD>(probe->replyBuf.size()), static_cast<DWORD>(timeout));
+                               probe->replyBuf.data(), static_cast<DWORD>(probe->replyBuf.size()), static_cast<DWORD>(req.timeoutMs));
         }
 
         // With a non-NULL Event handle, IcmpSendEcho2/Icmp6SendEcho2 returns
@@ -322,14 +334,16 @@ namespace qxray::components::latency::icmping
         if (rc == 0)
         {
             const DWORD err = GetLastError();
+            if (accessDenied(err))
+                return;
             if (err != ERROR_IO_PENDING)
             {
-                finishProbe(probe, false, 0, QStringLiteral("IcmpSendEcho failed: ") + Win32ErrorText(err));
+                finishProbe(probe, false, 0, QStringLiteral("IcmpSendEcho failed: ") + Win32ErrorText(err), err == IP_REQ_TIMED_OUT || err == ERROR_TIMEOUT);
                 return;
             }
         }
 
-        probe->deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(timeout);
+        probe->deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(req.timeoutMs);
         probes.push_back(probe);
     }
 } // namespace qxray::components::latency::icmping

@@ -4,7 +4,7 @@
  * It will work ONLY on kernels 3.x+ and you need
  * to set allowed groups in /proc/sys/net/ipv4/ping_group_range */
 #include "ICMPPing.hpp"
-#include "../TCPing.hpp"
+#include <chrono>
 
 #include <QDebug>
 #include <QObject>
@@ -27,19 +27,6 @@
 
 namespace qxray::components::latency::icmping
 {
-    namespace
-    {
-        // ICMP datagram sockets need CAP_NET_RAW or a matching
-        // net.ipv4.ping_group_range; when ICMP is unavailable, or the target is
-        // IPv6-only (this implementation probes IPv4 ICMP), fall back to TCPing
-        // which supports both address families.
-        void startTcpFallback(const std::shared_ptr<uvw::loop> &loop, LatencyTestRequest &req, LatencyTestHost *testHost)
-        {
-            auto fallback = std::make_shared<qxray::components::latency::tcping::TCPing>(loop, req, testHost);
-            fallback->start();
-        }
-    } // namespace
-
     bool IsValidEchoReplySequence(unsigned short replySequence, unsigned short expectedSequence, std::size_t sampleCount)
     {
         if (replySequence == 0 || replySequence >= expectedSequence)
@@ -101,13 +88,11 @@ namespace qxray::components::latency::icmping
         data.report.transport = QStringLiteral("icmp");
         data.report.url = req.host;
         data.report.timestampMs = QDateTime::currentMSecsSinceEpoch();
-        data.report.routeVerified = true;
         answered.assign(static_cast<std::size_t>(std::max(req.totalCount, 0)), false);
         af = isAddr();
         if (af == AF_INET6)
         {
-            // IPv4-only ICMP implementation: measure IPv6-only hosts with TCPing.
-            startTcpFallback(loop, req, testHost);
+            unsupported(QStringLiteral("IPv6 ICMP is unavailable"));
             return;
         }
         if (((socketId = socket(PF_INET, SOCK_DGRAM, IPPROTO_ICMP)) < 0))
@@ -117,8 +102,7 @@ namespace qxray::components::latency::icmping
                                     .arg(QObject::tr("Socket creation failed"), QString::fromLocal8Bit(std::strerror(err)));
             data.avg = LATENCY_TEST_VALUE_ERROR;
             qWarning() << "[ICMPPing]" << data.errorMessage;
-            if (testHost)
-                startTcpFallback(loop, req, testHost);
+            unsupported(data.errorMessage);
             return;
         }
         // set TTL
@@ -144,12 +128,7 @@ namespace qxray::components::latency::icmping
                 testHost->OnLatencyTestCompleted(req.id, data);
             return;
         }
-        if (af == -1)
-        {
-            getAddrHandle = loop->resource<uvw::get_addr_info_req>();
-            sprintf(digitBuffer, "%d", req.port);
-        }
-        async_DNS_lookup(0, 0);
+        resolveAndPing();
     }
 
     bool ICMPPing::notifyTestHost()
@@ -183,23 +162,33 @@ namespace qxray::components::latency::icmping
             {
                 pollHandle->stop();
                 pollHandle->close();
+                pollHandle.reset(); // the poll listener keeps this probe alive until uv_close completes
             }
             return true;
         }
         return false;
     }
 
+    void ICMPPing::unsupported(const QString &message)
+    {
+        data.report.errorClass = QStringLiteral("unsupported");
+        data.report.errorMessage = message;
+        data.failedCount = data.totalCount;
+        data.avg = LATENCY_TEST_VALUE_UNSUPPORTED;
+        if (testHost)
+            testHost->OnLatencyTestCompleted(req.id, data);
+    }
+
     void ICMPPing::ping()
     {
         if (af != AF_INET)
         {
-            // Resolved to IPv6 (e.g. an AAAA-only domain) or no usable address:
-            // release the IPv4 socket and measure via TCPing.
             deinit();
-            startTcpFallback(loop, req, testHost);
+            unsupported(QStringLiteral("IPv6 ICMP is unavailable"));
             return;
         }
         timeoutTimer = loop->resource<uvw::timer_handle>();
+        req.cancellation->deadline = timeoutTimer;
         uvw::os_socket_handle osSocketHandle{ socketId };
         pollHandle = loop->resource<uvw::poll_handle>(osSocketHandle);
         timeoutTimer->on<uvw::timer_event>([this, ptr = std::weak_ptr<ICMPPing>{ shared_from_this() }](auto &, uvw::timer_handle &) {
@@ -222,18 +211,17 @@ namespace qxray::components::latency::icmping
                     LatencySample sample;
                     sample.ok = false;
                     sample.error = timeoutMessage;
-                    sample.errorClass = LatencyReport::ClassifyErrorText(timeoutMessage);
+                    sample.errorClass = QStringLiteral("timeout");
                     p->data.report.samples.append(sample);
                 }
                 // notifyTestHost() emits the result and closes both handles.
                 p->notifyTestHost();
             }
         });
-        timeoutTimer->start(uvw::timer_handle::time{ 10000 }, uvw::timer_handle::time{ 0 });
+        timeoutTimer->start(uvw::timer_handle::time{ static_cast<uint64_t>(req.timeoutMs) }, uvw::timer_handle::time{ 0 });
         auto pollEvent = uvw::poll_handle::poll_event_flags::READABLE;
         pollHandle->on<uvw::poll_event>([this, ptr = shared_from_this()](uvw::poll_event &, uvw::poll_handle &h) {
             auto keepAlive = ptr;
-            timeval end;
             sockaddr_in addr;
             socklen_t slen = sizeof(sockaddr_in);
             int rlen = 0;
@@ -242,22 +230,25 @@ namespace qxray::components::latency::icmping
             {
                 do
                 {
-                    rlen = recvfrom(socketId, buf, 1024, 0, (struct sockaddr *) &addr, &slen);
+                    rlen = recvfrom(socketId, buf, sizeof(buf), MSG_DONTWAIT, reinterpret_cast<sockaddr *>(&addr), &slen);
                 } while (rlen == -1 && errno == EINTR);
 
-                // skip malformed
+                // A nonblocking receive may already have drained the socket.
+                // Check for errors before comparing signed lengths with sizeof.
+                if (rlen <= 0)
+                    break;
+                std::size_t offset = 0;
 #ifdef Q_OS_MAC
-                if (rlen < sizeof(icmp) + 20)
-#else
-                if (rlen < sizeof(icmp))
-#endif
+                offset = (static_cast<unsigned char>(buf[0]) & 0x0f) * 4;
+                if (offset < 20)
                     continue;
-
-#ifdef Q_OS_MAC
-                auto &resp = *reinterpret_cast<icmp *>(buf + 20);
-#else
-                auto &resp = *reinterpret_cast<icmp *>(buf);
 #endif
+                if (static_cast<std::size_t>(rlen) < offset + sizeof(icmp))
+                    continue;
+                icmp resp{};
+                std::memcpy(&resp, buf + offset, sizeof(resp));
+                if (resp.icmp_type == ICMP_ECHOREPLY && addr.sin_addr.s_addr != reinterpret_cast<const sockaddr_in &>(storage).sin_addr.s_addr)
+                    continue;
                 // skip the ones we didn't send
                 auto cur_seq = resp.icmp_hun.ih_idseq.icd_seq;
                 if (!IsValidEchoReplySequence(cur_seq, seq, startTimevals.size()))
@@ -282,13 +273,12 @@ namespace qxray::components::latency::icmping
                     case ICMP_ECHOREPLY:
                     {
                         answered[sampleIndex] = true;
-                        gettimeofday(&end, nullptr);
-                        const auto &startTimeval = startTimevals[sampleIndex];
-                        const int rttMs = static_cast<int>(1000 * (end.tv_sec - startTimeval.tv_sec) + (end.tv_usec - startTimeval.tv_usec) / 1000);
+                        const auto elapsed = std::chrono::steady_clock::now() - startTimevals[sampleIndex];
+                        const int rttMs = std::chrono::round<std::chrono::milliseconds>(elapsed).count();
                         data.avg += rttMs;
                         LatencySample sample;
                         sample.ok = true;
-                        sample.ttfbMs = rttMs;
+                        sample.dnsMs = dnsMs;
                         sample.totalMs = rttMs;
                         data.report.samples.append(sample);
                         successCount++;
@@ -323,7 +313,14 @@ namespace qxray::components::latency::icmping
                 }
             } while (rlen > 0);
         });
-        pollHandle->start(pollEvent);
+        if (pollHandle->start(pollEvent) != 0)
+        {
+            timeoutTimer->close();
+            pollHandle->close();
+            pollHandle.reset();
+            unsupported(QStringLiteral("Unable to poll ICMP socket"));
+            return;
+        }
         for (int i = 0; i < req.totalCount; ++i)
         {
             // prepare echo request packet
@@ -334,9 +331,7 @@ namespace qxray::components::latency::icmping
             _icmp_request.icmp_hun.ih_idseq.icd_seq = seq++;
             _icmp_request.icmp_cksum = ping_checksum(reinterpret_cast<char *>(&_icmp_request), sizeof(_icmp_request));
             int n;
-            timeval start;
-            gettimeofday(&start, nullptr);
-            startTimevals.push_back(start);
+            startTimevals.push_back(std::chrono::steady_clock::now());
             do
             {
                 n = ::sendto(socketId, &_icmp_request, sizeof(icmp), 0, (struct sockaddr *) &storage, sizeof(struct sockaddr));

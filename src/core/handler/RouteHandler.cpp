@@ -17,9 +17,8 @@ namespace
 
 namespace qxray::core::handler
 {
-    RouteHandler::RouteHandler(QObject *parent) : QObject(parent)
+    RouteHandler::RouteHandler(const QJsonObject &routesJson, QObject *parent) : QObject(parent)
     {
-        const auto routesJson = JsonFromString(StringFromFile(qxray_CONFIG_DIR + "routes.json"));
         for (const auto &routeId : routesJson.keys())
         {
             configs.insert(GroupRoutingId{ routeId }, GroupRoutingConfig::fromJson(routesJson.value(routeId).toObject()));
@@ -40,10 +39,15 @@ namespace qxray::core::handler
     {
         if (saveTimer)
             saveTimer->stop();
-        SaveRoutes();
     }
 
     void RouteHandler::SaveRoutes() const
+    {
+        if (ConnectionManager && ConnectionManager->SaveConnectionConfig())
+            routeConfigDirty = false;
+    }
+
+    QJsonObject RouteHandler::ToJson() const
     {
         QJsonObject routingObject;
         for (auto it = configs.constBegin(); it != configs.constEnd(); ++it)
@@ -56,14 +60,7 @@ namespace qxray::core::handler
             }
             routingObject.insert(key.toString(), it.value().toJson());
         }
-        const auto targetPath = qxray_CONFIG_DIR + "routes.json";
-        if (!StringToFileSensitive(JsonToString(routingObject), targetPath))
-        {
-            // Leave the dirty flag set so a later explicit save retries.
-            qWarning() << "RouteHandler: failed to persist route settings to" << targetPath;
-            return;
-        }
-        routeConfigDirty = false;
+        return routingObject;
     }
 
     bool RouteHandler::IsValidRoutingId(const GroupRoutingId &id) const

@@ -33,6 +33,16 @@ ADD_qxray_TEST(parse_hysteria_url src/core/connection/TestParseHysteria.cpp)
 ADD_qxray_TEST(generation src/core/connection/TestGeneration.cpp)
 ADD_qxray_TEST(connection_validation src/base/TestConnectionValidation.cpp)
 ADD_qxray_TEST(connection_view_state src/base/TestConnectionViewState.cpp)
+if(qxray_USE_QWIDGET)
+    ADD_qxray_TEST(connection_list src/ui/TestConnectionList.cpp)
+    target_sources(connection_list PRIVATE
+        ${CMAKE_SOURCE_DIR}/src/ui/common/QvMessageBus.hpp
+        ${CMAKE_SOURCE_DIR}/src/ui/widgets/models/ConnectionModelHelper.cpp
+        ${CMAKE_SOURCE_DIR}/src/ui/widgets/widgets/ConnectionItemWidget.cpp
+        ${CMAKE_SOURCE_DIR}/src/ui/widgets/widgets/ConnectionItemWidget.ui
+        ${CMAKE_SOURCE_DIR}/src/ui/widgets/styles/PineJadeTheme.cpp)
+    set_tests_properties(qxray_TEST_connection_list PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+endif()
 ADD_qxray_TEST(qjsonstruct_compat src/base/TestQJsonStructCompat.cpp)
 ADD_qxray_TEST(qjsonio libs/QJsonStruct/QJsonIO.cpp)
 ADD_qxray_TEST(realping src/components/latency/TestRealPing.cpp)
@@ -41,6 +51,13 @@ ADD_qxray_TEST(proxy_latency_tester src/components/latency/TestProxyLatencyTeste
 ADD_qxray_TEST(latency_report src/components/latency/TestLatencyReport.cpp)
 ADD_qxray_TEST(startup_arguments src/base/TestStartupArguments.cpp)
 ADD_qxray_TEST(redaction src/core/settings/TestRedaction.cpp)
+ADD_qxray_TEST(settings_migration src/core/settings/TestSettingsMigration.cpp)
+ADD_qxray_TEST(profile_store src/core/settings/TestProfileStore.cpp)
+ADD_qxray_TEST(subscription_plan src/core/settings/TestSubscriptionPlan.cpp)
+# Opt in explicitly. Timings are diagnostic, not assertions on shared CI runners.
+add_executable(benchmark_profiles EXCLUDE_FROM_ALL src/core/settings/BenchmarkProfiles.cpp)
+target_include_directories(benchmark_profiles PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+target_link_libraries(benchmark_profiles PRIVATE qxray_baselib)
 ADD_qxray_TEST(subscription_crypto src/core/settings/TestSubscriptionCrypto.cpp)
 ADD_qxray_TEST(clash_subscription src/core/connection/TestClashSubscription.cpp)
 target_sources(clash_subscription PRIVATE
@@ -73,7 +90,7 @@ endif()
 if(qxray_DEFAULT_CORE_TYPE AND NOT qxray_DEFAULT_CORE_TYPE STREQUAL "auto" AND NOT qxray_DEFAULT_CORE_TYPE STREQUAL "unset")
     target_compile_definitions(kernel_core PRIVATE qxray_TEST_DEFAULT_CORE_TYPE="${qxray_DEFAULT_CORE_TYPE}")
 endif()
+ADD_qxray_TEST(kernel_validation src/core/kernel/TestKernelValidation.cpp)
 if(UNIX)
-    ADD_qxray_TEST(kernel_validation src/core/kernel/TestKernelValidation.cpp)
     ADD_qxray_TEST(icmp_sequence src/components/latency/TestIcmpSequence.cpp)
 endif()

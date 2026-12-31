@@ -1,7 +1,6 @@
 #include "LatencyTest.hpp"
 
 #include "LatencyTestThread.hpp"
-#include "core/handler/ConfigHandler.hpp"
 
 namespace qxray::components::latency
 {
@@ -9,15 +8,14 @@ namespace qxray::components::latency
     {
         const auto normalizedProtocol = protocol.trimmed().toLower();
         const auto normalizedTransport = transport.trimmed().toLower();
-        return normalizedProtocol != "hysteria" && normalizedProtocol != "hysteria2" && normalizedProtocol != "hy2" && //
-               normalizedTransport != "hysteria" && normalizedTransport != "hysteria2" && normalizedTransport != "hy2";
+        static const QStringList udpTransports{ "hysteria", "hysteria2", "hy2", "quic", "tuic", "kcp", "mkcp", "wireguard", "udp" };
+        return !udpTransports.contains(normalizedProtocol) && !udpTransports.contains(normalizedTransport);
     }
 
-    LatencyTestHost::LatencyTestHost(const int defaultCount, QObject *parent) : QObject(parent)
+    LatencyTestHost::LatencyTestHost(QObject *parent) : QObject(parent)
     {
         qRegisterMetaType<ConnectionId>();
         qRegisterMetaType<LatencyTestResult>();
-        totalTestCount = defaultCount;
         latencyThread = new LatencyTestThread(this);
         latencyThread->start();
     }
@@ -28,26 +26,15 @@ namespace qxray::components::latency
         latencyThread->wait();
     }
 
-    void LatencyTestHost::StopAllLatencyTest()
+    void LatencyTestHost::TestLatency(LatencyTestRequest request)
     {
-        latencyThread->stopLatencyTest();
-        latencyThread->wait();
-        latencyThread->resetLatencyTest();
-        latencyThread->start();
+        latencyThread->pushRequest(std::move(request));
     }
 
-    void LatencyTestHost::TestLatency(const ConnectionId &id, qxrayLatencyTestingMethod method)
+    void LatencyTestHost::CancelLatency(const LatencyTestRequest &request)
     {
-        latencyThread->pushRequest(id, totalTestCount, method);
+        request.cancellation->requested = true;
+        if (request.method != REALPING)
+            latencyThread->wakeLoop();
     }
-    void LatencyTestHost::TestLatency(const QList<ConnectionId> &ids, qxrayLatencyTestingMethod method)
-    {
-        latencyThread->pushRequest(ids, totalTestCount, method);
-    }
-
-    void LatencyTestHost::SetTestCount(int count)
-    {
-        totalTestCount = qBound(1, count, 10);
-    }
-
 } // namespace qxray::components::latency

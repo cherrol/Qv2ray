@@ -107,14 +107,20 @@ namespace qxray::core
 
     const QString GetConnectionProtocolString(const ConnectionId &id)
     {
-        // Don't bother with the complex connection configs.
-        if (IsComplexConfig(id))
-        {
-            return qxray_SERIALIZATION_COMPLEX_CONFIG_PLACEHOLDER;
-        }
+        const auto label = ConnectionManager->GetConnectionMetaObject(id).protocolLabel;
+        if (!label.isEmpty())
+            return label;
+        return GetConnectionProtocolString(ConnectionManager->GetConnectionRoot(id));
+    }
 
-        const auto root = ConnectionManager->GetConnectionRoot(id);
-        const auto outbound = root["outbounds"].toArray().first().toObject();
+    const QString GetConnectionProtocolString(const CONFIGROOT &root)
+    {
+        if (IsComplexConfig(root))
+            return qxray_SERIALIZATION_COMPLEX_CONFIG_PLACEHOLDER;
+        const auto outbounds = root["outbounds"].toArray();
+        if (outbounds.isEmpty())
+            return {};
+        const auto outbound = outbounds.first().toObject();
 
         QStringList result;
         result << outbound["protocol"].toString();

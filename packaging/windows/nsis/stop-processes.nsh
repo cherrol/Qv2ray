@@ -1,7 +1,7 @@
 ; Auto-generated from stop-processes.ps1 by generate-stop-processes-nsh.mjs.
 ; Do not edit by hand: change the .ps1 file and re-run the generator.
 ;
-; QV_STOP_PROCESSES_IN_DIR stops only qxray/xray/v2ray/wv2ray processes whose
+; QV_STOP_PROCESSES_IN_DIR stops only qxray/qv2ray/xray/v2ray/wv2ray processes whose
 ; ExecutablePath is inside DIR, so other installations are left untouched.
 ; ID must be unique for every insertion site within installer/uninstaller code.
 !ifndef QV_STOP_PROCESSES_NSH
@@ -27,7 +27,7 @@
   FileWrite $1 "# Refuse drive roots: stopping every same-named process on a whole volume would$\r$\n"
   FileWrite $1 "# also affect other installations whose executable paths are unreadable.$\r$\n"
   FileWrite $1 "if ($$normalized.Length -le 3) { exit 0 }$\r$\n"
-  FileWrite $1 "foreach ($$p in @(Get-Process -Name qxray,xray,v2ray,wv2ray -ErrorAction SilentlyContinue)) {$\r$\n"
+  FileWrite $1 "foreach ($$p in @(Get-Process -Name qxray,qv2ray,xray,v2ray,wv2ray -ErrorAction SilentlyContinue)) {$\r$\n"
   FileWrite $1 "  $$path = $$null$\r$\n"
   FileWrite $1 "  try { $$path = $$p.Path } catch { $$path = $$null }$\r$\n"
   FileWrite $1 "  if ([string]::IsNullOrEmpty($$path)) { continue }$\r$\n"

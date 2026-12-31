@@ -1,6 +1,7 @@
 #include "src/base/models/QvSettingsObject.hpp"
 #include "src/components/latency/BandwidthReport.hpp"
 #include "src/components/latency/LatencyReport.hpp"
+#include "src/ui/widgets/common/LatencyDisplay.hpp"
 
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -65,7 +66,7 @@ TEST_CASE("Latency reports aggregate successful samples and keep failures visibl
     CHECK(report.healthScore > 0);
     CHECK(report.healthScore <= 100);
     CHECK(report.tooltipText().contains(QStringLiteral("avg 267 ms")));
-    CHECK(report.tooltipText().contains(QStringLiteral("loss 25.0%")));
+    CHECK(report.tooltipText().contains(QStringLiteral("failed 25.0%")));
     CHECK(report.tooltipText().contains(QStringLiteral("route verified")));
 }
 
@@ -84,6 +85,33 @@ TEST_CASE("A completely failed latency report has an error class and no fake lat
     CHECK(report.healthScore == 0);
     CHECK(report.errorClass == QStringLiteral("proxy"));
     CHECK(report.tooltipText().contains(QStringLiteral("proxy: temporary core failed to start")));
+}
+
+TEST_CASE("Quality sorting uses health scores and keeps unmeasured nodes separate from failures", "[LatencyReport]")
+{
+    LatencyReport reliable, fast, slower, untested, unsupported, failed;
+    reliable.samples = { sample(150, 150), sample(160, 160) };
+    fast.samples = { sample(30, 30), sample(-1, 1000, false) };
+    slower.samples = { sample(250, 250) };
+    failed.samples = { sample(-1, 1000, false) };
+    unsupported.errorClass = QStringLiteral("unsupported");
+    LatencyReport::Finalize(reliable);
+    LatencyReport::Finalize(fast);
+    LatencyReport::Finalize(slower);
+    LatencyReport::Finalize(failed);
+    REQUIRE(reliable.healthScore > fast.healthScore);
+    REQUIRE(reliable.healthScore == slower.healthScore);
+    CHECK(reliable.qualitySortKey(false) < fast.qualitySortKey(false));
+    CHECK(reliable.qualitySortKey(true) > fast.qualitySortKey(true));
+    for (bool ascending : { false, true })
+    {
+        CHECK(reliable.qualitySortKey(ascending) < slower.qualitySortKey(ascending));
+        CHECK(slower.qualitySortKey(ascending) < untested.qualitySortKey(ascending));
+        CHECK(fast.qualitySortKey(ascending) < untested.qualitySortKey(ascending));
+        CHECK(untested.qualitySortKey(ascending) < unsupported.qualitySortKey(ascending));
+        CHECK(unsupported.qualitySortKey(ascending) < failed.qualitySortKey(ascending));
+    }
+    CHECK(LatencyDisplay::details(reliable).contains(QStringLiteral("100/100")));
 }
 
 TEST_CASE("Latency reports round-trip through JSON and ConnectionObject", "[LatencyReport][Settings]")
@@ -129,13 +157,19 @@ TEST_CASE("Latency reports round-trip through JSON and ConnectionObject", "[Late
 TEST_CASE("Latency probe sample count and timeout have safe defaults and persist", "[LatencyReport][Settings]")
 {
     qxray::base::config::qxrayConfig_Network network;
-    CHECK(network.latencyTestCount == 3);
+    CHECK(network.latencyTestCount == 5);
+    CHECK(network.latencyTestingMethod == qxray::base::config::REALPING);
+    CHECK(network.latencyConcurrency == 4);
+    network.latencyConcurrency = 6;
+    network.latencyTestingMethod = qxray::base::config::ICMPING;
     CHECK(network.latencyTestTimeoutMs == 8000);
     network.latencyTestCount = 7;
     network.latencyTestTimeoutMs = 15000;
     const auto serialized = network.toJson();
     const auto loaded = qxray::base::config::qxrayConfig_Network::fromJson(serialized);
     CHECK(loaded.latencyTestCount == 7);
+    CHECK(loaded.latencyConcurrency == 6);
+    CHECK(loaded.latencyTestingMethod == qxray::base::config::ICMPING);
     CHECK(loaded.latencyTestTimeoutMs == 15000);
     CHECK(network.latencyRealPingTestURL.contains(QStringLiteral("generate_204")));
     CHECK(network.bandwidthDownloadTestURL.contains(QStringLiteral("speed.cloudflare.com")));
@@ -175,7 +209,9 @@ TEST_CASE("Latency diagnostics cover UDP transports, MTU guidance, health and hi
     LatencyReport::Finalize(report);
     CHECK(report.lossPercent == 50.0);
     CHECK(report.healthStatus() == QStringLiteral("degraded"));
-    CHECK(report.diagnosisText().contains(QStringLiteral("packet loss")));
+    CHECK_FALSE(report.diagnosisText().contains(QStringLiteral("packet loss")));
+    CHECK(report.unstable());
+    CHECK(report.diagnosisText().contains(QStringLiteral("timeout")));
     CHECK(report.diagnosisText().contains(QStringLiteral("Local MTU 1400")));
     CHECK(report.diagnosisText().contains(QStringLiteral("1200")));
     CHECK(report.tooltipText().contains(QStringLiteral("local MTU 1400")));
@@ -215,6 +251,82 @@ TEST_CASE("Latency diagnostics cover UDP transports, MTU guidance, health and hi
     const auto loaded = qxray::base::ConnectionObject::fromJson(connection.toJson());
     CHECK(loaded.latencyHistoryJson == connection.latencyHistoryJson);
     CHECK(loaded.bandwidthReportJson == connection.bandwidthReportJson);
+}
+
+TEST_CASE("Median, first attempt and history preserve measurement identity", "[LatencyReport]")
+{
+    using namespace qxray::components::latency;
+    LatencyReport report;
+    report.scope = "proxy";
+    report.method = "realping";
+    report.url = "https://example.test/a";
+    report.samples = { sample(680, 690), sample(120, 150), sample(130, 160) };
+    LatencyReport::Finalize(report);
+    REQUIRE(report.median == 130);
+    CHECK(report.avg == 310);
+    CHECK(report.coldMs == 680);
+    CHECK(report.warmAvgMs == 125);
+    CHECK(report.summaryText() == "130 ms");
+    CHECK_FALSE(report.unstable());
+    auto slow = report;
+    slow.median = 800;
+    CHECK(report.sortKey(true) < slow.sortKey(true));
+    CHECK(report.sortKey(false) > slow.sortKey(false));
+    QList<LatencyHistoryPoint> history;
+    history = LatencyHistory::append(history, report);
+    auto other = report;
+    other.scope = "active";
+    history = LatencyHistory::append(history, other);
+    other = report;
+    other.method = "tcping";
+    history = LatencyHistory::append(history, other);
+    other = report;
+    other.url = "https://example.test/b";
+    history = LatencyHistory::append(history, other);
+    const auto filtered = LatencyHistory::matching(LatencyHistory::fromJson(LatencyHistory::toJson(history)), report);
+    REQUIRE(filtered.size() == 1);
+    CHECK(LatencyHistory::summarize(filtered).latestAvg == 130);
+    report.samples = { sample(-1, 1000, false), sample(5, 10), sample(-1, 1000, false) };
+    LatencyReport::Finalize(report);
+    CHECK(report.unstable());
+    CHECK(report.coldMs == -1);
+    CHECK(report.warmAvgMs == 5);
+    CHECK(report.median == 5);
+    for (bool ascending : { false, true })
+    {
+        CHECK(slow.sortKey(ascending) < report.sortKey(ascending));
+        CHECK(report.sortKey(ascending) < LatencyReport{}.sortKey(ascending));
+    }
+    CHECK_FALSE(report.tooltipText().contains("warm"));
+    report.samples = { sample(-1, 250) }; // Missing TTFB cannot use the transfer duration.
+    LatencyReport::Finalize(report);
+    CHECK(report.median == -1);
+    CHECK(report.failed == 1);
+}
+
+TEST_CASE("The latency display keeps the median, pending state and target identity consistent", "[LatencyReport]")
+{
+    LatencyReport report;
+    report.method = "realping";
+    report.scope = "proxy";
+    report.timestampMs = 1700000000123LL;
+    report.url = "https://user:secret@example.test/probe?key=token#fragment";
+    report.samples = { sample(-1, 1000, false), sample(15, 17) };
+    LatencyReport::Finalize(report);
+    CHECK(LatencyDisplay::value(report.median, report).startsWith("15 ms"));
+    CHECK(LatencyDisplay::value(report.median, report).contains(QChar(0x26a0)));
+    CHECK(LatencyDisplay::value(report.median, report, true).contains(QChar(0x2026)));
+    const auto tip = LatencyDisplay::tooltip(report);
+    CHECK(tip.contains("TTFB"));
+    CHECK(tip.contains("example.test/probe"));
+    CHECK_FALSE(tip.contains("secret"));
+    CHECK_FALSE(tip.contains("token"));
+    CHECK_FALSE(tip.contains("fragment"));
+    CHECK_FALSE(tip.contains("First probe"));
+    CHECK(LatencyDisplay::value(LATENCY_TEST_VALUE_ERROR, report) == "Timeout");
+    CHECK(LatencyDisplay::value(LATENCY_TEST_VALUE_UNSUPPORTED, {}) == "Unsupported");
+    CHECK(LatencyDisplay::value(LATENCY_TEST_VALUE_NODATA, {}) == "Not tested");
+    CHECK(LatencyDisplay::value(LATENCY_TEST_VALUE_NODATA, {}, true) == "Testing...");
 }
 
 TEST_CASE("Bandwidth reports stay separate from latency data and round-trip", "[BandwidthReport]")

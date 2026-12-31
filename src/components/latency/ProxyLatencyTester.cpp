@@ -1,6 +1,7 @@
 #include "ProxyLatencyTester.hpp"
 
 #include "NetworkDiagnostics.hpp"
+#include "RealPing.hpp"
 #include "ProbeCoreConfig.hpp"
 #include "base/qxrayBase.hpp"
 #include "core/kernel/KernelCore.hpp"
@@ -35,31 +36,6 @@ namespace qxray::components::latency
     namespace
     {
         std::once_flag curlInitFlag;
-
-        int proxyLatencyProgress(void *userdata, curl_off_t, curl_off_t, curl_off_t, curl_off_t)
-        {
-            const auto *tester = static_cast<const ProxyLatencyTester *>(userdata);
-            return tester->isStopRequested() ? 1 : 0;
-        }
-
-        size_t abortOnBody(char *, size_t size, size_t nmemb, void *)
-        {
-            // The first body chunk is enough to know TTFB and status. Returning
-            // 0 makes curl stop downloading large payloads immediately.
-            Q_UNUSED(size)
-            Q_UNUSED(nmemb)
-            return 0;
-        }
-
-        int usToMs(curl_off_t microseconds)
-        {
-            return microseconds >= 0 ? static_cast<int>(std::llround(static_cast<double>(microseconds) / 1000.0)) : -1;
-        }
-
-        bool isUsableHttpCode(long code)
-        {
-            return code >= 200 && code < 400;
-        }
     } // namespace
 
     ProxyLatencyTester::ProxyLatencyTester(int timeoutMs, QObject *parent) : QThread(parent), timeoutMs(timeoutMs)
@@ -75,6 +51,7 @@ namespace qxray::components::latency
 
     void ProxyLatencyTester::stop()
     {
+        QMutexLocker locker(&queueMutex);
         stopRequested = true;
         wake.wakeAll();
     }
@@ -85,27 +62,34 @@ namespace qxray::components::latency
     }
 
     bool ProxyLatencyTester::enqueue(const QString &id, const QJsonObject &preparedConfig, const QString &method, int samples,
-                                     int requestTimeoutMs, const QString &url, const QString &transport)
+                                     int requestTimeoutMs, const QString &url, const QString &transport,
+                                     std::shared_ptr<LatencyCancellation> cancellation)
     {
         if (stopRequested)
             return false;
         Request request;
         request.id = id;
         request.config = preparedConfig;
-        request.method = method.isEmpty() ? QStringLiteral("proxy") : method;
+        request.cancellation = cancellation ? std::move(cancellation) : std::make_shared<LatencyCancellation>();
+        Q_UNUSED(method)
+        // Resolve settings on the caller thread, before Preferences can change them.
+        if (QvCoreApplication && IsXrayCore(GlobalConfig.kernelConfig.coreType))
+        {
+            request.kernelPath = GlobalConfig.kernelConfig.KernelPath();
+            request.assetsPath = GlobalConfig.kernelConfig.AssetsPath();
+        }
         request.samples = samples > 0 ? samples : kDefaultSamples;
         request.timeoutMs = requestTimeoutMs > 0 ? requestTimeoutMs : timeoutMs;
         request.url = url;
         if (request.url.isEmpty())
-            request.url = QStringLiteral("https://www.gstatic.com/generate_204");
+            request.url = QString::fromLatin1(qxrayConfig_Network::defaultLatencyUrl);
         request.transport = transport.isEmpty() ? QStringLiteral("proxy") : transport;
         {
             QMutexLocker locker(&queueMutex);
-            if (pending.contains(id) || activeGenerations.contains(id))
+            if (stopRequested || activeGenerations.contains(id))
                 return false;
             request.generation = ++nextGeneration;
             activeGenerations.insert(id, request.generation);
-            pending.insert(id);
             queue.enqueue(request);
         }
         wake.wakeOne();
@@ -114,22 +98,23 @@ namespace qxray::components::latency
 
     bool ProxyLatencyTester::isPending(const QString &id) const
     {
-        return pending.contains(id);
+        QMutexLocker locker(&queueMutex);
+        return activeGenerations.contains(id);
     }
 
     int ProxyLatencyTester::pendingCount() const
     {
-        return pending.size();
+        QMutexLocker locker(&queueMutex);
+        return activeGenerations.size();
     }
 
     void ProxyLatencyTester::forget(const QString &id)
     {
         QMutexLocker locker(&queueMutex);
-        pending.remove(id);
         activeGenerations.remove(id);
     }
 
-    bool ProxyLatencyTester::isCandidateConfig(const QJsonObject &preparedConfig) const
+    bool ProxyLatencyTester::isCandidateConfig(const QJsonObject &preparedConfig)
     {
         const auto outbounds = preparedConfig.value(QStringLiteral("outbounds")).toArray();
         if (outbounds.isEmpty() || !outbounds.first().isObject())
@@ -138,31 +123,10 @@ namespace qxray::components::latency
         return !first.value(QStringLiteral("protocol")).toString().trimmed().isEmpty();
     }
 
-    QString classifyCurlFailure(CURLcode code, const QByteArray &errorBuffer)
-    {
-        const auto text = QString::fromUtf8(errorBuffer).toLower();
-        if (text.contains(QStringLiteral("timed out")) || code == CURLE_OPERATION_TIMEDOUT)
-            return QStringLiteral("timeout");
-        if (code == CURLE_ABORTED_BY_CALLBACK)
-            return QStringLiteral("cancelled");
-        if (code == CURLE_COULDNT_RESOLVE_HOST || code == CURLE_COULDNT_RESOLVE_PROXY || text.contains(QStringLiteral("resolve")))
-            return QStringLiteral("dns");
-        if (code == CURLE_SSL_CONNECT_ERROR || code == CURLE_PEER_FAILED_VERIFICATION || code == CURLE_SSL_CACERT ||
-            code == CURLE_SSL_CERTPROBLEM || code == CURLE_SSL_CIPHER || code == CURLE_SSL_ENGINE_NOTFOUND ||
-            text.contains(QStringLiteral("ssl")) || text.contains(QStringLiteral("tls")) || text.contains(QStringLiteral("certificate")))
-            return QStringLiteral("tls");
-        if (code == CURLE_COULDNT_CONNECT)
-            return text.contains(QStringLiteral("proxy")) ? QStringLiteral("proxy") : QStringLiteral("connect");
-        if (code == CURLE_TOO_MANY_REDIRECTS || code == CURLE_GOT_NOTHING || code == CURLE_WEIRD_SERVER_REPLY ||
-            text.contains(QStringLiteral("http")))
-            return QStringLiteral("http");
-        return QStringLiteral("unknown");
-    }
-
     LatencyReport ProxyLatencyTester::failedReport(const Request &request, const QString &errorClass, const QString &message)
     {
         LatencyReport report;
-        report.method = request.method;
+        report.method = QStringLiteral("realping");
         report.scope = QStringLiteral("proxy");
         report.transport = request.transport;
         report.url = request.url;
@@ -191,7 +155,7 @@ namespace qxray::components::latency
         if (stopRequested)
             return;
         emit reportReady(request.id, report);
-        emit resultReady(request.id, report.avg >= 0 ? report.avg : static_cast<int>(LATENCY_TEST_VALUE_ERROR));
+        emit resultReady(request.id, report.median >= 0 ? report.median : static_cast<int>(LATENCY_TEST_VALUE_ERROR));
     }
 
     bool ProxyLatencyTester::reservePorts(const Batch &requests, QList<TargetPort> &ports, QString *error)
@@ -227,7 +191,7 @@ namespace qxray::components::latency
                 }
                 used.insert(port);
                 listeners.append(server);
-                ports.append(TargetPort{ port, QString() });
+                ports.append(TargetPort{ port });
                 acquired = true;
             }
             if (!acquired)
@@ -245,146 +209,79 @@ namespace qxray::components::latency
     LatencyReport ProxyLatencyTester::measureTarget(const Request &request, const TargetPort &port)
     {
         LatencyReport report;
-        report.method = request.method;
         report.scope = QStringLiteral("proxy");
         report.transport = request.transport;
         report.url = request.url;
-        report.timestampMs = QDateTime::currentMSecsSinceEpoch();
-        report.routeVerified = false;
         report.localMtu = NetworkDiagnostics::detectLocalMtu();
-        const int probeTimeout = request.timeoutMs > 0 ? request.timeoutMs : timeoutMs;
-        const auto proxyBytes = QStringLiteral("socks5h://127.0.0.1:%1").arg(port.port).toUtf8();
-        const auto urlBytes = request.url.toUtf8();
-
-        for (int i = 0; i < request.samples; ++i)
-        {
-            if (stopRequested)
-                break;
-            LatencySample sample;
-            CURL *curl = curl_easy_init();
-            if (!curl)
-            {
-                sample.error = QStringLiteral("curl_easy_init failed");
-                sample.errorClass = QStringLiteral("unknown");
-                report.samples.append(sample);
-                continue;
-            }
-            char errorBuffer[CURL_ERROR_SIZE] = {};
-            curl_easy_setopt(curl, CURLOPT_URL, urlBytes.constData());
-            curl_easy_setopt(curl, CURLOPT_PROXY, proxyBytes.constData());
-            curl_easy_setopt(curl, CURLOPT_PROXYTYPE, CURLPROXY_SOCKS5_HOSTNAME);
-            curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, &abortOnBody);
-            curl_easy_setopt(curl, CURLOPT_CONNECTTIMEOUT_MS, static_cast<long>(probeTimeout));
-            curl_easy_setopt(curl, CURLOPT_TIMEOUT_MS, static_cast<long>(probeTimeout));
-            curl_easy_setopt(curl, CURLOPT_NOSIGNAL, 1L);
-            curl_easy_setopt(curl, CURLOPT_NOPROGRESS, 0L);
-            curl_easy_setopt(curl, CURLOPT_XFERINFOFUNCTION, &proxyLatencyProgress);
-            curl_easy_setopt(curl, CURLOPT_XFERINFODATA, this);
-            curl_easy_setopt(curl, CURLOPT_ERRORBUFFER, errorBuffer);
-
-            QElapsedTimer timer;
-            timer.start();
-            const CURLcode code = curl_easy_perform(curl);
-            const qint64 elapsedMs = timer.elapsed();
-            long responseCode = 0;
-            curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, &responseCode);
-            curl_off_t dnsUs = -1, connectUs = -1, appConnectUs = -1, ttfbUs = -1, totalUs = -1;
-            curl_easy_getinfo(curl, CURLINFO_NAMELOOKUP_TIME_T, &dnsUs);
-            curl_easy_getinfo(curl, CURLINFO_CONNECT_TIME_T, &connectUs);
-            curl_easy_getinfo(curl, CURLINFO_APPCONNECT_TIME_T, &appConnectUs);
-            curl_easy_getinfo(curl, CURLINFO_STARTTRANSFER_TIME_T, &ttfbUs);
-            curl_easy_getinfo(curl, CURLINFO_TOTAL_TIME_T, &totalUs);
-
-            const bool bodyAbortedAfterHeaders = code == CURLE_WRITE_ERROR && isUsableHttpCode(responseCode) && ttfbUs > 0;
-            if ((code == CURLE_OK || bodyAbortedAfterHeaders) && isUsableHttpCode(responseCode))
-            {
-                sample.ok = true;
-                sample.ttfbMs = ttfbUs >= 0 ? usToMs(ttfbUs) : static_cast<int>(elapsedMs);
-                sample.totalMs = totalUs >= 0 ? usToMs(totalUs) : static_cast<int>(elapsedMs);
-                sample.dnsMs = dnsUs >= 0 ? usToMs(dnsUs) : -1;
-                sample.connectMs = connectUs >= 0 ? usToMs(connectUs) : -1;
-                if (appConnectUs > 0)
-                {
-                    sample.handshakeMs = usToMs(appConnectUs);
-                    sample.tlsMs = connectUs >= 0 && appConnectUs >= connectUs ? usToMs(appConnectUs - connectUs) : -1;
-                }
-                else
-                {
-                    sample.handshakeMs = -1;
-                    sample.tlsMs = -1;
-                }
-            }
-            else
-            {
-                sample.ok = false;
-                if (code == CURLE_OK || bodyAbortedAfterHeaders)
-                {
-                    sample.errorClass = QStringLiteral("http");
-                    sample.error = QStringLiteral("HTTP status %1").arg(responseCode);
-                }
-                else if (code == CURLE_WRITE_ERROR && responseCode > 0 && !isUsableHttpCode(responseCode))
-                {
-                    sample.errorClass = QStringLiteral("http");
-                    sample.error = QStringLiteral("HTTP status %1").arg(responseCode);
-                }
-                else
-                {
-                    sample.errorClass = classifyCurlFailure(code, QByteArray(errorBuffer));
-                    sample.error = errorBuffer[0] != '\0' ? QString::fromUtf8(errorBuffer) : QString::fromUtf8(curl_easy_strerror(code));
-                }
-            }
-            curl_easy_cleanup(curl);
-            report.samples.append(sample);
-            if (stopRequested)
-                break;
-        }
-        report.routeVerified = !stopRequested && !report.samples.isEmpty();
-        LatencyReport::Finalize(report);
+        const auto proxy = QStringLiteral("socks5h://127.0.0.1:%1").arg(port.port).toStdString();
+        realping::measureHttp(report, proxy, request.samples, request.timeoutMs, &stopRequested, &request.cancellation->requested);
         return report;
     }
 
-    QList<LatencyReport> ProxyLatencyTester::probeBatch(const Batch &requests, const QList<TargetPort> &ports, bool *buildFailed)
+    void ProxyLatencyTester::probeBatch(const Batch &batch)
     {
-        if (buildFailed)
-            *buildFailed = false;
-        QList<LatencyReport> reports;
-        const auto failAll = [&](const QString &errorClass, const QString &message) {
-            reports.clear();
-            for (const auto &request : requests)
-                reports.append(failedReport(request, errorClass, message));
-            return reports;
+        // A cancelled job still owes the scheduler exactly one completion.
+        // Keep other nodes in this core running independently.
+        Batch requests;
+        for (const auto &request : batch)
+        {
+            if (request.cancellation->requested)
+                emitFinished(request, {});
+            else
+                requests.append(request);
+        }
+        if (requests.isEmpty())
+            return;
+        const auto allCancelled = [&] {
+            return std::all_of(requests.cbegin(), requests.cend(), [](const Request &request) { return request.cancellation->requested.load(); });
         };
-        if (!IsXrayCore(GlobalConfig.kernelConfig.coreType))
+        const auto failAll = [&](const QString &errorClass, const QString &message) {
+            for (const auto &request : requests)
+                emitFinished(request, failedReport(request, errorClass, message));
+        };
+        // A broken outbound or conflicting chain must not fail unrelated nodes.
+        const auto retryIndividually = [&](const QString &errorClass, const QString &message) {
+            if (requests.size() == 1)
+                return failAll(errorClass, message);
+            for (const auto &request : requests)
+            {
+                if (stopRequested)
+                    break;
+                probeBatch({ request });
+            }
+        };
+        const auto &kernelPath = requests.first().kernelPath;
+        const auto &assetsPath = requests.first().assetsPath;
+        if (kernelPath.isEmpty())
             return failAll(QStringLiteral("config"), QStringLiteral("Xray core is required for end-to-end proxy probing"));
-        if (ports.size() != requests.size())
-            return failAll(QStringLiteral("config"), QStringLiteral("Probe ports were not reserved"));
+        QList<TargetPort> ports;
+        QString portError;
+        if (!reservePorts(requests, ports, &portError))
+            return retryIndividually(QStringLiteral("config"), portError);
 
         QList<ProbeCoreTarget> targets;
         for (int i = 0; i < requests.size(); ++i)
         {
             auto normalized = requests.at(i).config;
             // Normalization may return false when no legacy rewrite was needed.
-            NormalizeConfigForCore(normalized, GlobalConfig.kernelConfig.coreType);
+            NormalizeConfigForCore(normalized, CORE_XRAY);
             targets.append(ProbeCoreTarget{ requests.at(i).id, normalized, ports.at(i).port });
         }
         QJsonObject merged;
         QString buildError;
         if (!BuildProbeCoreConfig(targets, merged, nullptr, &buildError))
         {
-            if (buildFailed)
-                *buildFailed = true;
-            return failAll(QStringLiteral("config"), QStringLiteral("Failed to build probe configuration: %1").arg(buildError));
+            return retryIndividually(QStringLiteral("config"), QStringLiteral("Failed to build probe configuration: %1").arg(buildError));
         }
 
         QTemporaryFile configFile(QDir::tempPath() + QStringLiteral("/qxray-outbound-probe-XXXXXX.json"));
         if (!configFile.open())
             return failAll(QStringLiteral("config"), QStringLiteral("Could not create the temporary probe configuration"));
-        configFile.write(QJsonDocument(merged).toJson(QJsonDocument::Compact));
-        configFile.flush();
+        const auto configData = QJsonDocument(merged).toJson(QJsonDocument::Compact);
+        if (configFile.write(configData) != configData.size() || !configFile.flush())
+            return failAll(QStringLiteral("config"), QStringLiteral("Could not write the temporary probe configuration"));
         configFile.close();
 
-        const auto kernelPath = GlobalConfig.kernelConfig.KernelPath();
-        const auto assetsPath = GlobalConfig.kernelConfig.AssetsPath();
         QProcess process;
         process.setProcessChannelMode(QProcess::MergedChannels);
         auto env = QProcessEnvironment::systemEnvironment();
@@ -400,7 +297,7 @@ namespace qxray::components::latency
         QList<bool> readyList;
         readyList.fill(false, ports.size());
         int readyCount = 0;
-        while (!stopRequested && startup.elapsed() < 3500 && process.state() != QProcess::NotRunning && readyCount < ports.size())
+        while (!stopRequested && !allCancelled() && startup.elapsed() < 3500 && process.state() != QProcess::NotRunning && readyCount < ports.size())
         {
             for (int i = 0; i < ports.size(); ++i)
             {
@@ -419,18 +316,22 @@ namespace qxray::components::latency
                     break;
                 }
             }
-            if (readyCount < ports.size() && process.state() != QProcess::NotRunning)
-                QThread::msleep(20);
+            // The worker does not run a Qt event loop. Pump process events
+            // here so an invalid configuration can be retried immediately.
+            if (readyCount < ports.size() && process.waitForFinished(20))
+                break;
         }
 
-        if (stopRequested)
+        if (stopRequested || allCancelled())
         {
             if (process.state() != QProcess::NotRunning)
             {
                 process.kill();
                 process.waitForFinished(1500);
             }
-            return QList<LatencyReport>{};
+            for (const auto &request : requests)
+                emitFinished(request, {});
+            return;
         }
         if (process.state() == QProcess::NotRunning || readyCount < ports.size())
         {
@@ -442,23 +343,25 @@ namespace qxray::components::latency
             }
             LOG("The temporary Xray probe core did not open all loopback inbounds." +
                 (output.isEmpty() ? QString() : " " + output.left(800)));
-            return failAll(QStringLiteral("proxy"), QStringLiteral("Temporary probe core failed to start"));
+            return retryIndividually(QStringLiteral("proxy"), QStringLiteral("Temporary probe core failed to start"));
         }
 
-        reports.resize(requests.size());
         std::atomic<int> nextIndex{ 0 };
-        const int workerCount = std::max(1, std::min<int>(4, static_cast<int>(requests.size())));
+        const int workerCount = std::max(1, std::min<int>(16, static_cast<int>(requests.size())));
         std::vector<std::thread> threads;
         threads.reserve(static_cast<std::size_t>(workerCount));
         for (int worker = 0; worker < workerCount; ++worker)
         {
-            threads.emplace_back([this, &requests, &ports, &reports, &nextIndex]() {
+            threads.emplace_back([this, &requests, &ports, &nextIndex]() {
                 while (!stopRequested)
                 {
                     const int index = nextIndex.fetch_add(1);
                     if (index >= requests.size())
                         break;
-                    reports[index] = measureTarget(requests.at(index), ports.at(index));
+                    const auto &request = requests.at(index);
+                    // Release the scheduler slot immediately, even if another
+                    // target in the same process still has timeouts pending.
+                    emitFinished(request, measureTarget(request, ports.at(index)));
                 }
             });
         }
@@ -470,7 +373,6 @@ namespace qxray::components::latency
             process.kill();
             process.waitForFinished(1500);
         }
-        return reports;
     }
 
     void ProxyLatencyTester::run()
@@ -486,78 +388,26 @@ namespace qxray::components::latency
                 if (stopRequested)
                     break;
                 batch.append(queue.dequeue());
-                // Coalesce probes started by the same group / batch action into
-                // one temporary core so they share one Xray startup.
+                // A batch must use the same core, even during a settings change.
                 QElapsedTimer coalesce;
                 coalesce.start();
-                while (!stopRequested && coalesce.elapsed() < kCoalesceWindowMs)
+                while (!stopRequested && batch.size() < 16)
                 {
-                    while (!queue.isEmpty())
-                        batch.append(queue.dequeue());
-                    const qint64 remaining = kCoalesceWindowMs - coalesce.elapsed();
-                    if (remaining > 0)
-                        wake.wait(&queueMutex, remaining);
-                }
-                while (!queue.isEmpty())
-                    batch.append(queue.dequeue());
-            }
-            if (stopRequested)
-                break;
-
-            QList<TargetPort> ports;
-            QString portError;
-            if (!reservePorts(batch, ports, &portError))
-            {
-                for (const auto &request : batch)
-                    emitFinished(request, failedReport(request, QStringLiteral("config"), portError));
-                continue;
-            }
-
-            bool buildFailed = false;
-            auto reports = probeBatch(batch, ports, &buildFailed);
-            if (buildFailed && batch.size() > 1)
-            {
-                // A chained configuration can carry fixed loopback ports that
-                // collide with another target in the same batch. Fall back to
-                // probing such targets one by one.
-                for (const auto &request : batch)
-                {
-                    if (stopRequested)
-                        break;
-                    Batch single{ request };
-                    QList<TargetPort> singlePorts;
-                    QString singleError;
-                    if (!reservePorts(single, singlePorts, &singleError))
+                    if (!queue.isEmpty())
                     {
-                        emitFinished(request, failedReport(request, QStringLiteral("config"), singleError));
+                        if (queue.head().kernelPath != batch.first().kernelPath || queue.head().assetsPath != batch.first().assetsPath)
+                            break;
+                        batch.append(queue.dequeue());
                         continue;
                     }
-                    bool singleBuildFailed = false;
-                    auto singleReports = probeBatch(single, singlePorts, &singleBuildFailed);
-                    if (!singleReports.isEmpty())
-                        emitFinished(request, singleReports.first());
-                    else
-                        emitFinished(request, failedReport(request, QStringLiteral("config"), singleError));
+                    const auto remaining = kCoalesceWindowMs - coalesce.elapsed();
+                    if (remaining <= 0)
+                        break;
+                    wake.wait(&queueMutex, remaining);
                 }
-                continue;
             }
-            if (reports.size() != batch.size())
-            {
-                if (stopRequested)
-                    continue;
-                for (const auto &request : batch)
-                    emitFinished(request, failedReport(request, QStringLiteral("proxy"), QStringLiteral("Probe did not produce a result")));
-                continue;
-            }
-            for (int i = 0; i < batch.size(); ++i)
-            {
-                if (stopRequested)
-                    break;
-                const auto &request = batch.at(i);
-                LOG("End-to-end proxy probe for " + request.id +
-                    (reports.at(i).avg < 0 ? QStringLiteral(" failed.") : QStringLiteral(" completed in %1 ms.").arg(reports.at(i).avg)));
-                emitFinished(request, reports.at(i));
-            }
+            if (!stopRequested)
+                probeBatch(batch);
         }
     }
 } // namespace qxray::components::latency

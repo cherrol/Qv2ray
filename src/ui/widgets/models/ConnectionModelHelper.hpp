@@ -2,6 +2,7 @@
 #include "base/qxrayBase.hpp"
 #include "base/models/ConnectionViewState.hpp"
 
+#include <QPersistentModelIndex>
 #include <QSet>
 #include <QStandardItem>
 #include <QStandardItemModel>
@@ -16,7 +17,12 @@ namespace qxray::ui::widgets::models
         ROLE_LATENCY,
         ROLE_IMPORTTIME,
         ROLE_LAST_CONNECTED_TIME,
-        ROLE_DATA_USAGE
+        ROLE_DATA_USAGE,
+        ROLE_QUALITY,
+        ROLE_AVAILABLE,
+        ROLE_IDENTIFIER,
+        ROLE_PROTOCOL,
+        ROLE_SEARCH
     };
 
     class ConnectionListHelper : public QObject
@@ -41,6 +47,13 @@ namespace qxray::ui::widgets::models
         void ToggleGroup(const GroupId &id);
         void RefreshGroupAppearances();
         void RefreshWidgetTheme();
+        void BeginRename(const QModelIndex &index);
+        bool CancelRename();
+
+        static ConnectionGroupPair Identifier(const QModelIndex &index)
+        {
+            return index.data(ROLE_IDENTIFIER).value<ConnectionGroupPair>();
+        }
 
         inline QModelIndex GetConnectionPairIndex(const ConnectionGroupPair &id) const
         {
@@ -65,17 +78,25 @@ namespace qxray::ui::widgets::models
         void OnConnectionLinkedWithGroup(const ConnectionGroupPair &id);
         void ApplyFilters();
         void SyncGroupAppearance(const GroupId &id);
-        void SyncSelection();
+        void ScheduleRefresh(const GroupId &id);
+        void ScheduleLatencyRepaint(const ConnectionId &id);
 
       private:
         QTreeView *parentView;
         QStandardItemModel *model;
+        QPersistentModelIndex editingIndex;
         //
         QString filterText;
         qxray::base::view_state::ConnectionFilterMode filterMode = qxray::base::view_state::ConnectionFilterMode::All;
         QSet<GroupId> collapsedGroups;
+        Qt::SortOrder latencySortOrder = Qt::AscendingOrder;
+        Qt::SortOrder qualitySortOrder = Qt::DescendingOrder;
+        bool latencySortPending = false;
+        QSet<ConnectionId> dirtyLatencyNodes;
+        bool rowsFiltered = false;
         bool adjustingExpansion = false;
         bool applyingFilters = false;
+        QSet<GroupId> changedGroups;
         //
         QHash<GroupId, QStandardItem *> groups;
         QHash<QStandardItem *, GroupId> groupItems;

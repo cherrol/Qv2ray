@@ -443,6 +443,13 @@ For example, for updating subscriptions.</string>
             <item row="1" column="1">
              <layout class="QHBoxLayout" name="horizontalLayout_10">
               <item>
+               <widget class="QRadioButton" name="latencyRealPingRB">
+                <property name="text">
+                 <string>Real latency (TTFB)</string>
+                </property>
+               </widget>
+              </item>
+              <item>
                <widget class="QRadioButton" name="latencyTCPingRB">
                 <property name="text">
                  <string>TCPing</string>
@@ -467,7 +474,7 @@ For example, for updating subscriptions.</string>
             <item row="2" column="0">
              <widget class="QLabel" name="label_40">
               <property name="text">
-               <string>RealPing Test URL</string>
+               <string>Real latency test URL</string>
               </property>
              </widget>
             </item>
@@ -633,8 +640,7 @@ But could damage your server if improperly used.</string>
             <item row="1" column="1">
              <widget class="QCheckBox" name="setTestLatencyCB">
               <property name="toolTip">
-               <string>Run TCPing or ICMPing periodically after connecting to a server.
-qxray will give a more accurate latency value if Enabled, but makes it easy to fingerprint the connection.</string>
+               <string>Repeat the selected latency test every minute while connected. Regular probes may make your traffic easier to identify.</string>
               </property>
               <property name="text">
                <string>Enabled</string>
@@ -1082,10 +1088,25 @@ Custom DNS Settings</string>
               </widget>
              </item>
              <item row="1" column="1">
-              <widget class="QCheckBox" name="setSysProxyCB">
-               <property name="text">
-                <string>Set System Proxy</string>
+              <widget class="QComboBox" name="systemProxyMode">
+               <property name="toolTip">
+                <string>On disconnect, restore the previous settings only if the proxy still belongs to qxray.</string>
                </property>
+               <item>
+                <property name="text">
+                 <string>Manual (tray only)</string>
+                </property>
+               </item>
+               <item>
+                <property name="text">
+                 <string>Automatic (only if no proxy is active)</string>
+                </property>
+               </item>
+               <item>
+                <property name="text">
+                 <string>Replace existing proxy on connect</string>
+                </property>
+               </item>
               </widget>
              </item>
             </layout>
@@ -2520,6 +2541,7 @@ Custom DNS Settings</string>
   <tabstop>autoStartSubsCombo</tabstop>
   <tabstop>autoStartConnCombo</tabstop>
   <tabstop>startMinimizedCB</tabstop>
+  <tabstop>latencyRealPingRB</tabstop>
   <tabstop>latencyTCPingRB</tabstop>
   <tabstop>latencyICMPingRB</tabstop>
   <tabstop>latencyRealPingTestURLTxt</tabstop>
@@ -2549,7 +2571,7 @@ Custom DNS Settings</string>
   <tabstop>pluginKernelPortAllocateCB</tabstop>
   <tabstop>scrollArea_2</tabstop>
   <tabstop>listenIPTxt</tabstop>
-  <tabstop>setSysProxyCB</tabstop>
+  <tabstop>systemProxyMode</tabstop>
   <tabstop>socksGroupBox</tabstop>
   <tabstop>socksPortLE</tabstop>
   <tabstop>socksUDPCB</tabstop>

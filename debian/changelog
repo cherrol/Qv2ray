@@ -1,3 +1,16 @@
+qxray (3.0.6-1) unstable; urgency=medium
+
+  * New upstream release 3.0.6.
+  * Improve connection testing, subscription updates and profile recovery.
+
+ -- cherrol <575128052@qq.com>  Thu, 31 Dec 2026 11:49:00 +0800
+
+qxray (3.0.3-1) unstable; urgency=medium
+
+  * New upstream release 3.0.3.
+
+ -- cherrol <575128052@qq.com>  Wed, 30 Dec 2026 20:40:00 +0800
+
 qxray (3.0.1-1) unstable; urgency=medium
 
   * New upstream release 3.0.1.

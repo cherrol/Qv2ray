@@ -12,7 +12,7 @@ try { $normalized = [IO.Path]::GetFullPath($target).TrimEnd('\') + '\' } catch {
 # Refuse drive roots: stopping every same-named process on a whole volume would
 # also affect other installations whose executable paths are unreadable.
 if ($normalized.Length -le 3) { exit 0 }
-foreach ($p in @(Get-Process -Name qxray,xray,v2ray,wv2ray -ErrorAction SilentlyContinue)) {
+foreach ($p in @(Get-Process -Name qxray,qv2ray,xray,v2ray,wv2ray -ErrorAction SilentlyContinue)) {
   $path = $null
   try { $path = $p.Path } catch { $path = $null }
   if ([string]::IsNullOrEmpty($path)) { continue }

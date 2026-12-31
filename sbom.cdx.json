@@ -1,14 +1,14 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.5",
-  "serialNumber": "urn:uuid:3121b2c4-2e34-5959-ae1b-81b69cca5b02",
+  "serialNumber": "urn:uuid:498834b9-9e65-5c34-9b32-c137a39fb815",
   "version": 1,
   "metadata": {
     "component": {
       "type": "application",
       "name": "qxray",
-      "version": "3.0.3",
-      "purl": "pkg:github/qxray/qxray@e151b60ef9c823c301494e04ae32a1d98fea1c5a",
+      "version": "3.0.6",
+      "purl": "pkg:github/qxray/qxray@3d4456fa9a2b88efc9086cab911743d0c291e886",
       "licenses": [
         {
           "license": {
@@ -27,7 +27,7 @@
     "properties": [
       {
         "name": "qxray:git-commit",
-        "value": "e151b60ef9c823c301494e04ae32a1d98fea1c5a"
+        "value": "3d4456fa9a2b88efc9086cab911743d0c291e886"
       },
       {
         "name": "qxray:sbom-generated-by",

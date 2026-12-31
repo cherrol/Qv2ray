@@ -3,65 +3,19 @@
 #include "uvw.hpp"
 
 #include <algorithm>
-#include <cstdio>
-
-#ifndef _WIN32
-#include <unistd.h>
-#endif
+#include <chrono>
 
 #define QV_MODULE_NAME "TCPingWorker"
 
 namespace qxray::components::latency::tcping
 {
-    constexpr int conn_timeout_sec = 5;
-
-    int getSocket(int af, int socktype, int proto)
-    {
-        uv_os_sock_t fd;
-#ifndef INVALID_SOCKET
-#define INVALID_SOCKET -1
-#endif
-        if ((fd = socket(af, socktype, proto)) == INVALID_SOCKET)
-        {
-            return -1;
-        }
-
-        // Set TCP connection timeout per-socket level as a kernel-level backstop.
-        // The authoritative per-attempt timeout is the uvw timer in ping().
-        // See [https://github.com/libuv/help/issues/54] for details.
-#if defined(_WIN32) && !defined(__SYMBIAN32__)
-#ifndef TCP_MAXRT
-#define TCP_MAXRT 5
-#endif
-        setsockopt(fd, IPPROTO_TCP, TCP_MAXRT, (char *) &conn_timeout_sec, sizeof(conn_timeout_sec));
-#elif defined(__APPLE__)
-        // (billhoo) MacOS uses TCP_CONNECTIONTIMEOUT to do so.
-        setsockopt(fd, IPPROTO_TCP, TCP_CONNECTIONTIMEOUT, (char *) &conn_timeout_sec, sizeof(conn_timeout_sec));
-#else // Linux like systems
-        uint32_t conn_timeout_ms = conn_timeout_sec * 1000;
-        setsockopt(fd, IPPROTO_TCP, TCP_USER_TIMEOUT, (char *) &conn_timeout_ms, sizeof(conn_timeout_ms));
-#endif
-        return (int) fd;
-    }
-
-    namespace
-    {
-        void closeRawSocket(int fd)
-        {
-#ifdef _WIN32
-            closesocket(static_cast<SOCKET>(fd));
-#else
-            ::close(fd);
-#endif
-        }
-    } // namespace
-
     struct TCPing::Attempt
     {
         std::shared_ptr<uvw::tcp_handle> tcp;
         std::shared_ptr<uvw::timer_handle> timer;
         bool finished = false;
         QString immediateError;
+        std::chrono::steady_clock::time_point start;
 
         ~Attempt()
         {
@@ -96,14 +50,8 @@ namespace qxray::components::latency::tcping
         data.report.transport = QStringLiteral("tcp");
         data.report.url = QStringLiteral("%1:%2").arg(req.host).arg(req.port);
         data.report.timestampMs = QDateTime::currentMSecsSinceEpoch();
-        data.report.routeVerified = true;
         af = isAddr();
-        if (af == -1)
-        {
-            getAddrHandle = loop->resource<uvw::get_addr_info_req>();
-            snprintf(digitBuffer, sizeof(digitBuffer), "%d", req.port);
-        }
-        async_DNS_lookup(0, 0);
+        resolveAndPing();
     }
     TCPing::~TCPing()
     {
@@ -162,10 +110,9 @@ namespace qxray::components::latency::tcping
             data.best = std::min(data.best, ms);
             LatencySample sample;
             sample.ok = true;
-            sample.ttfbMs = static_cast<int>(ms);
+            sample.dnsMs = dnsMs;
             sample.totalMs = static_cast<int>(ms);
             sample.connectMs = static_cast<int>(ms);
-            sample.handshakeMs = static_cast<int>(ms);
             data.report.samples.append(sample);
         }
         else
@@ -176,6 +123,8 @@ namespace qxray::components::latency::tcping
             sample.ok = false;
             sample.error = error;
             sample.errorClass = LatencyReport::ClassifyErrorText(error);
+            if (sample.errorClass == QStringLiteral("unknown"))
+                sample.errorClass = QStringLiteral("connect");
             data.report.samples.append(sample);
         }
 
@@ -201,6 +150,7 @@ namespace qxray::components::latency::tcping
 
             auto tcpClient = loop->resource<uvw::tcp_handle>();
             auto timer = loop->resource<uvw::timer_handle>();
+            req.cancellation->deadline = timer;
             attempt->tcp = tcpClient;
             attempt->timer = timer;
 
@@ -211,13 +161,11 @@ namespace qxray::components::latency::tcping
                     owner->finishAttempt(a, false, 0, QString::fromUtf8(e.what()));
                 }
             });
-            tcpClient->on<uvw::connect_event>([weakAttempt, owner, start = system_clock::now()](auto &, auto &) {
+            tcpClient->on<uvw::connect_event>([weakAttempt, owner](auto &, auto &) {
                 if (auto a = weakAttempt.lock())
                 {
-                    system_clock::time_point end = system_clock::now();
-                    long ms = std::chrono::duration_cast<std::chrono::milliseconds>(end - start).count();
-                    if (ms < 0)
-                        ms = 0;
+                    const auto elapsed = std::chrono::steady_clock::now() - a->start;
+                    const long ms = std::chrono::round<std::chrono::milliseconds>(elapsed).count();
                     owner->finishAttempt(a, true, ms, QString());
                 }
             });
@@ -232,23 +180,7 @@ namespace qxray::components::latency::tcping
             attempts.push_back(attempt);
             ++data.totalCount;
 
-            const int sock = getSocket(af, SOCK_STREAM, IPPROTO_TCP);
-            if (sock == -1)
-            {
-                attempt->immediateError = QStringLiteral("Failed to create socket");
-                timer->start(uvw::timer_handle::time{ 0 }, uvw::timer_handle::time{ 0 });
-                return;
-            }
-
-            const int openRc = tcpClient->open(sock);
-            if (openRc != 0)
-            {
-                closeRawSocket(sock);
-                attempt->immediateError = QString::fromUtf8(uv_strerror(openRc));
-                timer->start(uvw::timer_handle::time{ 0 }, uvw::timer_handle::time{ 0 });
-                return;
-            }
-
+            attempt->start = std::chrono::steady_clock::now();
             const int connectRc = tcpClient->connect(reinterpret_cast<const sockaddr &>(storage));
             if (connectRc != 0)
             {
@@ -258,9 +190,7 @@ namespace qxray::components::latency::tcping
                 timer->start(uvw::timer_handle::time{ 0 }, uvw::timer_handle::time{ 0 });
                 return;
             }
-            // Explicit per-attempt timeout: covers SYN retransmits / blackholed
-            // peers where the socket-level TCP_USER_TIMEOUT may not fire.
-            timer->start(uvw::timer_handle::time{ static_cast<uint64_t>(conn_timeout_sec) * 1000 }, uvw::timer_handle::time{ 0 });
+            timer->start(uvw::timer_handle::time{ static_cast<uint64_t>(req.timeoutMs) }, uvw::timer_handle::time{ 0 });
             return;
         }
     }

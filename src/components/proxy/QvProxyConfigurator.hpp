@@ -68,8 +68,11 @@ namespace qxray::components::proxy
      */
     QString FormatWindowsProxyServer(const QString &address, int port);
 
+    // Only settings this process actually changed can be restored. None of
+    // these functions clear an unrelated proxy, even after a failed query.
+    bool HasManagedSystemProxy();
     SystemProxyResult ClearSystemProxy();
-    SystemProxyResult SetSystemProxy(const QString &address, int http_port, int socks_port);
+    SystemProxyResult SetSystemProxy(const QString &address, int httpPort, int socksPort, bool replaceExisting = false);
 } // namespace qxray::components::proxy
 
 using namespace qxray::components;

@@ -17,6 +17,7 @@ namespace qxray::base::view_state
         All = 0,
         Connected = 1,
         Disconnected = 2,
+        Available = 3,
     };
 
     enum class ConnectionSortField
@@ -24,6 +25,7 @@ namespace qxray::base::view_state
         Name = 0,
         Latency = 1,
         Data = 2,
+        Quality = 3,
     };
 
     // The part of the main window view state that does not depend on widgets.
@@ -47,6 +49,7 @@ namespace qxray::base::view_state
         {
             case ConnectionFilterMode::Connected: return QStringLiteral("connected");
             case ConnectionFilterMode::Disconnected: return QStringLiteral("disconnected");
+            case ConnectionFilterMode::Available: return QStringLiteral("available");
             case ConnectionFilterMode::All: break;
         }
         return QStringLiteral("all");
@@ -63,6 +66,8 @@ namespace qxray::base::view_state
             return ConnectionFilterMode::Connected;
         if (key == QStringLiteral("disconnected"))
             return ConnectionFilterMode::Disconnected;
+        if (key == QStringLiteral("available"))
+            return ConnectionFilterMode::Available;
         return fallback;
     }
 
@@ -72,6 +77,7 @@ namespace qxray::base::view_state
         {
             case ConnectionSortField::Latency: return QStringLiteral("latency");
             case ConnectionSortField::Data: return QStringLiteral("data");
+            case ConnectionSortField::Quality: return QStringLiteral("quality");
             case ConnectionSortField::Name: break;
         }
         return QStringLiteral("name");
@@ -88,15 +94,18 @@ namespace qxray::base::view_state
             return ConnectionSortField::Latency;
         if (key == QStringLiteral("data"))
             return ConnectionSortField::Data;
+        if (key == QStringLiteral("quality"))
+            return ConnectionSortField::Quality;
         return fallback;
     }
 
-    inline bool MatchesConnectionFilter(ConnectionFilterMode mode, bool connected)
+    inline bool MatchesConnectionFilter(ConnectionFilterMode mode, bool connected, bool available = false)
     {
         switch (mode)
         {
             case ConnectionFilterMode::Connected: return connected;
             case ConnectionFilterMode::Disconnected: return !connected;
+            case ConnectionFilterMode::Available: return available;
             case ConnectionFilterMode::All: break;
         }
         return true;

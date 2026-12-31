@@ -1,10 +1,13 @@
 #include "ConfigHandler.hpp"
+#include "SubscriptionPlan.hpp"
 
 #include "components/plugins/QvPluginHost.hpp"
 #include "components/latency/NetworkDiagnostics.hpp"
+#include "components/latency/RealPing.hpp"
 #include "plugins/subscription-adapters/core/LegacySubscriptionDecoder.hpp"
 #include "core/connection/Serialization.hpp"
 #include "core/handler/RouteHandler.hpp"
+#include "core/settings/ProfileBatch.hpp"
 #include "core/settings/SettingsBackend.hpp"
 #include "utils/HTTPRequestHelper.hpp"
 #include "utils/QvHelpers.hpp"
@@ -14,16 +17,34 @@
 #include <QJsonDocument>
 #include <QLineEdit>
 #include <QPointer>
+#include <QTimer>
+#include <vector>
 
 #define QV_MODULE_NAME "ConfigHandler"
 
 namespace qxray::core::handler
 {
-    QvConfigHandler::QvConfigHandler(QObject *parent) : QObject(parent)
+    static std::shared_ptr<qxrayPlugin::LegacySubscriptionDecoder> findSubscriptionDecoder(const QString &type)
+    {
+        for (const auto &plugin : PluginHost->UsablePlugins())
+        {
+            const auto info = PluginHost->GetPlugin(plugin);
+            if (!info || !info->hasComponent(COMPONENT_SUBSCRIPTION_ADAPTER))
+                continue;
+            const auto adapter = info->pluginInterface->SubscriptionAdapter();
+            const auto provider = std::dynamic_pointer_cast<qxrayPlugin::LegacySubscriptionDecoderProvider>(adapter);
+            if (provider)
+                for (const auto &format : adapter->GetInfo())
+                    if (format.id.toString() == type)
+                        return provider->GetSubscriptionDecoder(type);
+        }
+        return {};
+    }
+
+    QvConfigHandler::QvConfigHandler(const QJsonObject &connectionJson, const QJsonObject &groupJson, QObject *parent, DecoderFactory factory)
+        : QObject(parent), subscriptionDecoder(factory ? std::move(factory) : DecoderFactory(findSubscriptionDecoder))
     {
         DEBUG("ConnectionHandler Constructor.");
-        const auto connectionJson = JsonFromString(StringFromFile(qxray_CONFIG_DIR + "connections.json"));
-        const auto groupJson = JsonFromString(StringFromFile(qxray_CONFIG_DIR + "groups.json"));
         //
         for (const auto &connectionId : connectionJson.keys())
         {
@@ -44,34 +65,6 @@ namespace qxray::core::handler
             }
         }
         //
-        for (const auto &id : connections.keys())
-        {
-            auto const &connectionObject = connections.value(id);
-            if (connectionObject.__qvConnectionRefCount == 0)
-            {
-                QFile connectionFile(qxray_CONNECTIONS_DIR + id.toString() + qxray_CONFIG_FILE_EXTENSION);
-                if (connectionFile.exists())
-                {
-                    if (!connectionFile.remove())
-                        LOG("Failed to remove connection config file");
-                }
-                connections.remove(id);
-                LOG("Dropped connection id: " + id.toString() + " since it's not in a group");
-            }
-            else
-            {
-                const auto connectionFilePath = qxray_CONNECTIONS_DIR + id.toString() + qxray_CONFIG_FILE_EXTENSION;
-                connectionRootCache[id] = CONFIGROOT(JsonFromString(StringFromFile(connectionFilePath)));
-                // Older builds persisted TCP/ICMP failures for Hysteria profiles.
-                // Such probes cannot reach a UDP/QUIC endpoint, so do not keep
-                // presenting the misleading "Error" state after upgrading.
-                if (!p_IsDirectLatencyTestSupported(id) && (connections[id].latency == LATENCY_TEST_VALUE_ERROR ||
-                                                             connections[id].latency == LATENCY_TEST_VALUE_UNSUPPORTED))
-                    connections[id].latency = LATENCY_TEST_VALUE_NODATA;
-                DEBUG("Loaded connection id: " + id.toString() + " into cache.");
-            }
-        }
-
         // Force default group name.
         if (!groups.contains(DefaultGroupId))
         {
@@ -79,63 +72,133 @@ namespace qxray::core::handler
             groups[DefaultGroupId].displayName = tr("Default Group");
             groups[DefaultGroupId].isSubscription = false;
         }
+        struct StoredReports
+        {
+            ConnectionId id;
+            QString json;
+            QHash<QString, LatencyReport> decoded;
+        };
+        std::vector<StoredReports> series;
+        series.reserve(connections.size());
+        for (auto it = connections.begin(); it != connections.end(); ++it)
+        {
+            // An unreferenced profile may be the only copy left after a
+            // previous interrupted update. Never delete it during startup.
+            if (it->__qvConnectionRefCount == 0)
+            {
+                groups[DefaultGroupId].connections.append(it.key());
+                it->__qvConnectionRefCount = 1;
+            }
+            // Older indexes have no row summary. Populate it once on upgrade.
+            if (it->protocolLabel.isEmpty())
+                it->protocolLabel = GetConnectionProtocolString(GetConnectionRoot(it.key()));
+            if (!it->latencyReportsByMethodJson.isEmpty())
+                series.push_back({ it.key(), it->latencyReportsByMethodJson, {} });
+            // The single-report field is a legacy projection. Never use it
+            // to infer a measurement method or compare different test URLs.
+            it->latencyReportJson.clear();
+            it->latency = LATENCY_TEST_VALUE_NODATA;
+        }
+        // Workers only see their own JSON and result. Global preferences,
+        // shared caches and Qt objects stay on the owning thread.
+        qxray::core::detail::processProfileBatch(static_cast<qsizetype>(series.size()), 256, [&](qsizetype index) {
+            auto &item = series[index];
+            const auto reports = QJsonDocument::fromJson(item.json.toUtf8()).object();
+            for (auto report = reports.constBegin(); report != reports.constEnd(); ++report)
+            {
+                const auto value = LatencyReport::fromJson(report.value().toObject());
+                if (value.seriesKey() == report.key())
+                    item.decoded.insert(report.key(), value);
+            }
+            return true;
+        });
+        latencySeries.reserve(series.size());
+        for (auto &item : series)
+        {
+            latencySeries.insert(item.id, std::move(item.decoded));
+            p_SelectLatencyReport(item.id);
+        }
         //
         kernelHandler = new KernelInstanceHandler(this);
         connect(kernelHandler, &KernelInstanceHandler::OnCrashed, this, &QvConfigHandler::p_OnKernelCrashed);
         connect(kernelHandler, &KernelInstanceHandler::OnStatsDataAvailable, this, &QvConfigHandler::p_OnStatsDataArrived);
         connect(kernelHandler, &KernelInstanceHandler::OnKernelLogAvailable, this, &QvConfigHandler::OnKernelLogAvailable);
-        connect(kernelHandler, &KernelInstanceHandler::OnConnected, this, &QvConfigHandler::OnConnected);
+        connect(kernelHandler, &KernelInstanceHandler::OnConnected, this, [this](const ConnectionGroupPair &id) {
+            if (IsValidId(id))
+            {
+                connections[id.connectionId].lastConnected = system_clock::to_time_t(system_clock::now());
+                GlobalConfig.lastConnectedId = id;
+            }
+            emit OnConnected(id);
+        });
+        connect(kernelHandler, &KernelInstanceHandler::OnStartFailed, this, [](const QString &message) {
+            QvMessageBoxWarn(nullptr, tr("Failed to start connection"), message);
+        }, Qt::QueuedConnection);
         connect(kernelHandler, &KernelInstanceHandler::OnDisconnected, this, &QvConfigHandler::OnDisconnected);
         //
-        pingHelper = new LatencyTestHost(5, this);
+        pingHelper = new LatencyTestHost(this);
         connect(pingHelper, &LatencyTestHost::OnLatencyTestCompleted, this, &QvConfigHandler::p_OnLatencyDataArrived);
         qRegisterMetaType<qxray::components::latency::LatencyReport>();
-        // A Hysteria/QUIC handshake plus a real HTTPS request can take several
-        // seconds on a high-latency relay; do not report a usable slow node as
-        // failed before the core has had time to complete the request.
-        // A few independent workers keep a whole-group test responsive while
-        // isolating each temporary Xray process from every other probe.
-        constexpr int proxyProbeWorkers = 4;
-        for (int i = 0; i < proxyProbeWorkers; i++)
-        {
-            auto *tester = new qxray::components::latency::ProxyLatencyTester(8000, this);
-            connect(tester, &qxray::components::latency::ProxyLatencyTester::reportReady, this,
-                    &QvConfigHandler::p_OnProxyLatencyReport);
-            tester->start();
-            proxyLatencyTesters.append(tester);
-        }
+        connect(this, &QvConfigHandler::OnDisconnected, this, [this](const ConnectionGroupPair &old) {
+            p_CancelLatencyTests({ old.connectionId }, true, true);
+        });
         qRegisterMetaType<qxray::components::latency::BandwidthReport>();
         bandwidthTester = new qxray::components::latency::BandwidthTester(GlobalConfig.networkConfig.bandwidthTestTimeoutMs, this);
         connect(bandwidthTester, &qxray::components::latency::BandwidthTester::reportReady, this, &QvConfigHandler::p_OnBandwidthReport);
         connect(bandwidthTester, &qxray::components::latency::BandwidthTester::progressChanged, this,
                 [this](const QString &id, const QString &direction, int percent, double mbps) {
                     const ConnectionId connectionId{ id };
-                    if (IsValidId(connectionId))
+                    if (IsValidId(connectionId) && bandwidthStartedAt.contains(connectionId))
                         emit OnBandwidthTestProgress(connectionId, direction, percent, mbps);
                 });
         bandwidthTester->start();
         //
+        profileSaveTimer.setSingleShot(true);
+        profileSaveTimer.setInterval(250);
+        connect(&profileSaveTimer, &QTimer::timeout, this, [this] {
+            if (!SaveConnectionConfig())
+                QvMessageBoxWarn(nullptr, tr("Save failed"), tr("Failed to save the profile changes."));
+        });
         // Save per 1 hour.
         saveTimerId = startTimer(1 * 60 * 60 * 1000);
         // Do not ping all...
         pingConnectionTimerId = startTimer(60 * 1000);
     }
 
-    void QvConfigHandler::SaveConnectionConfig()
+    bool QvConfigHandler::p_CommitProfiles(const QHash<ConnectionId, ConnectionObject> &nodes, const QHash<GroupId, GroupObject> &folders,
+                                          ProfileStore::Changes files)
     {
+        for (auto it = pendingProfileFiles.cbegin(); it != pendingProfileFiles.cend(); ++it)
+            if (!files.contains(it.key()))
+                files.insert(it.key(), it.value());
         QJsonObject connectionsObject;
-        for (const auto &key : connections.keys())
+        for (auto it = nodes.cbegin(); it != nodes.cend(); ++it)
         {
-            connectionsObject[key.toString()] = connections[key].toJson();
+            auto meta = it->toJson();
+            const auto selected = lastLatencyReports.constFind(it.key());
+            if (!it->latencyReportsByMethodJson.isEmpty() && selected != lastLatencyReports.cend())
+                meta.insert("latencyReportJson", JsonToString(selected->toJson(), QJsonDocument::Compact));
+            connectionsObject.insert(it.key().toString(), meta);
         }
-        StringToFileSensitive(JsonToString(connectionsObject), qxray_CONFIG_DIR + "connections.json");
-        //
         QJsonObject groupObject;
-        for (const auto &key : groups.keys())
+        for (auto it = folders.cbegin(); it != folders.cend(); ++it)
+            groupObject.insert(it.key().toString(), it->toJson());
+        files.insert("connections.json", QJsonDocument(connectionsObject).toJson(QJsonDocument::Compact));
+        files.insert("groups.json", QJsonDocument(groupObject).toJson(QJsonDocument::Compact));
+        files.insert("routes.json", QJsonDocument(RouteManager->ToJson()).toJson(QJsonDocument::Compact));
+        if (!ProfileStore(qxray_CONFIG_DIR).commit(files))
         {
-            groupObject[key.toString()] = groups[key].toJson();
+            LOG("Profile save failed. Check the configuration directory and available storage.");
+            return false;
         }
-        StringToFileSensitive(JsonToString(groupObject), qxray_CONFIG_DIR + "groups.json");
+        pendingProfileFiles.clear();
+        profileSaveTimer.stop();
+        return true;
+    }
+
+    bool QvConfigHandler::SaveConnectionConfig()
+    {
+        return p_CommitProfiles(connections, groups);
     }
 
     void QvConfigHandler::timerEvent(QTimerEvent *event)
@@ -160,77 +223,252 @@ namespace qxray::core::handler
 
     void QvConfigHandler::StartLatencyTest()
     {
-        QList<ConnectionId> directTestConnections;
-        const auto method = GlobalConfig.networkConfig.latencyTestingMethod;
-        pingHelper->SetTestCount(GlobalConfig.networkConfig.latencyTestCount);
-        for (const auto &connection : connections.keys())
-        {
-            if (p_ShouldUseActiveRealPing(connection, method) || p_CanUseDirectLatencyTest(connection))
-            {
-                latencyStartedAt[connection] = QDateTime::currentMSecsSinceEpoch();
-                emit OnLatencyTestStarted(connection);
-                directTestConnections.append(connection);
-            }
-            else
-            {
-                if (!p_TryQueueProxyLatencyTest(connection, method))
-                    p_ReportUnsupportedLatency(connection);
-            }
-        }
-        if (!directTestConnections.isEmpty())
-            pingHelper->TestLatency(directTestConnections, method);
+        for (const auto &id : connections.keys())
+            StartLatencyTest(id);
     }
 
     void QvConfigHandler::StartLatencyTest(const GroupId &id)
     {
-        QList<ConnectionId> directTestConnections;
-        const auto method = GlobalConfig.networkConfig.latencyTestingMethod;
-        pingHelper->SetTestCount(GlobalConfig.networkConfig.latencyTestCount);
-        for (const auto &connection : groups[id].connections)
-        {
-            if (p_ShouldUseActiveRealPing(connection, method) || p_CanUseDirectLatencyTest(connection))
-            {
-                latencyStartedAt[connection] = QDateTime::currentMSecsSinceEpoch();
-                emit OnLatencyTestStarted(connection);
-                directTestConnections.append(connection);
-            }
-            else
-            {
-                if (!p_TryQueueProxyLatencyTest(connection, method))
-                    p_ReportUnsupportedLatency(connection);
-            }
-        }
-        if (!directTestConnections.isEmpty())
-            pingHelper->TestLatency(directTestConnections, method);
+        for (const auto &connection : GetConnections(id))
+            StartLatencyTest(connection);
     }
 
     void QvConfigHandler::StartLatencyTest(const ConnectionId &id, qxrayLatencyTestingMethod method)
     {
-        if (p_ShouldUseActiveRealPing(id, method) || p_CanUseDirectLatencyTest(id))
+        p_QueueLatencyTest(id, method, false);
+    }
+
+    void QvConfigHandler::StartActiveLatencyTest(const ConnectionId &id)
+    {
+        if (kernelHandler->CurrentConnection().connectionId == id)
+            p_QueueLatencyTest(id, REALPING, true);
+    }
+
+    bool QvConfigHandler::IsLatencyTestPending(const ConnectionId &id, qxrayLatencyTestingMethod method, bool active) const
+    {
+        const auto it = pendingLatency.constFind(id);
+        return it != pendingLatency.cend() && it->contains(LatencyJob::key(method, active, method == REALPING ? LatencyTestUrl() : QString{}));
+    }
+
+    void QvConfigHandler::CancelLatencyTests(const QSet<ConnectionId> &ids)
+    {
+        p_CancelLatencyTests(ids, false, true);
+    }
+
+    void QvConfigHandler::p_CancelLatencyTests(const QSet<ConnectionId> &ids, bool activeOnly, bool notify)
+    {
+        for (const auto &id : ids)
         {
-            pingHelper->SetTestCount(GlobalConfig.networkConfig.latencyTestCount);
-            latencyStartedAt[id] = QDateTime::currentMSecsSinceEpoch();
-            emit OnLatencyTestStarted(id);
-            pingHelper->TestLatency(id, method);
+            auto pending = pendingLatency.find(id);
+            if (pending == pendingLatency.end())
+                continue;
+            const auto running = runningLatency.constFind(id);
+            bool changed = false;
+            for (auto it = pending->begin(); it != pending->end();)
+            {
+                if (activeOnly && !it.key().startsWith(QStringLiteral("active/")))
+                {
+                    ++it;
+                    continue;
+                }
+                // Keep the running slot until the worker acknowledges completion.
+                // A queued job will be discarded at dequeue without a queue scan.
+                if (running != runningLatency.cend() && running->request.cancellation == it.value())
+                    pingHelper->CancelLatency(running->request);
+                else
+                    it.value()->requested = true;
+                it = pending->erase(it);
+                changed = true;
+            }
+            if (pending->isEmpty())
+                pendingLatency.erase(pending);
+            if (changed && notify && IsValidId(id))
+                emit OnLatencyTestFinished(id, connections.value(id).latency);
+        }
+        if (pendingLatency.isEmpty())
+            latencyQueue.clear();
+    }
+
+    void QvConfigHandler::p_QueueLatencyTest(const ConnectionId &id, qxrayLatencyTestingMethod method, bool active)
+    {
+        if (!IsValidId(id))
+            return;
+        LatencyJob job;
+        job.active = active;
+        job.samples = qBound(1, GlobalConfig.networkConfig.latencyTestCount, 10);
+        job.request.id = id;
+        job.request.method = method;
+        job.request.timeoutMs = qBound(1000, GlobalConfig.networkConfig.latencyTestTimeoutMs, 60000);
+        if (method == REALPING)
+            job.request.url = LatencyTestUrl();
+        if (pendingLatency.value(id).contains(job.key()))
+            return;
+        pendingLatency[id].insert(job.key(), job.request.cancellation);
+        latencyQueue.enqueue(job);
+        emit OnLatencyTestStarted(id);
+        p_ScheduleLatencyDispatch();
+    }
+
+    void QvConfigHandler::p_ReleaseLatencyKey(const LatencyJob &job)
+    {
+        // An invalidated job may still be draining while its replacement
+        // already owns the same key. Only the original owner may release it.
+        if (job.request.cancellation->requested)
+            return;
+        auto it = pendingLatency.find(job.request.id);
+        if (it != pendingLatency.end() && it->remove(job.key()) && it->isEmpty())
+            pendingLatency.erase(it);
+    }
+
+    void QvConfigHandler::p_ScheduleLatencyDispatch()
+    {
+        if (latencyDispatchPending || latencyQueue.isEmpty())
+            return;
+        latencyDispatchPending = true;
+        QTimer::singleShot(0, this, [this] {
+            latencyDispatchPending = false;
+            p_DispatchLatencyTests();
+        });
+    }
+
+    void QvConfigHandler::p_DispatchLatencyTests()
+    {
+        const int limit = qBound(1, GlobalConfig.networkConfig.latencyConcurrency, 16);
+        ProxyLatencyTester *batch = nullptr;
+        // Do not run two measurements for the same node simultaneously. A
+        // different method can wait without blocking other nodes in this pass.
+        auto remaining = latencyQueue.size();
+        while (runningLatency.size() < limit && !latencyQueue.isEmpty() && remaining-- > 0)
+        {
+            auto job = latencyQueue.dequeue();
+            if (job.request.cancellation->requested)
+                continue;
+            const auto id = job.request.id;
+            if (!IsValidId(id))
+            {
+                pendingLatency.remove(id);
+                continue;
+            }
+            if (runningLatency.contains(id))
+            {
+                latencyQueue.enqueue(job);
+                continue;
+            }
+            auto it = runningLatency.insert(id, job);
+            if (!p_StartLatencyJob(it.value(), batch))
+            {
+                LatencyReport report;
+                report.scope = job.active ? "active" : job.request.method == REALPING ? "proxy" : "direct";
+                report.method = LatencyMethodName(job.request.method);
+                report.timestampMs = QDateTime::currentMSecsSinceEpoch();
+                report.url = job.request.url;
+                report.errorClass = QStringLiteral("unsupported");
+                report.errorMessage = tr("This test is unavailable for the selected endpoint or core.");
+                p_FinishLatencyTest(id, report);
+            }
+        }
+    }
+
+    ProxyLatencyTester *QvConfigHandler::p_AcquireLatencyTester()
+    {
+        // Reuse idle workers. A slow target may still be using the previous
+        // batch's core, so the next batch can start independently.
+        for (auto *tester : proxyLatencyTesters)
+            if (!tester->pendingCount())
+                return tester;
+        auto *tester = new ProxyLatencyTester(8000, this);
+        connect(tester, &ProxyLatencyTester::reportReady, this, [this, tester](const QString &id, const LatencyReport &report) {
+            tester->forget(id);
+            p_FinishLatencyTest(ConnectionId(id), report);
+        });
+        tester->start();
+        proxyLatencyTesters.append(tester);
+        return tester;
+    }
+
+    bool QvConfigHandler::p_StartLatencyJob(LatencyJob &job, ProxyLatencyTester *&batch)
+    {
+        auto &request = job.request;
+        if (job.active)
+        {
+            if (kernelHandler->CurrentConnection().connectionId != request.id)
+                return false;
+            request.proxy = realping::RealPing::getProxyAddress();
+            request.totalCount = job.samples;
+            pingHelper->TestLatency(request);
+            return true;
+        }
+        const auto root = GetConnectionRoot(request.id);
+        // GenerateFinalConfig adds a freedom outbound, so validate the actual
+        // node before generation to avoid probing a direct route by accident.
+        if (!ProxyLatencyTester::isCandidateConfig(root))
+            return false;
+        const auto primary = root.value("outbounds").toArray().first().toObject();
+        const auto protocol = primary.value("protocol").toString();
+        const auto network = primary.value("streamSettings").toObject().value("network").toString();
+        if (request.method == REALPING)
+        {
+            if (!IsXrayCore(GlobalConfig.kernelConfig.coreType))
+                return false;
+            const auto config = RouteManager->GenerateFinalConfig(root, NullRoutingId, false);
+            if (!ProxyLatencyTester::isCandidateConfig(config))
+                return false;
+            if (!batch)
+                batch = p_AcquireLatencyTester();
+            return batch->enqueue(request.id.toString(), config, LatencyMethodName(request.method), job.samples,
+                                  request.timeoutMs, request.url, network.isEmpty() ? protocol : network, request.cancellation);
+        }
+        if (request.method == TCPING && !IsDirectLatencyTestSupported(protocol, network))
+            return false;
+        const auto endpoint = GetOutboundInfo(OUTBOUND(primary));
+        if (endpoint.address.isEmpty() || endpoint.port <= 0 || endpoint.port > 65535)
+            return false;
+        request.host = endpoint.address;
+        request.port = endpoint.port;
+        pingHelper->TestLatency(request);
+        return true;
+    }
+
+    void QvConfigHandler::p_SelectLatencyReport(const ConnectionId &id)
+    {
+        auto &connection = connections[id];
+        const auto method = GlobalConfig.networkConfig.latencyTestingMethod;
+        const auto key = LatencyMethodName(method) + (method == REALPING ? "/proxy" : "/direct");
+        const auto reports = latencySeries.constFind(id);
+        if (reports == latencySeries.cend() || !reports->contains(key) ||
+            (method == REALPING && reports->value(key).url != LatencyTestUrl()))
+        {
+            lastLatencyReports.remove(id);
+            connection.latency = LATENCY_TEST_VALUE_NODATA;
             return;
         }
-        if (!p_TryQueueProxyLatencyTest(id, method))
-            p_ReportUnsupportedLatency(id);
+        const auto &report = reports->constFind(key).value();
+        lastLatencyReports.insert(id, report);
+        if (report.errorClass == QStringLiteral("unsupported"))
+            connection.latency = LATENCY_TEST_VALUE_UNSUPPORTED;
+        else
+            connection.latency = report.median >= 0 ? report.median : LATENCY_TEST_VALUE_ERROR;
+    }
+
+    void QvConfigHandler::RefreshLatencyDisplay()
+    {
+        for (const auto &id : connections.keys())
+        {
+            p_SelectLatencyReport(id);
+            emit OnLatencyTestFinished(id, connections.value(id).latency);
+        }
+        p_DispatchLatencyTests();
+    }
+
+    LatencyReport QvConfigHandler::GetActiveLatencyReport(const ConnectionId &id) const
+    {
+        const auto report = latencySeries.value(id).value("realping/active");
+        return report.url == LatencyTestUrl() ? report : LatencyReport{};
     }
 
     qxray::components::latency::LatencyReport QvConfigHandler::GetLatencyReport(const ConnectionId &id) const
     {
-        const auto it = lastLatencyReports.constFind(id);
-        if (it != lastLatencyReports.constEnd())
-            return it.value();
-        const auto connIt = connections.constFind(id);
-        if (connIt != connections.constEnd() && !connIt->latencyReportJson.isEmpty())
-        {
-            const auto doc = QJsonDocument::fromJson(connIt->latencyReportJson.toUtf8());
-            if (doc.isObject())
-                return qxray::components::latency::LatencyReport::fromJson(doc.object());
-        }
-        return {};
+        return lastLatencyReports.value(id);
     }
 
     QList<qxray::components::latency::LatencyHistoryPoint> QvConfigHandler::GetLatencyHistory(const ConnectionId &id) const
@@ -243,7 +481,7 @@ namespace qxray::core::handler
             {
                 const auto points = qxray::components::latency::LatencyHistory::fromJson(doc.array());
                 if (!points.isEmpty())
-                    return points;
+                    return LatencyHistory::matching(points, GetLatencyReport(id));
             }
         }
         const auto report = GetLatencyReport(id);
@@ -307,14 +545,15 @@ namespace qxray::core::handler
         }
         if (bandwidthTester->isPending(id.toString()))
             return;
-        CONFIGROOT fullConfig = RouteManager->GenerateFinalConfig(CONFIGROOT(connectionRootCache.value(id)), NullRoutingId, false);
+        const auto root = GetConnectionRoot(id);
+        CONFIGROOT fullConfig = RouteManager->GenerateFinalConfig(root, NullRoutingId, false);
         if (!bandwidthTester->isCandidateConfig(fullConfig))
         {
             fail(QStringLiteral("config"), QStringLiteral("Connection has no probeable outbound"));
             return;
         }
         QString transport;
-        const auto outbounds = connectionRootCache.value(id).value(QStringLiteral("outbounds")).toArray();
+        const auto outbounds = root.value(QStringLiteral("outbounds")).toArray();
         if (!outbounds.isEmpty())
         {
             const auto outbound = outbounds.first().toObject();
@@ -324,9 +563,10 @@ namespace qxray::core::handler
         }
         const int duration = qBound(1, GlobalConfig.networkConfig.bandwidthTestDurationSeconds, 60);
         const int timeout = qBound(5000, GlobalConfig.networkConfig.bandwidthTestTimeoutMs, 300000);
+        const auto startedAt = QDateTime::currentMSecsSinceEpoch();
         if (!bandwidthTester->enqueue(id.toString(), fullConfig, dir, url, duration, timeout, transport))
             return;
-        bandwidthStartedAt[id] = QDateTime::currentMSecsSinceEpoch();
+        bandwidthStartedAt[id] = startedAt;
         emit OnBandwidthTestStarted(id, dir);
     }
 
@@ -336,116 +576,17 @@ namespace qxray::core::handler
         if (connIt == connections.end())
             return;
         auto points = qxray::components::latency::LatencyHistory::fromJson(QJsonDocument::fromJson(connIt->latencyHistoryJson.toUtf8()).array());
-        points = qxray::components::latency::LatencyHistory::append(points, report, 20);
+        points = LatencyHistory::append(points, report);
         connIt->latencyHistoryJson = JsonToString(qxray::components::latency::LatencyHistory::toJson(points), QJsonDocument::JsonFormat::Compact);
-    }
-
-    bool QvConfigHandler::p_IsLocalDirectOutbound(const ConnectionId &id) const
-    {
-        const auto iterator = connectionRootCache.constFind(id);
-        if (iterator == connectionRootCache.constEnd())
-            return true;
-        const auto outbounds = iterator->value(QStringLiteral("outbounds")).toArray();
-        if (outbounds.isEmpty())
-            return true;
-        const auto &protocol = outbounds.first().toObject().value(QStringLiteral("protocol")).toString().trimmed().toLower();
-        return protocol.isEmpty() || protocol == QStringLiteral("freedom") || protocol == QStringLiteral("direct") ||
-               protocol == QStringLiteral("blackhole");
-    }
-
-    bool QvConfigHandler::p_CanUseDirectLatencyTest(const ConnectionId &id) const
-    {
-        if (p_IsLocalDirectOutbound(id))
-            return true;
-        // Only fall back to TCP/ICMP when no Xray core is available to run an
-        // end-to-end probe. With Xray every real outbound is measured through
-        // its own protocol, so UDP/QUIC nodes are never probed with TCP/ICMP.
-        if (IsXrayCore(GlobalConfig.kernelConfig.coreType))
-            return false;
-        return p_IsDirectLatencyTestSupported(id);
-    }
-
-    bool QvConfigHandler::p_ShouldUseActiveRealPing(const ConnectionId &id, qxrayLatencyTestingMethod method) const
-    {
-        if (method != REALPING)
-            return false;
-        if (!GlobalConfig.inboundConfig.useSocks && !GlobalConfig.inboundConfig.useHTTP)
-            return false;
-        const auto current = kernelHandler->CurrentConnection();
-        return !current.isEmpty() && current.connectionId == id;
-    }
-
-    bool QvConfigHandler::p_IsDirectLatencyTestSupported(const ConnectionId &id) const
-    {
-        const auto iterator = connectionRootCache.constFind(id);
-        if (iterator == connectionRootCache.constEnd())
-            return true;
-        const auto outbounds = iterator->value(QStringLiteral("outbounds")).toArray();
-        if (outbounds.isEmpty())
-            return true;
-        const auto outbound = outbounds.first().toObject();
-        const auto transport = outbound.value(QStringLiteral("streamSettings")).toObject().value(QStringLiteral("network")).toString();
-        return qxray::components::latency::IsDirectLatencyTestSupported(outbound.value(QStringLiteral("protocol")).toString(), transport);
-    }
-
-    bool QvConfigHandler::p_TryQueueProxyLatencyTest(const ConnectionId &id, qxrayLatencyTestingMethod method)
-    {
-        if (!IsValidId(id) || proxyLatencyTesters.isEmpty() || !IsXrayCore(GlobalConfig.kernelConfig.coreType))
-            return false;
-        const auto idString = id.toString();
-        for (const auto *tester : proxyLatencyTesters)
-        {
-            // Already queued or in flight on one of the workers.
-            if (tester->isPending(idString))
-                return true;
-        }
-        CONFIGROOT fullConfig = RouteManager->GenerateFinalConfig(CONFIGROOT(connectionRootCache.value(id)), NullRoutingId, false);
-        if (!proxyLatencyTesters.first()->isCandidateConfig(fullConfig))
-            return false;
-        auto *selected = *std::min_element(proxyLatencyTesters.begin(), proxyLatencyTesters.end(),
-                                           [](const auto *left, const auto *right) { return left->pendingCount() < right->pendingCount(); });
-        const int samples = qBound(1, GlobalConfig.networkConfig.latencyTestCount, 10);
-        const int timeoutMs = qBound(1000, GlobalConfig.networkConfig.latencyTestTimeoutMs, 60000);
-        QString url = GlobalConfig.networkConfig.latencyRealPingTestURL.trimmed();
-        if (url.isEmpty())
-            url = QStringLiteral("https://www.gstatic.com/generate_204");
-        QString transport;
-        const auto outbounds = connectionRootCache.value(id).value(QStringLiteral("outbounds")).toArray();
-        if (!outbounds.isEmpty())
-        {
-            const auto outbound = outbounds.first().toObject();
-            transport = outbound.value(QStringLiteral("streamSettings")).toObject().value(QStringLiteral("network")).toString();
-            if (transport.isEmpty())
-                transport = outbound.value(QStringLiteral("protocol")).toString();
-        }
-        if (!selected->enqueue(idString, fullConfig, LatencyMethodName(method), samples, timeoutMs, url, transport))
-            return false;
-        latencyStartedAt[id] = QDateTime::currentMSecsSinceEpoch();
-        emit OnLatencyTestStarted(id);
-        return true;
-    }
-
-    void QvConfigHandler::p_ReportUnsupportedLatency(const ConnectionId &id)
-    {
-        CheckValidId(id, nothing);
-        connections[id].latency = LATENCY_TEST_VALUE_UNSUPPORTED;
-        connections[id].latencyReportJson.clear();
-        lastLatencyReports.remove(id);
-        latencyStartedAt.remove(id);
-        emit OnLatencyTestFinished(id, static_cast<int>(LATENCY_TEST_VALUE_UNSUPPORTED));
     }
 
     const QList<GroupId> QvConfigHandler::Subscriptions() const
     {
         QList<GroupId> subsList;
 
-        for (const auto &group : groups)
-        {
-            if (group.isSubscription)
-            {
-                subsList.push_back(groups.key(group));
-            }
-        }
+        for (auto it = groups.cbegin(); it != groups.cend(); ++it)
+            if (it->isSubscription)
+                subsList.push_back(it.key());
 
         return subsList;
     }
@@ -470,38 +611,35 @@ namespace qxray::core::handler
     {
         CheckValidId(connId, {});
         QList<GroupId> grps;
-        for (const auto &group : groups)
-        {
-            if (group.connections.contains(connId))
-                grps.push_back(groups.key(group));
-        }
+        for (auto it = groups.cbegin(); it != groups.cend(); ++it)
+            if (it->connections.contains(connId))
+                grps.push_back(it.key());
         return grps;
     }
 
     const std::optional<QString> QvConfigHandler::RenameConnection(const ConnectionId &id, const QString &newName)
     {
         CheckValidId(id, {});
-        emit OnConnectionRenamed(id, connections[id].displayName, newName);
-        PluginHost->SendEvent({ Events::ConnectionEntry::Renamed, newName, connections[id].displayName });
+        const auto oldName = connections[id].displayName;
         connections[id].displayName = newName;
-        SaveConnectionConfig();
+        if (!SaveConnectionConfig())
+        {
+            connections[id].displayName = oldName;
+            return tr("Failed to save the profile changes.");
+        }
+        emit OnConnectionRenamed(id, oldName, newName);
+        PluginHost->SendEvent({ Events::ConnectionEntry::Renamed, newName, oldName });
         return {};
     }
 
     bool QvConfigHandler::RemoveConnectionFromGroup(const ConnectionId &id, const GroupId &gid)
     {
         CheckValidId(id, false);
+        CheckValidId(gid, false);
+        if (!groups[gid].connections.contains(id))
+            return false;
         LOG("Removing connection : " + id.toString());
-        if (groups[gid].connections.contains(id))
-        {
-            auto removedEntries = groups[gid].connections.removeAll(id);
-            if (removedEntries > 1)
-            {
-                LOG("Found same connection occured multiple times in a group.");
-            }
-            // Decrease reference count.
-            connections[id].__qvConnectionRefCount -= removedEntries;
-        }
+        connections[id].__qvConnectionRefCount -= groups[gid].connections.removeAll(id);
 
         if (GlobalConfig.autoStartId == ConnectionGroupPair{ id, gid })
         {
@@ -515,22 +653,25 @@ namespace qxray::core::handler
         if (connections[id].__qvConnectionRefCount <= 0)
         {
             LOG("Fully removing a connection from cache.");
+            p_CancelLatencyTests({ id }, false, false);
             connectionRootCache.remove(id);
+            lastLatencyReports.remove(id);
+            latencySeries.remove(id);
+            lastBandwidthReports.remove(id);
+            bandwidthStartedAt.remove(id);
             //
-            QFile connectionFile(qxray_CONNECTIONS_DIR + id.toString() + qxray_CONFIG_FILE_EXTENSION);
-            if (connectionFile.exists())
-            {
-                if (!connectionFile.remove())
-                    LOG("Failed to remove connection config file");
-            }
+            // Defer removal until the group and node indexes are committed.
+            pendingProfileFiles.insert(ProfileStore::nodeFile(id.toString()), {});
             connections.remove(id);
         }
+        profileSaveTimer.start();
         return true;
     }
 
     bool QvConfigHandler::LinkConnectionWithGroup(const ConnectionId &id, const GroupId &newGroupId)
     {
         CheckValidId(id, false);
+        CheckValidId(newGroupId, false);
         if (groups[newGroupId].connections.contains(id))
         {
             LOG("Connection not linked since " + id.toString() + " is already in the group " + newGroupId.toString());
@@ -540,6 +681,7 @@ namespace qxray::core::handler
         connections[id].__qvConnectionRefCount++;
         PluginHost->SendEvent({ Events::ConnectionEntry::LinkedWithGroup, connections[id].displayName, "" });
         emit OnConnectionLinkedWithGroup({ id, newGroupId });
+        profileSaveTimer.start();
         return true;
     }
 
@@ -548,30 +690,26 @@ namespace qxray::core::handler
         CheckValidId(id, false);
         CheckValidId(targetGid, false);
         CheckValidId(sourceGid, false);
+        if (sourceGid == targetGid)
+            return false;
         //
         if (!groups[sourceGid].connections.contains(id))
         {
             LOG("Trying to move a connection away from a group it does not belong to.");
             return false;
         }
-        if (groups[targetGid].connections.contains(id))
+        const bool alreadyLinked = groups[targetGid].connections.contains(id);
+        connections[id].__qvConnectionRefCount -= groups[sourceGid].connections.removeAll(id);
+        if (!alreadyLinked)
         {
-            LOG("The connection: " + id.toString() + " has already been in the target group: " + targetGid.toString());
-            const auto removedCount = groups[sourceGid].connections.removeAll(id);
-            connections[id].__qvConnectionRefCount -= removedCount;
-        }
-        else
-        {
-            // If the target group does not contain this connection.
-            const auto removedCount = groups[sourceGid].connections.removeAll(id);
-            connections[id].__qvConnectionRefCount -= removedCount;
-            //
             groups[targetGid].connections.append(id);
             connections[id].__qvConnectionRefCount++;
         }
 
         emit OnConnectionRemovedFromGroup({ id, sourceGid });
-        emit OnConnectionLinkedWithGroup({ id, targetGid });
+        if (!alreadyLinked)
+            emit OnConnectionLinkedWithGroup({ id, targetGid });
+        profileSaveTimer.start();
 
         return true;
     }
@@ -585,17 +723,36 @@ namespace qxray::core::handler
         // migrating its entries onto itself.
         if (id == DefaultGroupId)
             return tr("The default group cannot be deleted.");
-        // Copy construct
-        auto list = groups[id].connections;
-        for (const auto &conn : list)
+        auto folders = groups;
+        auto nodes = connections;
+        const auto old = folders.take(id);
+        const auto list = old.connections;
+        auto &destination = folders[DefaultGroupId].connections;
+        QSet<ConnectionId> present(destination.cbegin(), destination.cend());
+        QSet<ConnectionId> added;
+        for (const auto &node : list)
         {
-            MoveConnectionFromToGroup(conn, id, DefaultGroupId);
+            if (present.contains(node))
+                --nodes[node].__qvConnectionRefCount;
+            else
+            {
+                destination.append(node);
+                present.insert(node);
+                added.insert(node);
+            }
         }
-
-        PluginHost->SendEvent({ Events::ConnectionEntry::FullyRemoved, groups[id].displayName, "" });
-
-        groups.remove(id);
-        SaveConnectionConfig();
+        if (!p_CommitProfiles(nodes, folders))
+            return tr("Failed to save the profile changes.");
+        connections.swap(nodes);
+        groups.swap(folders);
+        CancelSubscriptionUpdate(id);
+        for (const auto &node : list)
+        {
+            emit OnConnectionRemovedFromGroup({ node, id });
+            if (added.remove(node))
+                emit OnConnectionLinkedWithGroup({ node, DefaultGroupId });
+        }
+        PluginHost->SendEvent({ Events::ConnectionEntry::FullyRemoved, old.displayName, "" });
         emit OnGroupDeleted(id, list);
         return {};
     }
@@ -603,9 +760,14 @@ namespace qxray::core::handler
     bool QvConfigHandler::StartConnection(const ConnectionGroupPair &identifier)
     {
         CheckValidId(identifier, false);
-        connections[identifier.connectionId].lastConnected = system_clock::to_time_t(system_clock::now());
-        //
+        if (!groups.value(identifier.groupId).connections.contains(identifier.connectionId))
+            return false;
         CONFIGROOT root = GetConnectionRoot(identifier.connectionId);
+        if (root.value("outbounds").toArray().isEmpty())
+        {
+            QvMessageBoxWarn(nullptr, tr("Failed to start connection"), tr("The node configuration is missing or has no outbound."));
+            return false;
+        }
         const auto fullConfig = RouteManager->GenerateFinalConfig(root, groups[identifier.groupId].routeConfigId);
         //
         auto errMsg = kernelHandler->StartConnection(identifier, fullConfig);
@@ -615,13 +777,12 @@ namespace qxray::core::handler
             return false;
         }
 
-        GlobalConfig.lastConnectedId = identifier;
+        // The request is queued. Only OnConnected records a successful start.
         return true;
     }
 
     void QvConfigHandler::RestartConnection()
     {
-        StopConnection();
         StartConnection(GlobalConfig.lastConnectedId);
     }
 
@@ -633,8 +794,6 @@ namespace qxray::core::handler
     void QvConfigHandler::p_OnKernelCrashed(const ConnectionGroupPair &id, const QString &errMessage)
     {
         LOG("Kernel crashed: " + errMessage);
-        emit OnDisconnected(id);
-        PluginHost->SendEvent({ GetDisplayName(id.connectionId), QMap<QString, int>{}, Events::Connectivity::Disconnected });
         emit OnKernelCrashed(id, errMessage);
     }
 
@@ -648,7 +807,6 @@ namespace qxray::core::handler
         if (bandwidthTester)
             bandwidthTester->stop();
         qDeleteAll(proxyLatencyTesters);
-        proxyLatencyTesters.clear();
         delete bandwidthTester;
         bandwidthTester = nullptr;
         delete kernelHandler;
@@ -658,68 +816,80 @@ namespace qxray::core::handler
     const CONFIGROOT QvConfigHandler::GetConnectionRoot(const ConnectionId &id) const
     {
         CheckValidId(id, CONFIGROOT());
-        return connectionRootCache.value(id);
+        if (const auto *cached = connectionRootCache.object(id))
+            return *cached;
+        const auto path = ProfileStore::nodeFile(id.toString());
+        if (path.isEmpty())
+            return CONFIGROOT();
+        const auto pending = pendingProfileFiles.constFind(path);
+        const CONFIGROOT root(pending != pendingProfileFiles.cend() ? QJsonDocument::fromJson(pending.value()).object()
+                                                                   : JsonFromString(StringFromFile(qxray_CONFIG_DIR + path)));
+        if (!root.isEmpty())
+            connectionRootCache.insert(id, new CONFIGROOT(root));
+        return root;
     }
 
     void QvConfigHandler::p_OnLatencyDataArrived(const ConnectionId &id, const LatencyTestResult &result)
     {
-        CheckValidId(id, nothing);
-        auto report = result.report;
-        if (report.timestampMs <= 0)
+        auto it = runningLatency.find(id);
+        if (it == runningLatency.end())
+            return;
+        auto &job = it.value();
+        if (job.active || result.report.samples.isEmpty() || job.request.cancellation->requested || !IsValidId(id))
         {
-            report.timestampMs = QDateTime::currentMSecsSinceEpoch();
-            report.method = LatencyMethodName(result.method);
-            report.scope = QStringLiteral("direct");
-            report.total = result.totalCount;
-            report.avg = result.avg >= 0 ? static_cast<int>(result.avg) : -1;
-            report.errorMessage = result.errorMessage;
-        }
-        if (report.timestampMs < latencyStartedAt.value(id, 0))
-        {
-            DEBUG("Ignoring stale direct latency result for " + id.toString());
+            p_FinishLatencyTest(id, result.report);
             return;
         }
-        if (report.total == 0 && !report.samples.isEmpty())
-            qxray::components::latency::LatencyReport::Finalize(report);
-        if (report.localMtu <= 0 && report.total > 0)
-            report.localMtu = qxray::components::latency::NetworkDiagnostics::detectLocalMtu();
-        if (report.total > 0)
+        if (job.partial.samples.isEmpty())
+            job.partial = result.report;
+        else
+            job.partial.samples.append(result.report.samples);
+        if (job.partial.samples.size() < job.samples)
         {
-            connections[id].latencyReportJson = JsonToString(report.toJson());
-            p_AppendLatencyHistory(id, report);
-            lastLatencyReports.insert(id, report);
-            emit OnLatencyReportAvailable(id, report);
+            QTimer::singleShot(latencySampleIntervalMs, Qt::PreciseTimer, this, [this, id] {
+                const auto current = runningLatency.constFind(id);
+                if (current == runningLatency.cend())
+                    return;
+                if (!IsValidId(id) || current->request.cancellation->requested)
+                    p_FinishLatencyTest(id, current->partial);
+                else
+                    pingHelper->TestLatency(current->request);
+            });
+            return;
         }
-        connections[id].latency = result.avg;
-        emit OnLatencyTestFinished(id, result.avg);
+        // The first direct sample may have failed. Derive the error from
+        // the entire series, not just that first one-sample report.
+        job.partial.errorClass.clear();
+        job.partial.errorMessage.clear();
+        LatencyReport::Finalize(job.partial);
+        p_FinishLatencyTest(id, job.partial);
     }
 
-    void QvConfigHandler::p_OnProxyLatencyReport(const QString &id, const qxray::components::latency::LatencyReport &report)
+    void QvConfigHandler::p_FinishLatencyTest(const ConnectionId &id, LatencyReport report)
     {
-        for (auto *tester : proxyLatencyTesters)
-            tester->forget(id);
-        const ConnectionId connectionId{ id };
-        if (!IsValidId(connectionId))
+        if (!runningLatency.contains(id))
             return;
-        if (report.timestampMs > 0 && report.timestampMs < latencyStartedAt.value(connectionId, 0))
-        {
-            DEBUG("Ignoring stale proxy latency report for " + id);
+        const auto job = runningLatency.take(id);
+        p_ReleaseLatencyKey(job);
+        p_ScheduleLatencyDispatch();
+        if (job.request.cancellation->requested)
             return;
-        }
-        auto stored = report;
-        if (stored.total == 0 && !stored.samples.isEmpty())
-            qxray::components::latency::LatencyReport::Finalize(stored);
-        const int latency = stored.avg >= 0 ? stored.avg : static_cast<int>(LATENCY_TEST_VALUE_ERROR);
-        if (stored.total > 0)
+        CheckValidId(id, nothing);
+        if (!job.active || kernelHandler->CurrentConnection().connectionId == id)
         {
-            connections[connectionId].latencyReportJson = JsonToString(stored.toJson());
-            p_AppendLatencyHistory(connectionId, stored);
-            lastLatencyReports.insert(connectionId, stored);
-            emit OnLatencyReportAvailable(connectionId, stored);
+            if (report.localMtu <= 0 && report.total > 0)
+                report.localMtu = NetworkDiagnostics::detectLocalMtu();
+            auto &connection = connections[id];
+            latencySeries[id].insert(report.seriesKey(), report);
+            auto byMethod = QJsonDocument::fromJson(connection.latencyReportsByMethodJson.toUtf8()).object();
+            byMethod[report.seriesKey()] = report.toJson();
+            connection.latencyReportsByMethodJson = JsonToString(byMethod, QJsonDocument::Compact);
+            if (report.total > 0)
+                p_AppendLatencyHistory(id, report);
+            p_SelectLatencyReport(id);
+            emit OnLatencyReportAvailable(id, report);
         }
-        connections[connectionId].latency = latency;
-        DEBUG("End-to-end latency for " + id + ": " + QString::number(latency));
-        emit OnLatencyTestFinished(connectionId, latency);
+        emit OnLatencyTestFinished(id, connections.value(id).latency);
     }
 
     void QvConfigHandler::p_OnBandwidthReport(const QString &id, const qxray::components::latency::BandwidthReport &report)
@@ -727,11 +897,13 @@ namespace qxray::core::handler
         const ConnectionId connectionId{ id };
         if (!IsValidId(connectionId))
             return;
-        if (report.timestampMs > 0 && report.timestampMs < bandwidthStartedAt.value(connectionId, 0))
+        const auto started = bandwidthStartedAt.constFind(connectionId);
+        if (started == bandwidthStartedAt.cend() || (report.timestampMs > 0 && report.timestampMs < started.value()))
         {
             DEBUG("Ignoring stale bandwidth report for " + id);
             return;
         }
+        bandwidthStartedAt.remove(connectionId);
         connections[connectionId].bandwidthReportJson = JsonToString(report.toJson());
         lastBandwidthReports.insert(connectionId, report);
         DEBUG("Bandwidth test for " + id + ": " + report.summaryText());
@@ -744,11 +916,32 @@ namespace qxray::core::handler
     {
         CheckValidId(id, false);
         //
-        auto path = qxray_CONNECTIONS_DIR + id.toString() + qxray_CONFIG_FILE_EXTENSION;
-        auto content = JsonToString(root);
-        bool result = StringToFileSensitive(content, path);
-        //
-        connectionRootCache[id] = root;
+        if (root.isEmpty())
+            return false;
+        const bool changed = GetConnectionRoot(id) != root;
+        auto next = connections;
+        next[id].protocolLabel = GetConnectionProtocolString(root);
+        if (changed)
+        {
+            next[id].latencyReportsByMethodJson.clear();
+            next[id].latencyReportJson.clear();
+            next[id].latencyHistoryJson.clear();
+            next[id].bandwidthReportJson.clear();
+            next[id].latency = LATENCY_TEST_VALUE_NODATA;
+        }
+        if (!p_CommitProfiles(next, groups, { { ProfileStore::nodeFile(id.toString()), JsonToString(root).toUtf8() } }))
+            return false;
+        connections.swap(next);
+        connectionRootCache.insert(id, new CONFIGROOT(root));
+        if (changed)
+        {
+            p_CancelLatencyTests({ id }, false, false);
+            latencySeries.remove(id);
+            lastBandwidthReports.remove(id);
+            bandwidthStartedAt.remove(id);
+            p_SelectLatencyReport(id);
+            emit OnLatencyTestFinished(id, LATENCY_TEST_VALUE_NODATA);
+        }
         //
         emit OnConnectionModified(id);
         PluginHost->SendEvent({ Events::ConnectionEntry::Edited, connections[id].displayName, "" });
@@ -756,7 +949,7 @@ namespace qxray::core::handler
         {
             RestartConnection();
         }
-        return result;
+        return true;
     }
 
     const GroupId QvConfigHandler::CreateGroup(const QString &displayName, bool isSubscription)
@@ -765,9 +958,14 @@ namespace qxray::core::handler
         groups[id].displayName = displayName;
         groups[id].isSubscription = isSubscription;
         groups[id].creationDate = system_clock::to_time_t(system_clock::now());
+        if (!SaveConnectionConfig())
+        {
+            groups.remove(id);
+            QvMessageBoxWarn(nullptr, tr("Save failed"), tr("Failed to save the profile changes."));
+            return NullGroupId;
+        }
         PluginHost->SendEvent({ Events::ConnectionEntry::Created, displayName, "" });
         emit OnGroupCreated(id, displayName);
-        SaveConnectionConfig();
         return id;
     }
 
@@ -856,57 +1054,49 @@ namespace qxray::core::handler
         return true;
     }
 
+    void QvConfigHandler::CancelSubscriptionUpdate(const GroupId &id)
+    {
+        if (!subscriptionRequests.contains(id))
+            return;
+        const auto request = subscriptionRequests.take(id);
+        if (request.reply && request.reply->isRunning())
+            request.reply->abort();
+        emit OnSubscriptionAsyncUpdateFinished(id, SubscriptionOutcome::Cancelled);
+    }
+
     void QvConfigHandler::UpdateSubscriptionAsync(const GroupId &id)
     {
         CheckValidId(id, nothing);
-        if (!groups[id].isSubscription)
+        if (!groups[id].isSubscription || subscriptionRequests.contains(id))
             return;
-        // Clash-compatible subscription backends commonly return their native
-        // YAML only to Clash-family clients and Base64 to everything else.
-        const auto userAgent = groups[id].subscriptionOption.type.compare(QStringLiteral("clash"), Qt::CaseInsensitive) == 0
-                                   ? QStringLiteral("ClashMeta/1.18.0")
-                                   : QString();
+        const auto options = groups[id].subscriptionOption;
+        const auto userAgent = options.type.compare(QStringLiteral("clash"), Qt::CaseInsensitive) == 0
+                                   ? QStringLiteral("ClashMeta/1.18.0") : QString();
+        const auto generation = ++nextSubscription;
         const QPointer<QvConfigHandler> self(this);
-        NetworkRequestHelper::AsyncHttpGetResponse(
-            groups[id].subscriptionOption.address,
-            [self, id](const HttpResponse &response) {
+        auto *reply = NetworkRequestHelper::AsyncHttpGetResponse(
+            options.address, [self, id, options, generation](const HttpResponse &response) {
                 if (!self)
                     return;
-                // Deliver back to the handler's own thread and keep the
-                // handler alive across the network callback: the request may
-                // outlive QvConfigHandler, and its dialogs must only run on
-                // the handler/UI thread.
-                QMetaObject::invokeMethod(
-                    self.data(),
-                    [self, id, response]() {
-                        if (!self)
-                            return;
-                        if (!self->p_CHUpdateSubscription(id, response.body, response.subscriptionEncrypted))
-                            LOG("Subscription update did not complete for group: " + id.toString());
-                        emit self->OnSubscriptionAsyncUpdateFinished(id);
-                    },
-                    Qt::QueuedConnection);
+                QMetaObject::invokeMethod(self.data(), [self, id, options, generation, response]() {
+                    if (!self || self->subscriptionRequests.value(id).generation != generation)
+                        return;
+                    auto outcome = SubscriptionOutcome::Cancelled;
+                    const auto group = self->groups.value(id);
+                    if (group.isSubscription && group.subscriptionOption == options)
+                        outcome = self->p_CHUpdateSubscription(id, response.body, response.subscriptionEncrypted, generation);
+                    if (!self || self->subscriptionRequests.value(id).generation != generation)
+                        return;
+                    self->subscriptionRequests.remove(id);
+                    emit self->OnSubscriptionAsyncUpdateFinished(id, outcome);
+                }, Qt::QueuedConnection);
             },
             NetworkRequestHelper::DEFAULT_MAX_RESPONSE_BYTES, NetworkRequestHelper::DEFAULT_TRANSFER_TIMEOUT_MS, userAgent);
+        subscriptionRequests.insert(id, { generation, reply });
     }
 
-    bool QvConfigHandler::UpdateSubscription(const GroupId &id)
+    bool QvConfigHandler::p_CHDecryptSubscription(const GroupId &id, const QByteArray &encryptedData, QByteArray &plaintext, QString &savedKey)
     {
-        CheckValidId(id, false);
-        if (!groups[id].isSubscription)
-            return false;
-        const auto userAgent = groups[id].subscriptionOption.type.compare(QStringLiteral("clash"), Qt::CaseInsensitive) == 0
-                                   ? QStringLiteral("ClashMeta/1.18.0")
-                                   : QString();
-        const auto response = NetworkRequestHelper::HttpGetResponse(groups[id].subscriptionOption.address,
-                                                                    NetworkRequestHelper::DEFAULT_MAX_RESPONSE_BYTES,
-                                                                    NetworkRequestHelper::DEFAULT_TRANSFER_TIMEOUT_MS, userAgent);
-        return p_CHUpdateSubscription(id, response.body, response.subscriptionEncrypted);
-    }
-
-    bool QvConfigHandler::p_CHDecryptSubscription(const GroupId &id, const QByteArray &encryptedData, QByteArray &plaintext)
-    {
-        auto &savedKey = groups[id].subscriptionOption.decryptionKey;
         QString prompt = tr("The subscription \"%1\" is encrypted.\nEnter its decryption key. "
                             "The key will be saved locally and used for future updates.")
                              .arg(GetDisplayName(id));
@@ -946,12 +1136,7 @@ namespace qxray::core::handler
             if (result.success)
             {
                 plaintext = std::move(result.plaintext);
-                if (savedKey != candidate)
-                {
-                    savedKey = candidate;
-                    SaveConnectionConfig();
-                    LOG("Saved the subscription decryption key locally.");
-                }
+                savedKey = candidate;
                 return true;
             }
 
@@ -964,263 +1149,221 @@ namespace qxray::core::handler
         }
     }
 
-    bool QvConfigHandler::p_CHUpdateSubscription(const GroupId &id, const QByteArray &data, bool subscriptionEncrypted)
+    QvConfigHandler::SubscriptionOutcome QvConfigHandler::p_CHUpdateSubscription(const GroupId &id, const QByteArray &data,
+                                                                                 bool subscriptionEncrypted, quint64 generation)
     {
-        CheckValidId(id, false);
-        //
-        // ====================================================================================== Begin reading subscription
-        std::shared_ptr<qxrayPlugin::LegacySubscriptionDecoder> decoder;
-
+        if (!IsValidId(id) || data.isEmpty())
+            return SubscriptionOutcome::Failed;
+        const auto type = groups[id].subscriptionOption.type;
+        const auto decoder = subscriptionDecoder(type);
+        if (!decoder)
         {
-            const auto type = groups[id].subscriptionOption.type;
-            for (const auto &plugin : PluginHost->UsablePlugins())
-            {
-                const auto pluginInfo = PluginHost->GetPlugin(plugin);
-                if (pluginInfo->hasComponent(COMPONENT_SUBSCRIPTION_ADAPTER))
-                {
-                    const auto adapterInterface = pluginInfo->pluginInterface->SubscriptionAdapter();
-                    const auto legacyProvider = std::dynamic_pointer_cast<qxrayPlugin::LegacySubscriptionDecoderProvider>(adapterInterface);
-                    if (!legacyProvider)
-                        continue;
-                    for (const auto &providerInfo : adapterInterface->GetInfo())
-                    {
-                        if (providerInfo.id.toString() == type)
-                            decoder = legacyProvider->GetSubscriptionDecoder(type);
-                    }
-                }
-            }
-
-            if (decoder == nullptr)
-            {
-                QvMessageBoxWarn(nullptr, tr("Cannot Update Subscription"),
-                                 tr("Unknown subscription type: %1").arg(type) + NEWLINE + tr("A subscription plugin is missing?"));
-                return false;
-            }
+            QvMessageBoxWarn(nullptr, tr("Cannot Update Subscription"),
+                             tr("Unknown subscription type: %1").arg(type) + NEWLINE + tr("A subscription plugin is missing?"));
+            return SubscriptionOutcome::Failed;
         }
 
-        const auto groupName = groups[id].displayName;
-        QByteArray resolvedData;
-        if (subscriptionEncrypted)
-        {
-            if (!p_CHDecryptSubscription(id, data, resolvedData))
-                return false;
-        }
-        else
-        {
-            resolvedData = data;
-        }
+        const auto original = groups.value(id);
+        auto savedKey = original.subscriptionOption.decryptionKey;
+        QByteArray resolvedData = data;
+        if (subscriptionEncrypted && !p_CHDecryptSubscription(id, data, resolvedData, savedKey))
+            return SubscriptionOutcome::Cancelled;
+
         const auto result = decoder->DecodeData(resolvedData);
-        QList<std::pair<QString, CONFIGROOT>> _newConnections;
-        bool hasErrorOccured = false;
-
+        if (!result.error.isEmpty() || result.truncated)
+            return SubscriptionOutcome::Failed;
+        QList<std::pair<QString, CONFIGROOT>> candidates;
+        int skipped = result.skippedEntries;
         for (const auto &[name, json] : result.connections)
-        {
-            _newConnections.append({ name, CONFIGROOT(json) });
-        }
+            candidates.append({ name, CONFIGROOT(json) });
         for (const auto &link : result.links)
         {
-            // Assign a group name, to pass the name check.
-            QString _alias;
-            QString errMessage;
-            QString __groupName = groupName;
-            const auto connectionConfigMap = ConvertConfigFromString(link.trimmed(), &_alias, &errMessage, &__groupName);
-            if (!errMessage.isEmpty())
-            {
-                LOG("Error: ", errMessage);
-                hasErrorOccured = true;
-            }
-            _newConnections << connectionConfigMap;
+            QString alias, error;
+            auto groupName = original.displayName;
+            const auto imported = ConvertConfigFromString(link.trimmed(), &alias, &error, &groupName);
+            if (!error.isEmpty() || imported.isEmpty())
+                ++skipped;
+            candidates.append(imported);
         }
 
-        if (_newConnections.count() < 5)
+        subscription::Matcher matcher;
+        QHash<ConnectionId, CONFIGROOT> existing;
+        for (const auto &node : original.connections)
         {
-            LOG("Found a subscription with less than 5 connections.");
-            if (QvMessageBoxAsk(
-                    nullptr, tr("Update Subscription"),
-                    tr("%n entrie(s) have been found from the subscription source, do you want to continue?", "", _newConnections.count())) != Yes)
-                return false;
+            const auto root = GetConnectionRoot(node);
+            existing.insert(node, root);
+            const auto metadata = connections.value(node);
+            matcher.add(node, metadata.subscriptionName.isEmpty() ? metadata.displayName : metadata.subscriptionName, GetConnectionInfo(root));
         }
-        //
-        // ====================================================================================== Begin Connection Data Storage
-        // Anyway, we try our best to preserve the connection id.
-        QMultiMap<QString, ConnectionId> nameMap;
-        QMultiMap<std::tuple<QString, QString, int>, ConnectionId> typeMap;
+        struct Entry
         {
-            // Store connection type metadata into map.
-            for (const auto &conn : groups[id].connections)
-            {
-                nameMap.insert(GetDisplayName(conn), conn);
-                const auto &connInfo = GetConnectionInfo(conn);
-                const auto &protocol = connInfo.protocol;
-                const auto &host = connInfo.address;
-                const int port = connInfo.port;
-                if (port != 0)
-                {
-                    typeMap.insert({ protocol, host, port }, conn);
-                }
-            }
-        }
-        // ====================================================================================== End Connection Data Storage
-        //
-        // Copy construct here.
-        auto originalConnectionIdList = groups[id].connections;
-        groups[id].connections.clear();
-        //
-        decltype(_newConnections) filteredConnections;
-        //
-        for (const auto &config : _newConnections)
+            ConnectionId node;
+            QString name;
+            CONFIGROOT root;
+            bool created;
+            bool changed;
+        };
+        QList<Entry> entries;
+        int added = 0, changed = 0, renamed = 0, filtered = 0;
+        for (const auto &[name, root] : std::as_const(candidates))
         {
-            // filter connections
-            const bool isIncludeOperationAND = groups[id].subscriptionOption.IncludeRelation == RELATION_AND;
-            const bool isExcludeOperationOR = groups[id].subscriptionOption.ExcludeRelation == RELATION_OR;
-            //
-            // Initial includeConfig value
-            bool includeconfig = isIncludeOperationAND;
+            if (root.value("outbounds").toArray().isEmpty())
             {
-                bool hasIncludeItemMatched = false;
-                for (const auto &key : groups[id].subscriptionOption.IncludeKeywords)
-                {
-                    if (!key.trimmed().isEmpty())
-                    {
-                        hasIncludeItemMatched = true;
-                        // WARN: MAGIC, DO NOT TOUCH
-                        if (!isIncludeOperationAND == config.first.contains(key.trimmed()))
-                        {
-                            includeconfig = !isIncludeOperationAND;
-                            break;
-                        }
-                    }
-                }
-                // If includekeywords is empty then include all configs.
-                if (!hasIncludeItemMatched)
-                    includeconfig = true;
+                ++skipped;
+                continue;
             }
-            if (includeconfig)
+            if (!subscription::accepts(original.subscriptionOption, name))
             {
-                bool hasExcludeItemMatched = false;
-                includeconfig = isExcludeOperationOR;
-                for (const auto &key : groups[id].subscriptionOption.ExcludeKeywords)
-                {
-                    if (!key.trimmed().isEmpty())
-                    {
-                        hasExcludeItemMatched = true;
-                        // WARN: MAGIC, DO NOT TOUCH
-                        if (isExcludeOperationOR == config.first.contains(key.trimmed()))
-                        {
-                            includeconfig = !isExcludeOperationOR;
-                            break;
-                        }
-                    }
-                }
-                // If excludekeywords is empty then don't exclude any configs.
-                if (!hasExcludeItemMatched)
-                    includeconfig = true;
+                ++filtered;
+                continue;
             }
-
-            if (includeconfig)
+            const auto matched = matcher.match(name, GetConnectionInfo(root));
+            if (!matched)
             {
-                filteredConnections << config;
+                entries.append({ ConnectionId(GenerateUuid()), name, root, true, true });
+                ++added;
+                continue;
             }
+            const auto &node = *matched;
+            const bool different = existing.constFind(node).value() != root;
+            const auto metadata = connections.value(node);
+            // Remember the provider's original label independently of any local rename.
+            const bool customized = !metadata.subscriptionName.isEmpty() && metadata.displayName != metadata.subscriptionName;
+            const bool rename = !customized && metadata.displayName != name;
+            entries.append({ node, name, root, false, different });
+            changed += different;
+            renamed += rename;
         }
+        if (entries.isEmpty())
+            return SubscriptionOutcome::Failed;
+        const auto missing = matcher.unmatched();
+        const auto preview = tr("%1\nNew: %2   Changed: %3   Renamed: %4\nUnmatched: %5   Filtered: %6   Skipped: %7\nApply these changes?")
+                                 .arg(original.displayName).arg(added).arg(changed).arg(renamed).arg(missing.size()).arg(filtered).arg(skipped);
+        if (QvMessageBoxAsk(nullptr, tr("Update Subscription"), preview) != Yes)
+            return SubscriptionOutcome::Cancelled;
 
-        LOG("Filtered out less than 5 connections.");
-        const auto useFilteredConnections =
-            filteredConnections.count() > 5 ||
-            QvMessageBoxAsk(nullptr, tr("Update Subscription"),
-                            tr("%1 out of %n entrie(s) have been filtered out, do you want to continue?", "", _newConnections.count())
-                                    .arg(filteredConnections.count()) +
-                                NEWLINE + GetDisplayName(id)) == Yes;
-
-        for (const auto &config : useFilteredConnections ? filteredConnections : _newConnections)
+        // A partial decoding must never cause removals. Choosing No preserves
+        // the old group links in their previous relative order.
+        bool removalConfirmed = false;
+        if (!missing.isEmpty() && skipped == 0)
         {
-            const auto &_alias = config.first;
-            // Should not have complex connection we assume.
-            bool canGetOutboundData = false;
-            const auto &connInfo = GetConnectionInfo(config.second, &canGetOutboundData);
-            const auto &protocol = connInfo.protocol;
-            const auto &host = connInfo.address;
-            const int port = connInfo.port;
-            const auto outboundData = std::make_tuple(protocol, host, port);
-            //
-            // ====================================================================================== Begin guessing new ConnectionId
-            if (nameMap.contains(_alias))
-            {
-                // Just go and save the connection...
-                LOG("Reused connection id from name: " + _alias);
-                const auto _conn = nameMap.take(_alias);
-                groups[id].connections << _conn;
-                if (!UpdateConnection(_conn, config.second, true))
-                {
-                    hasErrorOccured = true;
-                    LOG("Failed to save connection configuration: " + _conn.toString());
-                }
-                // Remove Connection Id from the list.
-                originalConnectionIdList.removeAll(_conn);
-                typeMap.remove(typeMap.key(_conn));
-            }
-            else if (canGetOutboundData && typeMap.contains(outboundData))
-            {
-                LOG("Reused connection id from protocol/host/port pair for connection: " + _alias);
-                const auto _conn = typeMap.take(outboundData);
-                groups[id].connections << _conn;
-                // Update Connection Properties
-                if (!UpdateConnection(_conn, config.second, true))
-                {
-                    hasErrorOccured = true;
-                    LOG("Failed to save connection configuration: " + _conn.toString());
-                }
-                if (const auto renameError = RenameConnection(_conn, _alias))
-                {
-                    hasErrorOccured = true;
-                    LOG("Failed to rename connection " + _conn.toString() + ": " + *renameError);
-                }
-                // Remove Connection Id from the list.
-                originalConnectionIdList.removeAll(_conn);
-                nameMap.remove(nameMap.key(_conn));
-            }
-            else
-            {
-                // New connection id is required since nothing matched found...
-                LOG("Generated new connection id for connection: " + _alias);
-                const auto created = CreateConnection(config.second, _alias, id, true);
-                const auto connectionFile = qxray_CONNECTIONS_DIR + created.connectionId.toString() + qxray_CONFIG_FILE_EXTENSION;
-                if (!QFile::exists(connectionFile))
-                {
-                    hasErrorOccured = true;
-                    LOG("Failed to save connection configuration: " + created.connectionId.toString());
-                }
-            }
-            // ====================================================================================== End guessing new ConnectionId
+            const auto choice = QvMessageBoxAsk(nullptr, tr("Update Subscription"),
+                                               tr("Remove %1 unmatched profiles from this group? Choose No to keep them.").arg(missing.size()),
+                                               { Yes, No, Cancel });
+            if (choice != Yes && choice != No)
+                return SubscriptionOutcome::Cancelled;
+            removalConfirmed = choice == Yes;
         }
+        const bool removeMissing = subscription::shouldRemoveUnmatched(removalConfirmed, skipped);
 
-        // Check if anything left behind (not being updated or changed significantly)
-        if (!originalConnectionIdList.isEmpty())
+        // Dialogs above run a nested event loop. Do not apply an outdated plan
+        // after cancellation, a group edit, or changes to a shared profile.
+        if (subscriptionRequests.value(id).generation != generation || !groups.contains(id) || !(groups.value(id) == original))
+            return SubscriptionOutcome::Cancelled;
+        for (auto it = existing.cbegin(); it != existing.cend(); ++it)
+            if (GetConnectionRoot(it.key()) != it.value())
+                return SubscriptionOutcome::Cancelled;
+
+        auto nodes = connections;
+        auto folders = groups;
+        auto &folder = folders[id];
+        folder.connections.clear();
+        folder.subscriptionOption.decryptionKey = savedKey;
+        ProfileStore::Changes files;
+        QHash<ConnectionId, QString> renamedFrom;
+        for (const auto &entry : std::as_const(entries))
         {
-            bool needContinue = QvMessageBoxAsk(nullptr, //
-                                                tr("Update Subscription"),
-                                                tr("There're %n connection(s) in the group that do not belong the current subscription (any more).",
-                                                   "", originalConnectionIdList.count()) +
-                                                    NEWLINE + GetDisplayName(id) + NEWLINE + tr("Would you like to remove them?")) == Yes;
-            if (needContinue)
+            const auto node = entry.node;
+            folder.connections.append(node);
+            auto &metadata = nodes[node];
+            if (entry.created)
+                metadata.__qvConnectionRefCount = 1;
+            const bool customized = !metadata.subscriptionName.isEmpty() && metadata.displayName != metadata.subscriptionName;
+            if (!customized && metadata.displayName != entry.name)
             {
-                LOG("Removed old connections not have been matched.");
-                for (const auto &conn : originalConnectionIdList)
+                if (!entry.created)
+                    renamedFrom.insert(node, metadata.displayName);
+                metadata.displayName = entry.name;
+            }
+            metadata.subscriptionName = entry.name;
+            metadata.importSource = IMPORT_SOURCE_SUBSCRIPTION;
+            if (!entry.changed)
+                continue;
+            metadata.protocolLabel = GetConnectionProtocolString(entry.root);
+            metadata.lastUpdatedDate = system_clock::to_time_t(system_clock::now());
+            metadata.latencyReportsByMethodJson.clear();
+            metadata.latencyReportJson.clear();
+            metadata.latencyHistoryJson.clear();
+            metadata.bandwidthReportJson.clear();
+            metadata.latency = LATENCY_TEST_VALUE_NODATA;
+            files.insert(ProfileStore::nodeFile(node.toString()), JsonToString(entry.root).toUtf8());
+        }
+        if (removeMissing)
+        {
+            for (const auto &node : missing)
+                if (--nodes[node].__qvConnectionRefCount <= 0)
                 {
-                    LOG("Removing connections not in the new subscription: " + conn.toString());
-                    if (!RemoveConnectionFromGroup(conn, id))
-                    {
-                        hasErrorOccured = true;
-                        LOG("Failed to remove connection from group: " + conn.toString());
-                    }
+                    nodes.remove(node);
+                    files.insert(ProfileStore::nodeFile(node.toString()), {});
                 }
+        }
+        else
+            folder.connections.append(missing);
+        if (skipped == 0)
+            folder.lastUpdatedDate = system_clock::to_time_t(system_clock::now());
+        if (!p_CommitProfiles(nodes, folders, std::move(files)))
+            return SubscriptionOutcome::Failed;
+
+        groups.swap(folders);
+        connections.swap(nodes);
+        if (removeMissing)
+            for (const auto &node : missing)
+            {
+                if (!connections.contains(node))
+                {
+                    p_CancelLatencyTests({ node }, false, false);
+                    connectionRootCache.remove(node);
+                    latencySeries.remove(node);
+                    lastLatencyReports.remove(node);
+                    lastBandwidthReports.remove(node);
+                    bandwidthStartedAt.remove(node);
+                }
+                if (GlobalConfig.autoStartId == ConnectionGroupPair{ node, id })
+                    GlobalConfig.autoStartId.clear();
+                PluginHost->SendEvent({ Events::ConnectionEntry::RemovedFromGroup, nodes.value(node).displayName, "" });
+                emit OnConnectionRemovedFromGroup({ node, id });
+            }
+        for (const auto &entry : std::as_const(entries))
+        {
+            const auto node = entry.node;
+            const auto name = connections.value(node).displayName;
+            if (entry.changed)
+            {
+                connectionRootCache.insert(node, new CONFIGROOT(entry.root));
+                p_CancelLatencyTests({ node }, false, false);
+                latencySeries.remove(node);
+                lastLatencyReports.remove(node);
+                lastBandwidthReports.remove(node);
+                bandwidthStartedAt.remove(node);
+            }
+            if (entry.created)
+            {
+                emit OnConnectionCreated({ node, id }, name);
+                PluginHost->SendEvent({ Events::ConnectionEntry::Created, name, "" });
+            }
+            else if (entry.changed)
+            {
+                emit OnLatencyTestFinished(node, LATENCY_TEST_VALUE_NODATA);
+                emit OnConnectionModified(node);
+                PluginHost->SendEvent({ Events::ConnectionEntry::Edited, name, "" });
+            }
+            if (renamedFrom.contains(node))
+            {
+                emit OnConnectionRenamed(node, renamedFrom.value(node), name);
+                PluginHost->SendEvent({ Events::ConnectionEntry::Renamed, name, renamedFrom.value(node) });
             }
         }
-
-        // Update the time
-        groups[id].lastUpdatedDate = system_clock::to_time_t(system_clock::now());
-        // Persist the key together with the complete group and connection metadata.
-        SaveConnectionConfig();
-        return !hasErrorOccured;
+        return skipped ? SubscriptionOutcome::Partial : SubscriptionOutcome::Updated;
     }
 
     void QvConfigHandler::p_OnStatsDataArrived(const ConnectionGroupPair &id, const QMap<StatisticsType, QvStatsSpeed> &data)
@@ -1248,19 +1391,30 @@ namespace qxray::core::handler
     const ConnectionGroupPair QvConfigHandler::CreateConnection(const CONFIGROOT &root, const QString &displayName, const GroupId &groupId,
                                                                 bool skipSaveConfig)
     {
+        if (root.isEmpty() || !IsValidId(groupId))
+            return {};
         LOG("Creating new connection: " + displayName);
         ConnectionId newId(GenerateUuid());
         groups[groupId].connections << newId;
         connections[newId].creationDate = system_clock::to_time_t(system_clock::now());
         connections[newId].displayName = displayName;
         connections[newId].__qvConnectionRefCount = 1;
+        connections[newId].protocolLabel = GetConnectionProtocolString(root);
+        const auto path = ProfileStore::nodeFile(newId.toString());
+        pendingProfileFiles.insert(path, JsonToString(root).toUtf8());
+        if (skipSaveConfig)
+            profileSaveTimer.start();
+        else if (!SaveConnectionConfig())
+        {
+            pendingProfileFiles.remove(path);
+            connections.remove(newId);
+            groups[groupId].connections.removeAll(newId);
+            QvMessageBoxWarn(nullptr, tr("Save failed"), tr("Failed to save the profile changes."));
+            return {};
+        }
+        connectionRootCache.insert(newId, new CONFIGROOT(root));
         emit OnConnectionCreated({ newId, groupId }, displayName);
         PluginHost->SendEvent({ Events::ConnectionEntry::Created, displayName, "" });
-        UpdateConnection(newId, root);
-        if (!skipSaveConfig)
-        {
-            SaveConnectionConfig();
-        }
         return { newId, groupId };
     }
 

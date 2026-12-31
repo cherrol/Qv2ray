@@ -17,7 +17,6 @@ namespace qxray::components::latency::icmping
         ~ICMPPing();
 
       public:
-        static const uint64_t DEFAULT_TIMEOUT = 10000U;
         void start();
         bool notifyTestHost(LatencyTestHost *testHost, const ConnectionId &id);
 
@@ -28,10 +27,9 @@ namespace qxray::components::latency::icmping
       private:
         void pingImpl();
         void pollProbes();
-        void finishProbe(const std::shared_ptr<Probe> &probe, bool ok, long rttMicros, const QString &message);
+        void finishProbe(const std::shared_ptr<Probe> &probe, bool ok, long rttMs, const QString &message, bool timedOut = false);
 
       private:
-        uint64_t timeout = DEFAULT_TIMEOUT;
         std::shared_ptr<uvw::timer_handle> waitHandleTimer;
         std::vector<std::shared_ptr<Probe>> probes;
     };

@@ -15,7 +15,7 @@ const out = [];
 out.push("; Auto-generated from stop-processes.ps1 by generate-stop-processes-nsh.mjs.");
 out.push("; Do not edit by hand: change the .ps1 file and re-run the generator.");
 out.push(";");
-out.push("; QV_STOP_PROCESSES_IN_DIR stops only qxray/xray/v2ray/wv2ray processes whose");
+out.push("; QV_STOP_PROCESSES_IN_DIR stops only qxray/qv2ray/xray/v2ray/wv2ray processes whose");
 out.push("; ExecutablePath is inside DIR, so other installations are left untouched.");
 out.push("; ID must be unique for every insertion site within installer/uninstaller code.");
 out.push("!ifndef QV_STOP_PROCESSES_NSH");

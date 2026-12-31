@@ -1,6 +1,7 @@
 #include "qxrayPlatformApplication.hpp"
 
 #include "core/settings/SettingsBackend.hpp"
+#include "core/settings/ProfileStore.hpp"
 
 #if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
 #include <QSessionManager>
@@ -90,7 +91,8 @@ bool qxrayPlatformApplication::Initialize()
     setFallbackSessionManagementEnabled(false);
 #endif
     connect(this, &QGuiApplication::commitDataRequest, [] {
-        RouteManager->SaveRoutes();
+        if (!ConnectionManager)
+            return;
         ConnectionManager->SaveConnectionConfig();
         PluginHost->SavePluginSettings();
         SaveGlobalSettings();
@@ -146,17 +148,28 @@ bool qxrayPlatformApplication::Initialize()
 
 qxrayExitReason qxrayPlatformApplication::Runqxray()
 {
+    qxray::core::ProfileIndex index;
+    const auto error = qxray::core::ProfileStore(qxray_CONFIG_DIR).load(index);
+    if (!error.isEmpty())
+    {
+        SetExitReason(EXIT_INITIALIZATION_FAILED);
+        MessageBoxWarn(nullptr, tr("Profile recovery required"),
+                       tr("Could not load %1. No profiles were overwritten. Check the configuration folder and its backups before restarting.\n%2")
+                           .arg(error, QDir::toNativeSeparators(qxray_CONFIG_DIR)));
+        return EXIT_INITIALIZATION_FAILED;
+    }
     PluginHost = new QvPluginHost();
-    RouteManager = new RouteHandler();
-    ConnectionManager = new QvConfigHandler();
+    RouteManager = new RouteHandler(index.routes);
+    ConnectionManager = new QvConfigHandler(index.connections, index.groups);
     return runqxrayInternal();
 }
 
 void qxrayPlatformApplication::quitInternal()
 {
     // Do not change the order.
+    if (!ConnectionManager)
+        return;
     ConnectionManager->StopConnection();
-    RouteManager->SaveRoutes();
     ConnectionManager->SaveConnectionConfig();
     PluginHost->SavePluginSettings();
     SaveGlobalSettings();

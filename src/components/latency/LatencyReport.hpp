@@ -58,7 +58,7 @@ namespace qxray::components::latency
     struct LatencyReport
     {
         QString method;
-        QString scope; // direct / proxy
+        QString scope; // direct / proxy / active
         QString transport;
         QString url;
         qint64 timestampMs = 0;
@@ -72,6 +72,8 @@ namespace qxray::components::latency
         int best = -1;
         int worst = -1;
         int jitter = -1;
+        // Legacy JSON keys: first attempt and mean of subsequent successes.
+        // These values do not imply connection reuse.
         int coldMs = -1;
         int warmAvgMs = -1;
         int stageDnsMs = -1;
@@ -107,6 +109,43 @@ namespace qxray::components::latency
             return std::max(576, std::min(1200, localMtu - overhead));
         }
 
+        bool unstable() const
+        {
+            return success > 0 && success * 2 <= total;
+        }
+
+        // QStandardItemModel sorts this key ascending in either direction.
+        // Keep unreliable measurements below reliable ones, with failures last.
+        int sortKey(bool ascending) const
+        {
+            constexpr int band = std::numeric_limits<int>::max() / 2;
+            if (median < 0)
+                return std::numeric_limits<int>::max();
+            const int value = std::min(median, band - 1);
+            return (unstable() ? band : 0) + (ascending ? value : band - 1 - value);
+        }
+
+        // Score ties favor the lower median. Unmeasured, unsupported and
+        // failed nodes stay in separate trailing groups in either direction.
+        int qualitySortKey(bool ascending) const
+        {
+            if (success <= 0 || median < 0)
+            {
+                constexpr int last = std::numeric_limits<int>::max();
+                if (errorClass == QStringLiteral("unsupported"))
+                    return last - 1;
+                return total == 0 && errorClass.isEmpty() ? last - 2 : last;
+            }
+            constexpr int band = 60001; // Maximum probe timeout plus one.
+            const int score = std::clamp(healthScore, 0, 100);
+            return (ascending ? score : 100 - score) * band + std::min(median, band - 1);
+        }
+
+        QString seriesKey() const
+        {
+            return method + QLatin1Char('/') + scope;
+        }
+
         QString healthStatus() const
         {
             if (avg < 0 || success == 0)
@@ -130,24 +169,18 @@ namespace qxray::components::latency
             }
             else
             {
-                const bool udpLike = isUdpLikeTransport(transport);
-                if (lossPercent >= 1.0)
-                {
-                    findings << (udpLike ? QStringLiteral("UDP/QUIC transport shows %1% packet loss; expect re-handshakes/stalls under congestion or rate limiting.")
-                                               .arg(QString::number(lossPercent, 'f', 1))
-                                         : QStringLiteral("Packet loss detected (%1%); inspect local network and relay stability.")
-                                               .arg(QString::number(lossPercent, 'f', 1)));
-                }
+                if (failed > 0)
+                    findings << QStringLiteral("%1 of %2 probes failed (%3).").arg(failed).arg(total).arg(errorClass);
+                if (unstable())
+                    findings << QStringLiteral("Unstable: at most half of the probes succeeded.");
                 if (jitter > 100)
-                    findings << QStringLiteral("Jitter is high (%1 ms)%2.")
-                                    .arg(jitter)
-                                    .arg(udpLike ? QStringLiteral("; UDP/QUIC protocols amplify jitter because loss recovery is delegated to the application") : QString());
+                    findings << QStringLiteral("Jitter is high (%1 ms).").arg(jitter);
                 if (handshakeMs >= 0 && avg > 0 && handshakeMs * 2 >= avg)
-                    findings << QStringLiteral("Handshake/setup (%1 ms) dominates the average; measure warm requests separately from cold connect.").arg(handshakeMs);
+                    findings << QStringLiteral("Handshake/setup (%1 ms) dominates the average; compare the first and subsequent probes.").arg(handshakeMs);
                 if (coldMs >= 0 && warmAvgMs >= 0 && coldMs > warmAvgMs * 2 && coldMs > 100)
-                    findings << QStringLiteral("Cold connect (%1 ms) is much slower than warm requests (%2 ms); reuse sessions where possible.").arg(coldMs).arg(warmAvgMs);
+                    findings << QStringLiteral("First probe (%1 ms) was much slower than later probes (%2 ms).").arg(coldMs).arg(warmAvgMs);
                 if (findings.isEmpty())
-                    findings << QStringLiteral("Latency, jitter and loss are within healthy thresholds.");
+                    findings << QStringLiteral("No probe failures or high jitter detected.");
             }
             if (localMtu > 0)
             {
@@ -179,7 +212,11 @@ namespace qxray::components::latency
                 identity << transport;
             if (!identity.isEmpty())
                 lines << identity.join(QStringLiteral(" · "));
-            if (total > 0)
+            if (!url.isEmpty())
+                lines << url;
+            if (timestampMs > 0)
+                lines << QDateTime::fromMSecsSinceEpoch(timestampMs).toString(Qt::ISODate);
+            if (success > 0)
             {
                 lines << QStringLiteral("avg %1 ms · median %2 ms · p95 %3 ms · best %4 / worst %5")
                              .arg(avg)
@@ -187,13 +224,15 @@ namespace qxray::components::latency
                              .arg(p95)
                              .arg(best)
                              .arg(worst);
-                lines << QStringLiteral("jitter %1 ms · loss %2% (%3/%4 ok)")
+                lines << QStringLiteral("jitter %1 ms · failed %2% (%3/%4 ok)")
                              .arg(jitter)
                              .arg(QString::number(lossPercent, 'f', 1))
                              .arg(success)
                              .arg(total);
-                if (coldMs >= 0 || warmAvgMs >= 0)
-                    lines << QStringLiteral("cold %1 ms · warm avg %2 ms").arg(coldMs).arg(warmAvgMs);
+                if (coldMs >= 0)
+                    lines << QStringLiteral("first %1 ms").arg(coldMs);
+                if (warmAvgMs >= 0)
+                    lines << QStringLiteral("subsequent avg %1 ms").arg(warmAvgMs);
                 QStringList stages;
                 if (stageDnsMs >= 0)
                     stages << QStringLiteral("DNS %1").arg(stageDnsMs);
@@ -259,31 +298,34 @@ namespace qxray::components::latency
             report.success = 0;
             report.failed = 0;
             QList<int> values;
-            QList<int> sequential;
             int dnsSum = 0, dnsCount = 0;
             int connSum = 0, connCount = 0;
             int tlsSum = 0, tlsCount = 0;
             int ttfbSum = 0, ttfbCount = 0;
             int hsSum = 0, hsCount = 0;
             int warmSum = 0, warmCount = 0;
-            bool coldTaken = false;
-            for (const auto &sample : report.samples)
+            report.coldMs = -1;
+            report.stageDnsMs = report.stageConnectMs = report.stageTlsMs = report.stageTtfbMs = report.handshakeMs = -1;
+            const bool http = report.method == QStringLiteral("realping");
+            for (auto &sample : report.samples)
             {
+                const int ms = http || sample.ttfbMs >= 0 ? sample.ttfbMs : sample.totalMs;
+                if (sample.ok && ms < 0)
+                {
+                    sample.ok = false;
+                    sample.errorClass = QStringLiteral("unknown");
+                    sample.error = QStringLiteral("Missing probe timing");
+                }
                 if (!sample.ok)
                 {
                     ++report.failed;
                     continue;
                 }
                 ++report.success;
-                int ms = sample.ttfbMs >= 0 ? sample.ttfbMs : sample.totalMs;
-                if (ms < 0)
-                    ms = 0;
                 values.append(ms);
-                sequential.append(ms);
-                if (!coldTaken)
+                if (report.success + report.failed == 1)
                 {
                     report.coldMs = ms;
-                    coldTaken = true;
                 }
                 else
                 {
@@ -317,12 +359,13 @@ namespace qxray::components::latency
                 }
             }
             report.warmAvgMs = warmCount > 0 ? static_cast<int>(std::llround(static_cast<double>(warmSum) / warmCount)) : -1;
+            if (report.failed == 0 && report.total > 0)
+            {
+                report.errorClass.clear();
+                report.errorMessage.clear();
+            }
             const bool keepErrorClass = !report.errorClass.isEmpty();
             const bool keepErrorMessage = !report.errorMessage.isEmpty();
-            if (!keepErrorClass)
-                report.errorClass.clear();
-            if (!keepErrorMessage)
-                report.errorMessage.clear();
             for (int i = report.samples.size() - 1; i >= 0 && (!keepErrorClass || !keepErrorMessage); --i)
             {
                 const auto &sample = report.samples[i];
@@ -360,12 +403,12 @@ namespace qxray::components::latency
                 report.median = static_cast<int>(std::llround((sorted[sorted.size() / 2 - 1] + sorted[sorted.size() / 2]) / 2.0));
             const int p95Index = std::min<int>(sorted.size() - 1, static_cast<int>(std::ceil(sorted.size() * 0.95)) - 1);
             report.p95 = sorted[std::max(0, p95Index)];
-            if (sequential.size() > 1)
+            if (values.size() > 1)
             {
                 long long jitterSum = 0;
-                for (int i = 1; i < sequential.size(); ++i)
-                    jitterSum += std::abs(sequential[i] - sequential[i - 1]);
-                report.jitter = static_cast<int>(std::llround(static_cast<double>(jitterSum) / (sequential.size() - 1)));
+                for (int i = 1; i < values.size(); ++i)
+                    jitterSum += std::abs(values[i] - values[i - 1]);
+                report.jitter = static_cast<int>(std::llround(static_cast<double>(jitterSum) / (values.size() - 1)));
             }
             else
             {
@@ -379,11 +422,11 @@ namespace qxray::components::latency
 
             int score = 100;
             score -= static_cast<int>(std::llround(report.lossPercent * 0.8));
-            if (report.avg > 1500)
+            if (report.median > 1500)
                 score -= 25;
-            else if (report.avg > 800)
+            else if (report.median > 800)
                 score -= 15;
-            else if (report.avg > 400)
+            else if (report.median > 400)
                 score -= 5;
             if (report.jitter > 300)
                 score -= 20;
@@ -467,11 +510,11 @@ namespace qxray::components::latency
 
         QString summaryText() const
         {
-            if (avg < 0)
+            if (median < 0)
                 return errorClass.isEmpty() ? QStringLiteral("Failed") : QStringLiteral("Failed (%1)").arg(errorClass);
-            QString text = QStringLiteral("%1 ms").arg(avg);
+            QString text = QStringLiteral("%1 ms").arg(median);
             if (failed > 0)
-                text += QStringLiteral(" · %1% loss").arg(QString::number(lossPercent, 'f', lossPercent == static_cast<int>(lossPercent) ? 0 : 1));
+                text += QStringLiteral(" · %1% failed").arg(QString::number(lossPercent, 'f', lossPercent == static_cast<int>(lossPercent) ? 0 : 1));
             return text;
         }
     };
@@ -480,6 +523,8 @@ namespace qxray::components::latency
     {
         qint64 timestampMs = 0;
         QString method;
+        QString scope;
+        QString url;
         QString transport;
         int avg = -1;
         int median = -1;
@@ -497,6 +542,8 @@ namespace qxray::components::latency
             LatencyHistoryPoint point;
             point.timestampMs = report.timestampMs > 0 ? report.timestampMs : QDateTime::currentMSecsSinceEpoch();
             point.method = report.method;
+            point.scope = report.scope;
+            point.url = report.url;
             point.transport = report.transport;
             point.avg = report.avg;
             point.median = report.median;
@@ -516,6 +563,8 @@ namespace qxray::components::latency
             QJsonObject obj;
             obj["timestampMs"] = static_cast<double>(timestampMs);
             obj["method"] = method;
+            obj["scope"] = scope;
+            obj["url"] = url;
             obj["transport"] = transport;
             obj["avg"] = avg;
             obj["median"] = median;
@@ -535,6 +584,8 @@ namespace qxray::components::latency
             LatencyHistoryPoint point;
             point.timestampMs = static_cast<qint64>(obj["timestampMs"].toDouble(0));
             point.method = obj["method"].toString();
+            point.scope = obj["scope"].toString();
+            point.url = obj["url"].toString();
             point.transport = obj["transport"].toString();
             point.avg = obj["avg"].toInt(-1);
             point.median = obj["median"].toInt(-1);
@@ -600,13 +651,33 @@ namespace qxray::components::latency
             return array;
         }
 
+        inline bool matches(const LatencyHistoryPoint &point, const LatencyReport &report)
+        {
+            return point.method == report.method && point.scope == report.scope && point.url == report.url;
+        }
+
         inline QList<LatencyHistoryPoint> append(const QList<LatencyHistoryPoint> &points, const LatencyReport &report, int maxPoints = 20)
         {
             QList<LatencyHistoryPoint> updated = points;
             updated.append(LatencyHistoryPoint::fromReport(report));
-            while (updated.size() > std::max(1, maxPoints))
+            int retained = 0;
+            const int perSeries = std::max(1, maxPoints);
+            for (int i = updated.size() - 1; i >= 0; --i)
+                if (matches(updated.at(i), report) && ++retained > perSeries)
+                    updated.removeAt(i);
+            // Keep history bounded even if the user frequently changes the test URL.
+            while (updated.size() > 4 * perSeries)
                 updated.removeFirst();
             return updated;
+        }
+
+        inline QList<LatencyHistoryPoint> matching(const QList<LatencyHistoryPoint> &points, const LatencyReport &report)
+        {
+            QList<LatencyHistoryPoint> filtered;
+            for (const auto &point : points)
+                if (matches(point, report))
+                    filtered.append(point);
+            return filtered;
         }
 
         inline LatencyTrendSummary summarize(const QList<LatencyHistoryPoint> &points)
@@ -617,9 +688,10 @@ namespace qxray::components::latency
                 return summary;
             QList<int> valid;
             for (const auto &point : points)
-                if (point.avg >= 0)
-                    valid.append(point.avg);
-            if (valid.isEmpty())
+                if (point.median >= 0)
+                    valid.append(point.median);
+            summary.points = valid.size();
+            if (valid.isEmpty() || points.last().median < 0)
                 return summary;
             summary.latestAvg = valid.last();
             summary.latestHealth = points.last().healthScore;

@@ -172,7 +172,7 @@ namespace qxray::common::network
         return HttpGetResponse(url, maxBytes, timeoutMs).body;
     }
 
-    void NetworkRequestHelper::AsyncHttpGetResponse(const QString &url, std::function<void(const HttpResponse &)> funcPtr, qint64 maxBytes,
+    QNetworkReply *NetworkRequestHelper::AsyncHttpGetResponse(const QString &url, std::function<void(const HttpResponse &)> funcPtr, qint64 maxBytes,
                                                     int timeoutMs, const QString &userAgentOverride)
     {
         const QUrl parsedUrl(url);
@@ -180,7 +180,7 @@ namespace qxray::common::network
         {
             LOG("Refusing to fetch an invalid or non-HTTP URL.");
             QTimer::singleShot(0, [funcPtr]() { funcPtr(HttpResponse{}); });
-            return;
+            return nullptr;
         }
 
         QNetworkRequest request;
@@ -239,6 +239,7 @@ namespace qxray::common::network
         });
 
         timer->start(timeoutMs);
+        return reply;
     }
 
     void NetworkRequestHelper::AsyncHttpGet(const QString &url, std::function<void(const QByteArray &)> funcPtr, qint64 maxBytes,
