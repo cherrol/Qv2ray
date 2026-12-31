@@ -1373,7 +1373,7 @@ namespace qxray::components::plugins
                 if (processor->SetOutboundInfo(envelope, v5Info))
                 {
                     const auto updatedSettings = envelope.protocolSettings.toJson();
-                    for (auto it = updatedSettings.cbegin(); it != updatedSettings.cend(); ++it)
+                    for (auto it = updatedSettings.constBegin(); it != updatedSettings.constEnd(); ++it)
                         o[it.key()] = it.value();
                     if (o.contains("streamSettings"))
                         o["streamSettings"] = envelope.streamSettings.toJson();
