@@ -1,7 +1,10 @@
 #include "ProbeCoreConfig.hpp"
 
+#include <QDeadlineTimer>
 #include <QJsonArray>
+#include <QNetworkProxy>
 #include <QSet>
+#include <QTcpSocket>
 #include <algorithm>
 
 namespace qxray::components::latency
@@ -30,6 +33,29 @@ namespace qxray::components::latency
             return false;
         }
     } // namespace
+
+    bool IsProbeInboundReady(quint16 port, int timeoutMs)
+    {
+        if (timeoutMs <= 0)
+            return false;
+        QDeadlineTimer deadline(timeoutMs);
+        QTcpSocket socket;
+        socket.setProxy(QNetworkProxy::NoProxy);
+        socket.connectToHost(QHostAddress::LocalHost, port);
+        if (!socket.waitForConnected(timeoutMs))
+            return false;
+        // A TCP connect alone can complete before the core is ready. Require
+        // SOCKS5 to accept the no-auth method configured by BuildProbeCoreConfig.
+        if (socket.write("\x05\x01\x00", 3) != 3)
+            return false;
+        while (socket.bytesAvailable() < 2)
+        {
+            const int remaining = static_cast<int>(deadline.remainingTime());
+            if (remaining <= 0 || !socket.waitForReadyRead(remaining))
+                return false;
+        }
+        return socket.read(2) == QByteArray("\x05\x00", 2);
+    }
 
     bool BuildProbeCoreConfig(const QList<ProbeCoreTarget> &targets, QJsonObject &output,
                               QHash<QString, QString> *inboundTagsByTarget, QString *error)

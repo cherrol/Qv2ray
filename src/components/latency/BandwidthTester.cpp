@@ -14,7 +14,6 @@
 #include <QProcessEnvironment>
 #include <QTemporaryFile>
 #include <QTcpServer>
-#include <QTcpSocket>
 #include <QThread>
 
 #include <curl/curl.h>
@@ -381,15 +380,13 @@ namespace qxray::components::latency
             bool ready = false;
             while (!stopRequested && startup.elapsed() < 3500 && process.state() != QProcess::NotRunning)
             {
-                QTcpSocket socket;
-                socket.connectToHost(QHostAddress::LocalHost, static_cast<quint16>(port));
-                if (socket.waitForConnected(25))
+                if (IsProbeInboundReady(static_cast<quint16>(port), 100))
                 {
                     ready = true;
-                    socket.abort();
                     break;
                 }
-                QThread::msleep(20);
+                if (process.waitForFinished(20))
+                    break;
             }
             if (stopRequested || !ready || process.state() == QProcess::NotRunning)
             {

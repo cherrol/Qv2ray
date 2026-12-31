@@ -19,4 +19,7 @@ namespace qxray::components::latency
     // so user rules (direct/block/load-balance) can never leak probe traffic.
     bool BuildProbeCoreConfig(const QList<ProbeCoreTarget> &targets, QJsonObject &output,
                               QHash<QString, QString> *inboundTagsByTarget = nullptr, QString *error = nullptr);
+
+    // Check the local SOCKS listener without starting a connection to a target.
+    bool IsProbeInboundReady(quint16 port, int timeoutMs);
 } // namespace qxray::components::latency

@@ -1,4 +1,5 @@
 #include "Common.hpp"
+#include "src/components/latency/ProbeCoreConfig.hpp"
 #include "src/components/latency/ProxyLatencyTester.hpp"
 #include "src/components/plugins/QvPluginHost.hpp"
 #include "src/core/handler/ConfigHandler.hpp"
@@ -129,6 +130,14 @@ TEST_CASE("Pending latency is isolated by method, route and URL, and cancellatio
     manager.StartLatencyTest(second, ICMPING);
     REQUIRE(manager.RemoveConnectionFromGroup(second, DefaultGroupId));
     CHECK_FALSE(manager.IsLatencyTestPending(second));
+}
+
+TEST_CASE("A listening TCP port alone cannot start a proxy measurement", "[ProxyLatencyTester]")
+{
+    QvTestApplication app;
+    QTcpServer silent;
+    REQUIRE(silent.listen(QHostAddress::LocalHost, 0));
+    CHECK_FALSE(qxray::components::latency::IsProbeInboundReady(silent.serverPort(), 100));
 }
 
 TEST_CASE("Xray isolates successful and blocked targets in the same batch", "[ProxyLatencyTester][integration]")
