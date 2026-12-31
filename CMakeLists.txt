@@ -118,7 +118,7 @@ QVLOG(qxray_DEFAULT_VCORE_PATH)
 set(qxray_DEFAULT_CORE_TYPE "auto" CACHE STRING "Default core implementation for new configs: auto, xray, v2ray-v5")
 QVLOG(qxray_DEFAULT_CORE_TYPE)
 
-option(qxray_BUNDLED_CORES "Default new Linux configurations to the Xray core bundled with the portable package" OFF)
+option(qxray_BUNDLED_CORES "Use the Xray executable and GEO data bundled with the Linux or macOS application" OFF)
 QVLOG(qxray_BUNDLED_CORES)
 
 option(qxray_DISABLE_AUTO_UPDATE "Disable Update Checker" OFF)

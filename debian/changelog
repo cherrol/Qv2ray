@@ -1,3 +1,10 @@
+qxray (3.0.6-3) unstable; urgency=medium
+
+  * Add a desktop installer with private Qt libraries, Xray and GEO data.
+  * Repair missing default core paths after upgrades and relocations.
+
+ -- cherrol <575128052@qq.com>  Thu, 31 Dec 2026 12:22:00 +0800
+
 qxray (3.0.6-2) unstable; urgency=medium
 
   * Use QJsonObject iterators available in Debian's Qt 6 packages.

@@ -62,11 +62,17 @@ using namespace qxray::base::objects::transfer;
 
 #if !defined(qxray_DEFAULT_VCORE_PATH) && !defined(qxray_DEFAULT_VASSETS_PATH)
 #ifdef Q_OS_WIN
+#define qxray_HAS_BUNDLED_XRAY
 #define qxray_DEFAULT_VASSETS_PATH (QCoreApplication::applicationDirPath() + "/core/xray/")
 #define qxray_DEFAULT_VCORE_PATH (QCoreApplication::applicationDirPath() + "/core/xray/xray" qxray_EXECUTABLE_SUFFIX)
 #elif defined(Q_OS_LINUX) && defined(qxray_BUNDLED_CORES)
+#define qxray_HAS_BUNDLED_XRAY
 #define qxray_DEFAULT_VASSETS_PATH (QCoreApplication::applicationDirPath() + "/../share/qxray/core/xray/")
 #define qxray_DEFAULT_VCORE_PATH (QCoreApplication::applicationDirPath() + "/../share/qxray/core/xray/xray" qxray_EXECUTABLE_SUFFIX)
+#elif defined(Q_OS_MACOS) && defined(qxray_BUNDLED_CORES)
+#define qxray_HAS_BUNDLED_XRAY
+#define qxray_DEFAULT_VASSETS_PATH (QCoreApplication::applicationDirPath() + "/../Resources/core/xray/")
+#define qxray_DEFAULT_VCORE_PATH (QCoreApplication::applicationDirPath() + "/../Helpers/xray")
 #else
 #define qxray_DEFAULT_VASSETS_PATH (qxray_CONFIG_DIR + "vcore/")
 #define qxray_DEFAULT_VCORE_PATH (qxray_CONFIG_DIR + "vcore/xray" qxray_EXECUTABLE_SUFFIX)

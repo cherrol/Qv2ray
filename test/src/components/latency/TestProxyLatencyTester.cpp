@@ -143,7 +143,7 @@ TEST_CASE("Xray isolates successful and blocked targets in the same batch", "[Pr
     REQUIRE(QFileInfo::exists(core));
     GlobalConfig.kernelConfig.coreType = qxray::base::config::CORE_XRAY;
     GlobalConfig.kernelConfig.KernelPath(core);
-    GlobalConfig.kernelConfig.AssetsPath(QFileInfo(core).absolutePath());
+    GlobalConfig.kernelConfig.AssetsPath(qEnvironmentVariable("qxray_TEST_XRAY_ASSETS", QFileInfo(core).absolutePath()));
     QTcpServer server;
     REQUIRE(server.listen(QHostAddress::LocalHost, 0));
     int hits = 0;
@@ -290,7 +290,7 @@ TEST_CASE("ConfigHandler schedules distinct probes and restores results by metho
     REQUIRE(QDir().mkpath(qxray_CONNECTIONS_DIR));
     GlobalConfig.kernelConfig.coreType = qxray::base::config::CORE_XRAY;
     GlobalConfig.kernelConfig.KernelPath(core);
-    GlobalConfig.kernelConfig.AssetsPath(QFileInfo(core).absolutePath());
+    GlobalConfig.kernelConfig.AssetsPath(qEnvironmentVariable("qxray_TEST_XRAY_ASSETS", QFileInfo(core).absolutePath()));
     GlobalConfig.kernelConfig.enableAPI = false;
 
     QvPluginHost plugins;

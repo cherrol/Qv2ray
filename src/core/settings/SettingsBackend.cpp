@@ -494,6 +494,55 @@ namespace qxray::core::config
     }
 #endif
 
+#ifdef qxray_HAS_BUNDLED_XRAY
+    void RepairBundledXrayPaths(qxrayConfig_Kernel &kernel, const QString &configDir, const QString &bundledCore, const QString &bundledAssets)
+    {
+        if (kernel.coreType != CORE_XRAY || (kernel.KernelPath() == bundledCore && kernel.AssetsPath() == bundledAssets))
+            return;
+
+        // An unavailable custom path may be on a removable drive. Only repair
+        // the old per-profile defaults or a matching pair from a moved package.
+        const auto clean = [](const QString &path) { return QDir::cleanPath(QDir::fromNativeSeparators(path)); };
+        const auto core = clean(kernel.KernelPath());
+        const auto assets = clean(kernel.AssetsPath());
+        const auto legacy = clean(QDir(configDir).filePath(QStringLiteral("vcore")));
+#ifdef Q_OS_WIN
+        constexpr auto sensitivity = Qt::CaseInsensitive;
+        const auto coreSuffix = QStringLiteral("/core/xray/xray.exe");
+        const auto assetsSuffix = QStringLiteral("/core/xray");
+#elif defined(Q_OS_MACOS)
+        constexpr auto sensitivity = Qt::CaseSensitive;
+        const auto coreSuffix = QStringLiteral(".app/Contents/Helpers/xray");
+        const auto assetsSuffix = QStringLiteral(".app/Contents/Resources/core/xray");
+#else
+        constexpr auto sensitivity = Qt::CaseSensitive;
+        const auto coreSuffix = QStringLiteral("/usr/share/qxray/core/xray/xray");
+        const auto assetsSuffix = QStringLiteral("/usr/share/qxray/core/xray");
+#endif
+        const bool legacyDefaults = (core.isEmpty() || core.compare(legacy + "/xray" qxray_EXECUTABLE_SUFFIX, sensitivity) == 0) &&
+                                    (assets.isEmpty() || assets.compare(legacy, sensitivity) == 0);
+        const bool packageDefaults = QDir::isAbsolutePath(core) && core.endsWith(coreSuffix, sensitivity) &&
+                                     (assets.isEmpty() || assets.compare(core.chopped(coreSuffix.size()) + assetsSuffix, sensitivity) == 0);
+        if (!legacyDefaults && !packageDefaults)
+            return;
+
+        const auto readable = [](const QFileInfo &file) { return file.isFile() && file.isReadable() && file.size() > 0; };
+        const auto hasGeo = [&](const QString &dir) {
+            return !dir.isEmpty() && readable(QFileInfo(QDir(dir), "geoip.dat")) && readable(QFileInfo(QDir(dir), "geosite.dat"));
+        };
+        const QFileInfo executable(bundledCore);
+        if (!readable(executable) || !executable.isExecutable() || !hasGeo(bundledAssets))
+            return;
+
+        // Preserve working user installations, including a separately updated
+        // GEO database in the previous default directory.
+        if (core.isEmpty() || !QFileInfo::exists(core))
+            kernel.KernelPath(bundledCore);
+        if (!hasGeo(assets))
+            kernel.AssetsPath(bundledAssets);
+    }
+#endif
+
     bool SaveGlobalSettings()
     {
         return SaveGlobalSettings(GlobalConfig.toJson());
@@ -823,8 +872,14 @@ namespace qxray::core::config
             // A portable package can be launched from a different AppImage mount
             // each time. Rebase its saved bundled paths before persisting them.
             const auto applicationDir = QCoreApplication::applicationDirPath();
-            GlobalConfig.kernelConfig.v2CorePath_linux = RebaseBundledCorePath(GlobalConfig.kernelConfig.v2CorePath_linux, applicationDir);
-            GlobalConfig.kernelConfig.v2AssetsPath_linux = RebaseBundledCorePath(GlobalConfig.kernelConfig.v2AssetsPath_linux, applicationDir);
+            if (GlobalConfig.kernelConfig.coreType == CORE_XRAY)
+            {
+                GlobalConfig.kernelConfig.v2CorePath_linux = RebaseBundledCorePath(GlobalConfig.kernelConfig.v2CorePath_linux, applicationDir);
+                GlobalConfig.kernelConfig.v2AssetsPath_linux = RebaseBundledCorePath(GlobalConfig.kernelConfig.v2AssetsPath_linux, applicationDir);
+            }
+#endif
+#ifdef qxray_HAS_BUNDLED_XRAY
+            RepairBundledXrayPaths(GlobalConfig.kernelConfig, qxray_CONFIG_DIR, qxray_DEFAULT_VCORE_PATH, qxray_DEFAULT_VASSETS_PATH);
 #endif
             SaveGlobalSettings();
             return true;

@@ -5,6 +5,9 @@
 #include "core/settings/SettingsBackend.hpp"
 #include "utils/QvHelpers.hpp"
 
+#include <QDir>
+#include <QFile>
+#include <QFileInfo>
 #include <QJsonObject>
 #include <QList>
 #include <QTemporaryDir>
@@ -46,7 +49,9 @@ namespace
     {
 #ifdef Q_OS_WIN
         return QStringLiteral("core/xray/xray") + qxray_EXECUTABLE_SUFFIX;
-#elif defined(qxray_BUNDLED_CORES)
+#elif defined(Q_OS_MACOS) && defined(qxray_BUNDLED_CORES)
+        return QStringLiteral("../Helpers/xray");
+#elif defined(Q_OS_LINUX) && defined(qxray_BUNDLED_CORES)
         return QStringLiteral("../share/qxray/core/xray/xray") + qxray_EXECUTABLE_SUFFIX;
 #else
         return QStringLiteral("vcore/xray") + qxray_EXECUTABLE_SUFFIX;
@@ -80,6 +85,9 @@ TEST_CASE("Xray-core is the default core", "[KernelCore][Defaults]")
         REQUIRE(DefaultCoreType() == ExpectedDefaultCoreType());
 #if !defined(qxray_TEST_DEFAULT_CORE_PATH_OVERRIDDEN) && !defined(qxray_TEST_DEFAULT_CORE_TYPE)
         REQUIRE(defaultPath.endsWith(ExpectedDefaultCorePathSuffix()));
+#if defined(Q_OS_MACOS) && defined(qxray_BUNDLED_CORES)
+        REQUIRE(QString(qxray_DEFAULT_VASSETS_PATH).endsWith("../Resources/core/xray/"));
+#endif
         REQUIRE_FALSE(defaultPath.endsWith("v2ray" qxray_EXECUTABLE_SUFFIX));
         REQUIRE(DetectCoreTypeFromExecutable(defaultPath) == CORE_XRAY);
         REQUIRE(DefaultCoreType() == CORE_XRAY);
@@ -644,6 +652,95 @@ TEST_CASE("Legacy kernel settings migrate to the matching core dialect", "[Kerne
         REQUIRE(upgraded["kernelConfig"].toObject()["coreType"].toInt() == static_cast<int>(CORE_XRAY));
     }
 }
+
+#ifdef qxray_HAS_BUNDLED_XRAY
+TEST_CASE("Only unavailable default Xray paths follow a complete package", "[KernelCore][Config]")
+{
+    QTemporaryDir root;
+    REQUIRE(root.isValid());
+    const auto config = root.filePath("user profile");
+    const auto core = root.filePath("current package/bin/xray" qxray_EXECUTABLE_SUFFIX);
+    const auto assets = root.filePath("current package/geo/");
+    const auto legacyCore = config + "/vcore/xray" qxray_EXECUTABLE_SUFFIX;
+    const auto legacyAssets = config + "/vcore/";
+    const auto writeFile = [](const QString &path, bool executable = false) {
+        REQUIRE(QDir().mkpath(QFileInfo(path).absolutePath()));
+        QFile file(path);
+        REQUIRE(file.open(QIODevice::WriteOnly));
+        REQUIRE(file.write("fixture") == 7);
+        file.close();
+#ifdef Q_OS_UNIX
+        if (executable)
+            REQUIRE(file.setPermissions(file.permissions() | QFileDevice::ExeOwner));
+#else
+        Q_UNUSED(executable);
+#endif
+    };
+    writeFile(core, true);
+    writeFile(assets + "geoip.dat");
+    writeFile(assets + "geosite.dat");
+
+    qxrayConfig_Kernel kernel;
+    const auto repair = [&] { qxray::core::config::RepairBundledXrayPaths(kernel, config, core, assets); };
+    const auto expectBundle = [&] {
+        repair();
+        CHECK(kernel.KernelPath() == core);
+        CHECK(kernel.AssetsPath() == assets);
+    };
+    const auto expectUnchanged = [&] {
+        const auto before = kernel.toJson();
+        repair();
+        CHECK(kernel.toJson() == before);
+    };
+    SECTION("empty platform fields") { expectBundle(); }
+    SECTION("a moved portable installation")
+    {
+#ifdef Q_OS_WIN
+        kernel.KernelPath(QDir::toNativeSeparators(root.filePath("old/core/xray/XRAY.EXE")));
+        kernel.AssetsPath(QDir::toNativeSeparators(root.filePath("old/core/xray/")));
+#elif defined(Q_OS_MACOS)
+        kernel.KernelPath(root.filePath("old.app/Contents/MacOS/../Helpers/xray"));
+        kernel.AssetsPath(root.filePath("old.app/Contents/MacOS/../Resources/core/xray/"));
+#else
+        kernel.KernelPath(root.filePath("old/usr/bin/../share/qxray/core/xray/xray"));
+        kernel.AssetsPath(root.filePath("old/usr/bin/../share/qxray/core/xray/"));
+#endif
+        expectBundle();
+    }
+    SECTION("unmounted custom paths")
+    {
+        kernel.KernelPath(root.filePath("external/vcore/xray" qxray_EXECUTABLE_SUFFIX));
+        kernel.AssetsPath(root.filePath("external/vcore/"));
+        expectUnchanged();
+    }
+    SECTION("previous per-profile defaults")
+    {
+        REQUIRE(QDir().mkpath(legacyAssets));
+        kernel.KernelPath(legacyCore);
+        kernel.AssetsPath(legacyAssets);
+        SECTION("a Debian profile with no local core") { expectBundle(); }
+        SECTION("working local installation")
+        {
+            writeFile(legacyCore, true);
+            writeFile(legacyAssets + "geoip.dat");
+            writeFile(legacyAssets + "geosite.dat");
+            expectUnchanged();
+        }
+        SECTION("custom assets") { kernel.AssetsPath(root.filePath("external/geo")); expectUnchanged(); }
+        SECTION("V2Ray v5") { kernel.coreType = CORE_V2RAY_V5; expectUnchanged(); }
+        SECTION("missing executable") { REQUIRE(QFile::remove(core)); expectUnchanged(); }
+        SECTION("missing geoip") { REQUIRE(QFile::remove(assets + "geoip.dat")); expectUnchanged(); }
+        SECTION("missing geosite") { REQUIRE(QFile::remove(assets + "geosite.dat")); expectUnchanged(); }
+#ifdef Q_OS_UNIX
+        SECTION("non-executable binary")
+        {
+            REQUIRE(QFile::setPermissions(core, QFileDevice::ReadOwner | QFileDevice::WriteOwner));
+            expectUnchanged();
+        }
+#endif
+    }
+}
+#endif
 
 TEST_CASE("Configuration startup selects and persists the core implementation", "[KernelCore][Config]")
 {

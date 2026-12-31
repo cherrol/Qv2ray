@@ -29,7 +29,6 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 PINS_FILE = ROOT / "tools" / "security" / "dependency-pins.json"
-CORES_FILE = ROOT / "packaging" / "windows" / "cores.json"
 SBOM_FILE = ROOT / "sbom.cdx.json"
 OSV_ENDPOINT = "https://api.osv.dev/v1/query"
 
@@ -171,9 +170,9 @@ def windows_runtime_components(pins: dict) -> list[dict]:
     ]
 
 
-def windows_bundled_core_components() -> list[dict]:
-    """Return the proxy cores placed in the Windows portable package."""
-    manifest = json.loads(CORES_FILE.read_text(encoding="utf-8"))
+def bundled_core_components(platform: str, manifest_path: str) -> list[dict]:
+    """Keep each platform's archive and install location independently verifiable."""
+    manifest = json.loads((ROOT / "packaging" / manifest_path).read_text(encoding="utf-8"))
     components = []
     for item in manifest.get("cores", []):
         components.append(
@@ -181,13 +180,14 @@ def windows_bundled_core_components() -> list[dict]:
                 "type": "application",
                 "name": item["name"],
                 "version": item["version"],
-                "bom-ref": f"windows-portable-core:{item['id']}",
+                "bom-ref": f"{platform}-core:{item['id']}",
                 "purl": f"pkg:generic/{item['id']}@{item['version']}",
                 "properties": [
-                    {"name": "qxray:scope", "value": "windows-portable-bundled-core"},
+                    {"name": "qxray:scope", "value": f"{platform}-bundled-core"},
                     {"name": "qxray:source-url", "value": item["url"]},
                     {"name": "qxray:sha256", "value": item["sha256"]},
                     {"name": "qxray:install-path", "value": f"{item['destination']}/{item['executable']}"},
+                    {"name": "qxray:assets-path", "value": item.get("assets_destination", item["destination"])},
                     {"name": "qxray:assets", "value": ", ".join(item["assets"])},
                 ],
             }
@@ -204,7 +204,9 @@ def generate_sbom() -> dict:
         + build_environment_components(pins)
         + ci_toolchain_components(pins)
         + windows_runtime_components(pins)
-        + windows_bundled_core_components()
+        + bundled_core_components("windows-portable", "windows/cores.json")
+        + bundled_core_components("linux-portable", "linux/dependencies.json")
+        + bundled_core_components("macos", "macos/cores.json")
     )
     components.sort(key=lambda item: (item["type"], item["name"], item.get("version", "")))
     serial = uuid.uuid5(uuid.NAMESPACE_URL, f"https://github.com/qxray/qxray@{commit}")
@@ -243,7 +245,7 @@ def _inventory_view(data: dict) -> dict:
     recorded project commit is necessarily the parent commit. Comparing that
     field would make ``check-sbom`` fail on every post-commit tree. The
     dependency inventory (submodule and vendored-source pins, CI toolchain,
-    build packages and bundled Windows cores) is what the check actually
+    build packages and bundled cores) is what the check actually
     needs to protect.
     """
     view = json.loads(json.dumps(data))

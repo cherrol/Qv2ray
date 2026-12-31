@@ -6,6 +6,12 @@ on:
     # pre-releases that were first saved as drafts.
     types: [published]
   workflow_dispatch:
+    inputs:
+      platform:
+        description: Build one Release package, or run the complete matrix
+        type: choice
+        options: [all, ubuntu-22.04, macos-15-intel, windows-2022]
+        default: all
 
 # Release assets are uploaded from this workflow on published releases.
 permissions:
@@ -46,17 +52,10 @@ jobs:
       fail-fast: false
       # windows-latest now targets VS 2026; the vcpkg triplet pins VS 2022 (v143).
       matrix:
-        platform: [ubuntu-22.04, macos-15-intel, windows-2022]
+        platform: ${{ fromJSON(inputs.platform && inputs.platform != 'all' && format('["{0}"]', inputs.platform) || '["ubuntu-22.04","macos-15-intel","windows-2022"]') }}
         arch: [x64]
-        build_type: [RelWithDebInfo, Release]
+        build_type: ${{ fromJSON(inputs.platform && inputs.platform != 'all' && '["Release"]' || '["RelWithDebInfo","Release"]') }}
         qt_version: [6.12.1]
-        include:
-          - platform: ubuntu-22.04
-            qtarch: linux_gcc_64
-          - platform: macos-15-intel
-            qtarch: clang_64
-          - platform: windows-2022
-            qtarch: win64_msvc2022_64
 
     runs-on: ${{ matrix.platform }}
     env:
@@ -65,14 +64,14 @@ jobs:
       VCPKG_DEFAULT_BINARY_CACHE: ${{ github.workspace }}/vcpkg-cache
 
     steps:
-      - name: Get the version
-        id: get_version
-        shell: bash
-        run: echo "VERSION=$(echo $GITHUB_REF | sed -E 's#^refs/(tags|heads)/##; s#^v##')" >> "$GITHUB_OUTPUT"
       - name: Checking out sources
         uses: actions/checkout@v7
         with:
           submodules: "recursive"
+      - name: Get the version
+        id: get_version
+        shell: bash
+        run: echo "VERSION=$(cat makespec/VERSION)$(cat makespec/VERSIONSUFFIX)" >> "$GITHUB_OUTPUT"
       - name: Install Python
         uses: actions/setup-python@v7
         with:
@@ -84,7 +83,7 @@ jobs:
         uses: jurplel/install-qt-action@v4
         with:
           version: ${{ matrix.qt_version }}
-          arch: ${{ matrix.qtarch }}
+          arch: ${{ runner.os == 'macOS' && 'clang_64' || runner.os == 'Windows' && 'win64_msvc2022_64' || 'linux_gcc_64' }}
           # Qt 6.12 ships qtsvg/qttools in the base package. Pin an upstream
           # aqtinstall commit with Qt 6.12 per-architecture Windows repository
           # support (PR #1048) until a release includes it.
@@ -94,7 +93,7 @@ jobs:
         if: matrix.platform == 'ubuntu-22.04'
         run: |
           # Qt 6.12's lrelease links libQt6Qml; it is a separate archive from qtbase.
-          aqt install-qt linux desktop "${{ matrix.qt_version }}" "${{ matrix.qtarch }}" \
+          aqt install-qt linux desktop "${{ matrix.qt_version }}" linux_gcc_64 \
             -O "$(dirname "$(dirname "$QT_ROOT_DIR")")" --archives qtdeclarative
       # =========================================================================================================
       - name: Linux - Build preparation
@@ -109,10 +108,18 @@ jobs:
             libxcb-image0 libxcb-keysyms1 libxcb-randr0 libxcb-render-util0 \
             libxcb-shape0 libxcb-xfixes0 libxcb-xinerama0 libxcb-xinput0 \
             libxcb-xkb1 libdbus-1-3 libfontconfig1 unzip zstd patchelf \
-            desktop-file-utils
+            desktop-file-utils dpkg-dev
+      # Homebrew no longer supplies bottles for the Intel runner. Use prebuilt
+      # C++ libraries and matching protobuf tools in a private build environment.
       - name: macOS - Install native dependency packages
         if: matrix.platform == 'macos-15-intel'
-        run: brew install protobuf grpc openssl pkg-config curl
+        uses: mamba-org/setup-micromamba@v3
+        with:
+          environment-name: qxray-build
+          init-shell: none
+          generate-run-shell: true
+          create-args: >-
+            -c conda-forge libprotobuf libgrpc libcurl openssl pkg-config
       # --------------------------------------------------------
       - name: Win-${{ matrix.arch }} - Restore vcpkg binary cache
         if: matrix.platform == 'windows-2022'
@@ -145,24 +152,35 @@ jobs:
       - run: npm install -g appdmg
         if: matrix.platform == 'macos-15-intel'
       - name: macOS - ${{ matrix.qt_version }} - Configure, build and test
-        shell: bash
+        shell: micromamba-shell {0}
         if: matrix.platform == 'macos-15-intel'
         run: |
           set -euo pipefail
-          deps_prefix="$(brew --prefix curl);$(brew --prefix grpc);$(brew --prefix protobuf);$(brew --prefix openssl)"
+          command -v protoc grpc_cpp_plugin
+          python3 -B packaging/macos/test_bundle.py
           mkdir build
           cd build
           cmake .. -GNinja \
             -DCMAKE_INSTALL_PREFIX="$PWD/installed" \
             -DCMAKE_BUILD_TYPE=${{ matrix.build_type }} \
-            -DCMAKE_PREFIX_PATH="${deps_prefix}${CMAKE_PREFIX_PATH:+;$CMAKE_PREFIX_PATH}" \
+            -DCMAKE_PREFIX_PATH="${CONDA_PREFIX};$QT_ROOT_DIR" \
             -Dqxray_QT6=ON \
+            -Dqxray_BUNDLED_CORES=ON \
             -DBUILD_TESTING=ON \
             -DDS_STORE_SCRIPT=ON
           cmake --build . --parallel $(sysctl -n hw.logicalcpu)
-          ctest --test-dir . --output-on-failure
           cmake --install .
+          app="$PWD/installed/qxray.app"
+          python3 -B ../packaging/macos/bundle.py prepare "$app"
+          export qxray_TEST_XRAY_BIN="$app/Contents/Helpers/xray"
+          export qxray_TEST_XRAY_ASSETS="$app/Contents/Resources/core/xray"
+          ctest --test-dir . --output-on-failure
           appdmg ../assets/package_dmg.json ../qxray.dmg
+          mount="$GITHUB_WORKSPACE/.tmp/dmg"
+          mkdir -p "$mount"
+          hdiutil attach -readonly -nobrowse -mountpoint "$mount" ../qxray.dmg
+          trap 'hdiutil detach "$mount"' EXIT
+          python3 -B ../packaging/macos/bundle.py verify "$mount/qxray.app"
       # --------------------------------------------------------
       - name: Windows - ${{ matrix.qt_version }} - Configure, build and test
         shell: bash
@@ -298,6 +316,19 @@ jobs:
             --output build/artifacts \
             --cache build/linux-downloads \
             --stage build/linux-staging
+      - name: Linux - Build and test the desktop installer with its private Qt runtime
+        if: matrix.platform == 'ubuntu-22.04' && matrix.build_type == 'Release'
+        shell: bash
+        env:
+          VERSION: ${{ steps.get_version.outputs.VERSION }}
+        run: |
+          set -euo pipefail
+          bash packaging/linux/package-deb.sh "build/linux-staging/qxray-$VERSION-linux-x64" build/artifacts "$VERSION"
+          for distro in trixie unstable; do
+            docker run --rm -v "$PWD/build/artifacts:/packages:ro" \
+              -v "$PWD/packaging/linux/test-deb.sh:/test-deb.sh:ro" \
+              "debian:$distro" bash /test-deb.sh "$VERSION"
+          done
       - name: Linux - ${{ matrix.qt_version }} - Uploading Artifacts
         if: matrix.platform == 'ubuntu-22.04'
         uses: actions/upload-artifact@v7
@@ -307,7 +338,14 @@ jobs:
             build/artifacts/qxray-*-linux-x64.AppImage
             build/artifacts/qxray-*-linux-x64.tar.zst
             build/artifacts/qxray-*-linux-x64.sha256
+            build/artifacts/qxray-*-Debian-amd64-Bundled.deb*
           if-no-files-found: error
+      - name: Linux - Publish the tested desktop installer and checksum
+        if: github.event_name == 'release' && matrix.platform == 'ubuntu-22.04' && matrix.build_type == 'Release'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+        run: gh release upload "$RELEASE_TAG" build/artifacts/qxray-*-Debian-amd64-Bundled.deb{,.sha256}
       - name: Linux - ${{ matrix.qt_version }} - Upload AppImage to release
         uses: svenstaro/upload-release-action@v2
         if: github.event_name == 'release' && matrix.platform == 'ubuntu-22.04' && matrix.qt_version == '6.12.1' && matrix.build_type == 'Release'
