@@ -77,9 +77,10 @@ The unused QCodeEditor and qt-android-cmake submodules are no longer part of the
 or dependency inventory.
 
 qxray itself does not embed a proxy core, and ordinary source builds leave the
-runtime to the user. The Windows x64 portable package is different: it bundles only the
-official Xray-core listed in `packaging/windows/cores.json`, and its version,
-source URL, SHA-256 and install path are included in the SBOM. V2Ray-core v5 is
+runtime to the user. Windows, macOS, Linux portable and Bundled.deb packages
+use the official Xray-core archives listed in `packaging/windows/cores.json`,
+`packaging/macos/cores.json` and `packaging/linux/dependencies.json`.
+Their versions, source URLs, SHA-256 checksums and paths are in the SBOM. V2Ray-core v5 is
 supported only as an optional user-supplied core and is not bundled; the removed
 `v2ray-v4` entry is neither supported nor packaged. Bundled executables and GEO
 data are redistributed under their upstream terms; consult the corresponding

@@ -31,13 +31,13 @@ namespace qxray
       private:
         QStringList checkPrerequisitesInternal() override;
         qxrayExitReason runqxrayInternal() override;
-        bool isInitialized;
+        bool isInitialized = false;
         void terminateUIInternal() override;
 #ifndef qxray_NO_SINGLEAPPLICATON
         void onMessageReceived(quint32 clientID, QByteArray msg) override;
 #endif
-        QSystemTrayIcon *hTray;
-        MainWindow *mainWindow;
+        QSystemTrayIcon *hTray = nullptr;
+        MainWindow *mainWindow = nullptr;
     };
 } // namespace qxray
 

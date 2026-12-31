@@ -30,6 +30,12 @@ is written to `build/artifacts/qxray-<version>-Windows-x64-Portable.7z` together
 The local `config` directory is reserved for settings and is never included in
 the archive.
 
+Both Windows workflows extract their final package and run
+`node packaging/windows/test-runtime.mjs <extracted-directory>`.
+The test starts the client without Qt or build tools on the system path,
+checks the installed versions and asks Xray to validate a local configuration
+that uses both GEO databases. It does not install the application or start a proxy.
+
 ## Signing the Windows installer
 
 The NSIS installer is the file checked by SmartScreen when users start setup.

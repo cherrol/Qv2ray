@@ -212,6 +212,8 @@ jobs:
             --output "$PWD/build/artifacts" \
             --cache "$PWD/build/core-downloads" \
             --stage "$PWD/build/portable-staging"
+          7z x build/artifacts/qxray-*-Windows-x64-Portable.7z -o.tmp/portable -y -bso0
+          node packaging/windows/test-runtime.mjs .tmp/portable
       - name: Windows - Report build failure
         if: failure() && matrix.platform == 'windows-2022'
         shell: bash

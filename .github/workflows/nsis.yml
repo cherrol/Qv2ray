@@ -183,6 +183,8 @@ jobs:
             echo "::error::Installer contains the retired bundled V2Ray v5 payload"
             exit 1
           fi
+          7z x "$installer" -o.tmp/installer -y -bso0
+          node packaging/windows/test-runtime.mjs .tmp/installer
           echo "installer=$(basename "$installer")" >> "$GITHUB_OUTPUT"
       - name: Windows - Report build failure
         if: failure()

@@ -75,6 +75,6 @@ class qxrayPlatformApplication
 
   private:
     void quitInternal();
-    qxrayExitReason _exitReason;
+    qxrayExitReason _exitReason = EXIT_NORMAL;
     bool parseCommandLine(QString *errorMessage, bool *canContinue);
 };

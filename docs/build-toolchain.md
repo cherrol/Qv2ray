@@ -105,8 +105,8 @@ cmake --install --preset release
 vcpkg 的共享库复制到目标可执行文件旁，安装后的包不依赖开发机的 `PATH`。
 已有独立安装树时可设置 `-DVCPKG_INSTALLED_DIR=...` 和
 `-DVCPKG_MANIFEST_INSTALL=OFF` 复用；升级依赖时应更新清单/overlay、重新生成
-`sbom.cdx.json` 并在干净目录重建。Linux、macOS 仍使用各自系统包管理器，不需要
-vcpkg toolchain。仓库不再包含 `libs/deps`、`libs/tools`、`libs/x64-windows`、
+`sbom.cdx.json` 并在干净目录重建。Linux 使用系统开发包，Intel macOS CI 在
+独立的 micromamba 环境中安装 C++ 依赖。仓库不再包含 `libs/deps`、`libs/tools`、`libs/x64-windows`、
 `libs/Qt` 等预构建目录，也不提供旧的依赖下载脚本或回退分支。Android 配置中引用
 旧 `libs/tools` 的路径同样已删除；该平台未纳入本次验证。
 
@@ -161,8 +161,10 @@ ctest --preset release --output-on-failure
 ```
 
 CI 的 Debian 工作流在 `debian:trixie` 与 `debian:unstable` 容器中原生构建，直接使用
-目标发行版的 Qt（trixie 6.8.2、unstable 6.11.2），发布时附加
-`qxray-<version>-Debian-<distro>-amd64.deb` 及其 `.sha256`。Ubuntu 24.04 的 Qt 6.4
+目标发行版的 Qt（trixie 6.8.2、unstable 6.11.2），产物仅供 CI 检查。
+正式发布的 `qxray-<version>-Debian-amd64-Bundled.deb` 使用 Linux 通用包中的 Qt、
+Xray 和 GEO 数据，见 [桌面安装包](../packaging/linux/README.md#debian-桌面安装包)。
+Ubuntu 24.04 的 Qt 6.4
 低于最低要求，不在支持范围内。`build-qxray-cmake.yml` 的 Linux 矩阵则运行在
 Ubuntu 22.04 上，通过 install-qt-action 使用 Qt 6.12.1；选择它作为通用包的构建
 基线是为了以较旧的 glibc 2.35 产出可在更多现代发行版上启动的二进制。glibc 明显
@@ -170,8 +172,8 @@ Ubuntu 22.04 上，通过 install-qt-action 使用 Qt 6.12.1；选择它作为�
 
 Linux 矩阵的打包步骤通过 `node packaging/linux/package-portable.mjs` 从已安装的
 `build/AppDir` 生成随包携带 Qt 等运行时的 `qxray-<version>-linux-x64.AppImage` 与
-`qxray-<version>-linux-x64.tar.zst`，以及同时覆盖两者的 `.sha256`。两个核心
-（仅 Xray-core `v26.12.22`；V2Ray-core 不随包内置，可由用户另行提供）和 linuxdeploy/Qt 打包工具从
+`qxray-<version>-linux-x64.tar.zst`，以及同时覆盖两者的 `.sha256`。
+Xray-core `v26.12.22` 和 linuxdeploy/Qt 打包工具从
 `packaging/linux/dependencies.json` 的固定 URL 与 SHA-256 下载校验；Qt 自带库、
 OpenSSL、gRPC/Protobuf、平台插件、翻译与核心一起进入包内。glibc 与宿主图形运行库
 （OpenGL/EGL/GLX、X11/xcb、fontconfig/freetype 等）仍需系统提供，所以不是脱离
@@ -191,6 +193,14 @@ install-qt-action 的 `aqtsource` 固定到提交
 `4c759852b1108cc801d8e24979136b895b5155d4`。升级 Qt 或移除
 该固定时需同步修改两个工作流，并验证 Windows、Linux 与 macOS 构建。
 
+## macOS Intel 桌面包
+
+macOS 开启 `qxray_BUNDLED_CORES`，安装 Qt 应用后运行
+`python3 -B packaging/macos/bundle.py prepare build/installed/qxray.app`。
+脚本校验内核、GEO 文件、动态库和应用签名。生成 DMG 后，使用
+`python3 -B packaging/macos/bundle.py verify /Volumes/挂载点/qxray.app` 检查只读副本。
+未配置开发者身份时仅使用临时签名，未进行 Apple 公证。
+
 ## 依赖版本的单一事实来源
 
 | 层次 | 来源 | 约束 |
@@ -200,6 +210,7 @@ install-qt-action 的 `aqtsource` 固定到提交
 | Qt 6 扩展与兼容补丁 | `3rdparty/QJsonStruct`（`dev` d9970466）、`src/plugin-interface`（`interface-v5` f576dcd7） | 随父仓库 vendored（并登记于 `tools/security/dependency-pins.json`）；QJsonStruct 兼容层、v5 宿主/内置插件及本地 ABI 适配随树保存，不能当作纯上游版本 |
 | Windows 原生运行时 | `vcpkg.json`、`vcpkg-configuration.json`、`packaging/vcpkg-overlay/` | manifest 基线 + overlay；版本写入依赖 pins 与 SBOM |
 | Windows 便携包核心 | `packaging/windows/cores.json` | 锁定内置 Xray-core 的版本、下载 URL、SHA-256 与归档内路径；V2Ray-core 不内置，脚本据此生成 SBOM |
+| macOS 应用核心 | `packaging/macos/cores.json` | 固定 Intel 版核心及校验值，分别安装到 Helpers 与 Resources |
 | Linux 通用包核心与打包工具 | `packaging/linux/dependencies.json` | 锁定 Linux x64 的 Xray-core 以及 linuxdeploy / Qt 插件的归档 URL、SHA-256 和包内路径；V2Ray-core 不内置 |
 | Debian 打包依赖 | `debian/control`（`mk-build-deps` 按目标发行版解析） | Qt 6.8+、gRPC、Protobuf、cURL、OpenSSL、xkbcommon 等由 Debian trixie/unstable 提供；发行版包版本不写入 Qt-only 的 `ci_toolchain` |
 | SBOM / 漏洞报告 | `sbom.cdx.json`、`.cache/security/osv-report.json` | 由脚本生成，不手工改版本事实 |

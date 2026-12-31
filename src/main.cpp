@@ -17,7 +17,14 @@
 #include <csignal>
 
 #ifndef Q_OS_WIN
+#include <QTimer>
+#include <atomic>
 #include <unistd.h>
+
+// SIGTERM can interrupt a widget constructor or arrive on a worker thread.
+// Let the main event loop own shutdown and all aboutToQuit callbacks.
+static_assert(std::atomic_bool::is_always_lock_free);
+static std::atomic_bool terminationRequested{ false };
 #else
 #include <Windows.h>
 //
@@ -143,6 +150,11 @@ const QString SayLastWords() noexcept
 void signalHandler(int signum)
 {
 #ifndef Q_OS_WIN
+    if (signum == SIGTERM)
+    {
+        terminationRequested.store(true, std::memory_order_relaxed);
+        return;
+    }
     if (signum == SIGTRAP)
     {
         exit(-99);
@@ -151,12 +163,14 @@ void signalHandler(int signum)
 #endif
     std::cout << "qxray: Interrupt signal (" << signum << ") received." << std::endl;
 
+#ifdef Q_OS_WIN
     if (signum == SIGTERM)
     {
         if (qApp)
             qApp->exit();
         return;
     }
+#endif
     std::cout << "Collecting StackTrace" << std::endl;
     const auto msg = "Signal: " + QSTRN(signum) + NEWLINE + SayLastWords();
     std::cout << msg.toStdString() << std::endl;
@@ -256,13 +270,19 @@ int main(int argc, char *argv[])
     }
 
 #ifndef Q_OS_WIN
+    QTimer terminationTimer;
+    QObject::connect(&terminationTimer, &QTimer::timeout, &app, []() {
+        if (terminationRequested.exchange(false, std::memory_order_relaxed))
+            QCoreApplication::quit();
+    });
+    terminationTimer.start(500);
     signal(SIGUSR1, [](int) { ConnectionManager->RestartConnection(); });
     signal(SIGUSR2, [](int) { ConnectionManager->StopConnection(); });
 #endif
 
     app.Runqxray();
     const auto reason = app.GetExitReason();
-    if (reason == EXIT_NEW_VERSION_TRIGGER)
+    if (reason == EXIT_NEW_VERSION_TRIGGER && !app.StartupArguments._qvNewVersionPath.isEmpty())
     {
         LOG("Starting new version of qxray: " + app.StartupArguments._qvNewVersionPath);
         QProcess::startDetached(app.StartupArguments._qvNewVersionPath, {});

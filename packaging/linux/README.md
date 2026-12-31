@@ -17,9 +17,29 @@
 - 发布 GitHub Release；
 - 在 Actions 页面手动 `workflow_dispatch`。
 
-普通 push 不会自动运行该工作流。手动运行时版本名取自所选 ref（不是 `makespec` 版本），正式版资产请以 Release 构建为准。打包版本名仅允许字母、数字和 `. _ + -`；请选择名称符合该规则的分支或 tag，否则打包会拒绝不合法的文件名。
+普通 push 不触发构建。手动运行时可选择 `ubuntu-22.04` 只构建 Linux Release。
+打包版本由 `makespec/VERSION` 和 `VERSIONSUFFIX` 决定。正式发布还会校验 Git 标签。
 
-每次运行可在该次 workflow run 的 **Artifacts** 中下载 `.portable` 归档，其中包含 AppImage、tar.zst 和 `.sha256`；`RelWithDebInfo` 与 `Release` 各有一份。发布 Release 时，`Release` 构建类型、Qt 6.12.1 的 Linux x64 任务还会把这三个文件附加到对应 tag 的 Release 资产。
+从构建记录的 **Artifacts** 下载 `.portable` 归档。Release 构建包含 AppImage、
+tar.zst、桌面安装包和对应的校验文件。手动构建不会创建 GitHub Release。
+
+## Debian 桌面安装包
+
+在 Debian amd64 的软件安装器中打开 `qxray-<version>-Debian-amd64-Bundled.deb`，
+安装后从应用菜单启动。程序、Qt、Xray 和 GEO 数据保存在 `/opt/qxray`，
+启动入口是 `/usr/bin/qxray`。宿主系统需提供图形桌面、X11 或 XWayland 和基本图形库。
+缺少系统依赖时请允许安装器从系统软件源安装。无需安装 FUSE、Qt 或单独的内核。
+
+完成下方的 Linux 便携包构建后，使用带有 dpkg-dev 的构建机运行以下命令。
+
+```sh
+version="$(cat makespec/VERSION)$(cat makespec/VERSIONSUFFIX)"
+bash packaging/linux/package-deb.sh "build/linux-staging/qxray-$version-linux-x64" build/artifacts "$version"
+```
+
+发布工作流分别在干净的 Debian trixie 和 unstable 容器内安装同一个包，
+以普通用户在虚拟显示器上启动并检查私有 Qt 路径、默认内核与 GEO 数据。
+使用系统 Qt 的原生 Debian 包保留在 Debian 工作流的构建产物中。
 
 ## 使用
 
@@ -61,7 +81,9 @@ AppImage 每次启动的临时目录可能不同：FUSE 挂载使用 `/tmp/.moun
 
 内置的 Xray 核心与构建工具的下载地址、版本和 SHA-256 固定在 [`dependencies.json`](dependencies.json)。`tar.zst` 顶层的 `AppRun` 是薄启动器，先导出 `APPDIR` 再调用 `AppRun.real`（linuxdeploy 生成的启动器/可执行文件），使解压后的目录按自身位置解析资源。
 
-Linux workflow 使用 `-Dqxray_BUNDLED_CORES=ON` 编译。**新建的配置**因此把默认核心指向包内 `usr/share/qxray/core/xray/xray`，资源路径指向同目录；已有配置的 `kernelConfig` 不会整体迁移，只有 AppImage 检测到旧临时挂载中的内置核心/资源路径时会自动重定位到当前挂载，其余保存的核心路径保持不变。包内不包含 V2Ray 核心；如需使用，请自行安装 v2fly v5，并在 **首选项 → 内核设置** 中选择 V2Ray-core v5 及填写对应可执行文件与资源目录。没有该编译选项的普通源码构建、Debian 系统和 macOS 仍默认使用配置目录下的 `vcore/`。
+Linux 工作流使用 `-Dqxray_BUNDLED_CORES=ON` 编译。新配置默认指向包内
+`usr/share/qxray/core/xray/xray`，资源在同一目录。启动时会修复已失效的旧版默认路径
+和 AppImage 临时挂载路径，保留用户自选的内核路径。原生 Debian 构建仍使用外部内核。
 
 ## 本地构建
 
